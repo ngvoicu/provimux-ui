@@ -35,6 +35,7 @@ import { formatDateTimeValue } from '@/utils/format';
 import { compareVersions } from '@/utils/compareVersions';
 import { classifyModels } from '@/utils/models';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
+import { ProvimuxAbout, ProvimuxLinks } from '@/provimux';
 import { copyToClipboard } from '@/utils/clipboard';
 import iconGemini from '@/assets/icons/gemini.svg';
 import iconClaude from '@/assets/icons/claude.svg';
@@ -453,6 +454,7 @@ export function SystemPage() {
 
       <section className={styles.panorama} data-reveal>
         <h2>{t('system_info.about_title')}</h2>
+        <ProvimuxAbout serverVersion={serverVersion} />
         <div className={styles.versions}>
           <button type="button" onClick={handleInfoVersionTap}>
             <span>{t('footer.version')}</span>
@@ -572,6 +574,7 @@ export function SystemPage() {
               <h2>{t('system_info.quick_links_title')}</h2>
             </header>
             <div>
+              <ProvimuxLinks styles={styles} />
               {resources.map(({ href, Icon, label }) => (
                 <a href={href} key={href} target="_blank" rel="noopener noreferrer">
                   <span>
