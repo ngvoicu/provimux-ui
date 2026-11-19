@@ -60,7 +60,6 @@ import { QUOTA_ADAPTERS } from '@/features/quota/providers';
 import type { QuotaStore } from '@/features/quota/providers/types';
 import { useAuthStore, useNotificationStore, useQuotaStore, useThemeStore } from '@/stores';
 import styles from './AuthFilesPage.module.scss';
-import { provimuxAuthTarget } from '@/provimux/pages/shared/authFilesLink';
 
 const DEFAULT_REGULAR_PAGE_SIZE = 9;
 const DEFAULT_COMPACT_PAGE_SIZE = 12;
@@ -451,7 +450,7 @@ export function AuthFilesPage() {
   const { sorted, selectableNames } = useMemo(
     () =>
       getAuthFileListResults(
-        filesMatchingStatusFilters.filter((item) => provimuxAuthTarget(item, normalizedSearch)),
+        filesMatchingStatusFilters,
         normalizedFilter,
         normalizedSearch,
         sortMode
