@@ -58,15 +58,13 @@ pages Accounts replaced keep their addresses and stay one click away, at the end
 settings**, with plain names: API keys (AI Providers), Subscriptions (Auth Files) and Ways to sign in (OAuth Login).
 
 **Accounts.** Every API key, and any login, one card per service (Claude, ChatGPT · OpenAI, Gemini, OpenRouter,
-Devin…), the one tried first on top. A row says the kind (API key in amber, subscription in green), who it is (the
-key's host and its masked tail, or a login's e-mail), whether it works now in one word (Working, Signed out, Cooling
-down until 15:17, Key refused, Off) and its priority, with the fix when one is needed (**Sign in again**, **Replace
-key**) and an on/off switch. **Add account** asks for the service first, then a key (stored where AI Providers
+Devin…), the one tried first on top. A row says the kind (API key in amber), who it is (the key's host and its
+masked tail), whether it works now in one word (Working, Cooling down until 15:17, Key refused, Off) and its priority,
+with the fix when one is needed (**Replace key**) and an on/off switch. **Add account** asks for the service first, then a key (stored where AI Providers
 stores it) or a login (see [Subscription logins](#subscription-logins)). An account's panel changes its priority and opens Models on
-what it serves; **Change settings** edits the rest there: a key's settings as AI Providers has them, a subscription's
-note, retries and the others the console can show (its proxy, prefix, headers and the rest are in Subscriptions, under
-Advanced settings). With Provimux, a key's panel also says whether its model list keeps itself up to date, when it was
-refreshed and what it learned by itself, and its settings have a **Fixed list** switch. Each change is the call the
+what it serves; **Change settings** edits the rest there: a key's settings as AI Providers has them. With Provimux, a
+key's panel also says whether its model list can discover models on refresh, when it was last refreshed and what it
+learned by itself, and its settings have a **Fixed list** switch. Each change is the call the
 original page makes for it (the fixed list, which the original does not have, is a request of its own); a key's is
 written only if the configuration is still the one the page read.
 
@@ -81,20 +79,19 @@ written only if the configuration is still the one the page read.
 names, and the names you made, one model or several under one name. Your names come first, then the models used in the
 last 30 days, then the rest (folded). Under each name, the routes that serve it in the order Provimux tries them
 (among the routes that can take a new request, a higher priority first; routes that share one share the requests):
-API key in amber, subscription in green, the provider, the key's host or the login's account (it opens on Accounts), the model it sends upstream, its priority, the cooldown Provimux recorded on it, counting down (a record, not a
-verdict on availability), and for a login where its list of models comes from and how old it is ("Claude's model
-list, 2 hours ago"). Sizes (context, output) and reasoning levels are under a name's **Details**, each with where it comes from; a route
-says something about limits only when one is estimated: "new: limits estimated" for a model only the login's own list
-has yet, "limits estimated" for a limit no list states, each with one line on why.
+the kind (API key in amber), the provider, the key's host, the model it sends upstream, its priority, and the cooldown
+Provimux recorded on it, counting down (a record, not a verdict on availability). Sizes (context, output) and
+reasoning levels are under a name's **Details**, each with where it comes from; a route says something about limits
+only when one is estimated ("limits estimated" for a limit no list states), with one line on why.
 
 **New name** makes a name and puts models under it; on a name, **Edit** renames it, adds or takes out models, or
 removes it. A row Provimux would ignore, or never use, says so in one sentence. A route of a model an API key learned
 from its service's list is marked "learned". A second tab, **Excluded models**, lists every model an account never
 serves, with every place that excludes it and whether anything still serves it; **Exclude a model** adds one, and
 says before writing what it will mean. An API key's priority is edited on its route (it applies to every model of the
-key); a login's priority is in its file, changed on Accounts. Everything is saved with one action, as configuration
+key). Everything is saved with one action, as configuration
 rows (`api-keys.<family>`, `oauth.model-alias`) written only if the file is still the one the page read. Below the list: the **live model lists** switch with a refresh request, and, when you have them,
-**Devin's quota pause per model** (`oauth.providers.devin.model-level-cooling`) and **OpenRouter**, the
+**OpenRouter**, the
 OpenAI-compatible entries on openrouter.ai that Provimux gives cache markers, a session header and OpenRouter's own
 limits (on AI Providers such an entry carries an "OpenRouter · Provimux" tag).
 
@@ -140,7 +137,7 @@ model** with the prices it was valued at, and **per day**, with the cache hit ra
 estimate is at list prices of the day each request was recorded (OpenRouter's public list, and Provimux's own table for
 models it lacks), at base rates: long-context tiers are not applied, and a model without a price is named and left out
 of the amounts. **Copy the line** copies one sentence with what prompt caching was worth in the period. It reads
-[Provimux's Savings endpoint](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#savings-what-prompt-caching-was-worth-and-what-each-key-cost).
+[Provimux's Savings endpoint](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#savings-cost-estimates-by-model-and-client-key-and-what-prompt-caching-was-worth).
 
 **Restarts.** See what a stop, a restart or an upgrade will do before you do it: how long the gateway lets the answers
 in flight finish (`server.restart-drain-seconds`) and whether conversations go back to their account afterwards
