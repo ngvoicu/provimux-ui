@@ -13,15 +13,15 @@
 
 **One key for every AI account.**
 
-The web console for Provimux and CLIProxyAPI. With Provimux, it shows which account serves each model, why a route is
-paused, and each login's own model list.
+The web console for Provimux and CLIProxyAPI: add, fix and turn off your API keys, see which key serves each model and
+why a route is paused, and, with Provimux, what your keys cost per model and per person.
 
 **provimux-ui**, by [providers.dev](https://providers.dev), is the web console of
-[Provimux](https://github.com/ngvoicu/provimux), the self-hosted AI gateway for you or your whole team that keeps your
-prompt cache in use and shows which account answered each request. One page in your browser to manage your API keys (API key, `apikey`) and
-accounts, see on **Models** every model name you can send and which accounts serve it, in the order they are tried,
-with the cooldown recorded and each login's list, give models names of your own, watch quotas and logs, and edit the
-config. It is built on the
+[Provimux](https://github.com/ngvoicu/provimux), the self-hosted, OpenAI-compatible endpoint for all your AI API keys,
+with fallbacks, a prompt cache that keeps being read, and the cost of every answer. One page in your browser to
+manage your API keys (`apikey`), see on **Models** every model name you can send and which keys serve it, in the order
+they are tried, with the cooldown recorded, give models names of your own, see on **Savings** what your keys cost and
+what prompt caching was worth, read the logs, and edit the config. It is built on the
 [CLI Proxy API Management Center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center) by router-for-me:
 every page of the original, in the providers.dev look, plus Provimux's own pages. Provimux downloads it by itself.
 
@@ -35,11 +35,12 @@ repository) &nbsp;·&nbsp; **[providers.dev](https://providers.dev)**
 
 ## What provimux-ui adds
 
-- **[Provimux's own pages](#provimuxs-own-pages)**: **Accounts**, every subscription and API key in one list, whether
+- **[Provimux's own pages](#provimuxs-own-pages)**: **Accounts**, every API key (and any login) in one list, whether
   each works now and its priority, added, fixed, turned off or removed there; **Models**, every model name you can send,
-  with the API keys and logins that serve it in the order they are tried, the cooldowns Provimux recorded and each
-  login's list; your own names (one model, or several under one name) made and saved there, and a switch to serve
-  only them; **Restarts**, what a stop or an upgrade does to the answers in flight and the conversations under way, and
+  with the API keys (and any logins) that serve it in the order they are tried and the cooldowns Provimux recorded;
+  your own names (one model, or several under one name) made and saved there, and a switch to serve only them;
+  **Savings**, what your API keys cost per provider, model and client key, and what prompt caching was worth;
+  **Restarts**, what a stop or an upgrade does to the answers in flight and the conversations under way, and
   the two settings for it.
 - **[The providers.dev look](#the-providersdev-look)**: "Provimux by providers.dev" throughout, in three themes.
 - **[The Provimux version](#the-provimux-version-and-the-console-on-the-system-page)** and the console's update source
@@ -47,7 +48,7 @@ repository) &nbsp;·&nbsp; **[providers.dev](https://providers.dev)**
 - **[No sponsors or affiliate links](#no-sponsors-or-affiliate-links).**
 
 Then: [Use it](#use-it) · [Versions and releases](#versions-and-releases) · [Build it](#build-it) ·
-[Support](#support) · [Built on](#built-on-the-cli-proxy-api-management-center) · [License](#license)
+[Subscription logins](#subscription-logins) · [Support](#support) · [Built on](#built-on-the-cli-proxy-api-management-center) · [License](#license)
 
 ### Provimux's own pages
 
@@ -56,12 +57,12 @@ replaced Aliases, Model routes and Model lists, whose addresses lead to it), **S
 pages Accounts replaced keep their addresses and stay one click away, at the end of Gateway under **Advanced
 settings**, with plain names: API keys (AI Providers), Subscriptions (Auth Files) and Ways to sign in (OAuth Login).
 
-**Accounts.** Every subscription (a login) and every API key, one card per service (Claude, ChatGPT · OpenAI, Gemini,
-OpenRouter, Devin…), the one tried first on top. A row says the kind (subscription in green, API key in amber), who it
-is (the e-mail, or the key's host and its masked tail), whether it works now in one word (Working, Signed out, Cooling
+**Accounts.** Every API key, and any login, one card per service (Claude, ChatGPT · OpenAI, Gemini, OpenRouter,
+Devin…), the one tried first on top. A row says the kind (API key in amber, subscription in green), who it is (the
+key's host and its masked tail, or a login's e-mail), whether it works now in one word (Working, Signed out, Cooling
 down until 15:17, Key refused, Off) and its priority, with the fix when one is needed (**Sign in again**, **Replace
-key**) and an on/off switch. **Add account** asks for the service first, then a subscription (OAuth Login's own
-sign-in) or a key (stored where AI Providers stores it). An account's panel changes its priority and opens Models on
+key**) and an on/off switch. **Add account** asks for the service first, then a key (stored where AI Providers
+stores it) or a login (see [Subscription logins](#subscription-logins)). An account's panel changes its priority and opens Models on
 what it serves; **Change settings** edits the rest there: a key's settings as AI Providers has them, a subscription's
 note, retries and the others the console can show (its proxy, prefix, headers and the rest are in Subscriptions, under
 Advanced settings). With Provimux, a key's panel also says whether its model list keeps itself up to date, when it was
@@ -76,11 +77,11 @@ written only if the configuration is still the one the page read.
   <img alt="The Models page, on its Names tab, beside Excluded models (0). A card Serve only my names, switched off: Tools can ask only for the names under Your names. Every other model is refused. Off: all 41 names are served, 13 of them yours. Chips read 41 names, 13 of yours, 4 served by more than one account, 2 cooling down, 1 needs a look. Below a search field, the filter Any account, the views All, More than one account, Cooling down and Needs a look, and a New name button, the section Your names: opus, 1 account, 1840 requests in 30 days, served by a Claude subscription; claude-opus-5-5, 4 accounts, served in this order by a Claude subscription at priority 10, a Devin subscription at priority 5 that is cooling down, and a Claude API key and OpenRouter sharing priority 0; terra, served by a Codex subscription; sonnet, marked Needs a look, with a second route Provimux ignores because the login type already uses the name; haiku, served by a Claude API key." src="assets/models-desktop-light.png">
 </picture>
 
-**Models.** Every model name a client can send is a row: the models your subscriptions and keys serve under their own
+**Models.** Every model name a client can send is a row: the models your keys (and any logins) serve under their own
 names, and the names you made, one model or several under one name. Your names come first, then the models used in the
 last 30 days, then the rest (folded). Under each name, the routes that serve it in the order Provimux tries them
 (among the routes that can take a new request, a higher priority first; routes that share one share the requests):
-subscription in green, API key in amber, the provider, the login's account (it opens on Accounts) or the key's host, the model it sends upstream, its priority, the cooldown Provimux recorded on it, counting down (a record, not a
+API key in amber, subscription in green, the provider, the key's host or the login's account (it opens on Accounts), the model it sends upstream, its priority, the cooldown Provimux recorded on it, counting down (a record, not a
 verdict on availability), and for a login where its list of models comes from and how old it is ("Claude's model
 list, 2 hours ago"). Sizes (context, output) and reasoning levels are under a name's **Details**, each with where it comes from; a route
 says something about limits only when one is estimated: "new: limits estimated" for a model only the login's own list
@@ -88,8 +89,7 @@ has yet, "limits estimated" for a limit no list states, each with one line on wh
 
 **New name** makes a name and puts models under it; on a name, **Edit** renames it, adds or takes out models, or
 removes it. A row Provimux would ignore, or never use, says so in one sentence. A route of a model an API key learned
-from its service's list is marked "learned"; when a subscription serves that model too, the name says so, with the
-ways to keep those requests on the subscription. A second tab, **Excluded models**, lists every model an account never
+from its service's list is marked "learned". A second tab, **Excluded models**, lists every model an account never
 serves, with every place that excludes it and whether anything still serves it; **Exclude a model** adds one, and
 says before writing what it will mean. An API key's priority is edited on its route (it applies to every model of the
 key); a login's priority is in its file, changed on Accounts. Everything is saved with one action, as configuration
@@ -124,13 +124,23 @@ on CLIProxyAPI, the section is not shown. How Provimux applies the switch is in
 **Routing.** While the switch is on, the Routing page says under the model field that a name that isn't yours is
 refused before routing, and for the name you type whether it is served or refused, with a link to Models.
 
-**Back to the first account.** When a conversation fell back to a lower tier, which may cost more, Provimux can try a
-higher-priority account again. On the Routing page, under Session affinity, you set after how long without a message
+**Back to the first account.** When a conversation fell back to a second key, with a shorter cache or a higher price,
+Provimux can try a higher-priority key again. On the Routing page, under Session affinity, you set after how long without a message
 routed to an account it may do so on the next message (`routing.session-affinity-return.cold-after`), or turn it
 off. The card always shows the saved time, whether the gateway reports it in effect and, if not, the one reason and
 where to change it, and how many automatic returns the gateway attempted since it started. On a gateway without the
 setting the card is one line: "Automatic return needs Provimux v8.1.7-pmx.5 or later." How Provimux decides is in
 [its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#a-conversation-that-fell-back-goes-back-by-itself).
+
+**Savings.** What your API keys cost, and what prompt caching was worth, for the period you pick (today, yesterday, 7
+or 30 days, this or last month, this year, all time). **What the API keys cost** gives the cost a provider reported
+(OpenRouter's) apart from an estimate for the rest; below it, the same requests **per client key** (each person's key,
+shown by its last 4 characters), **per provider and host** (OpenRouter apart from each provider's own API), **per
+model** with the prices it was valued at, and **per day**, with the cache hit rate and the tokens behind it. Every
+estimate is at list prices of the day each request was recorded (OpenRouter's public list, and Provimux's own table for
+models it lacks), at base rates: long-context tiers are not applied, and a model without a price is named and left out
+of the amounts. **Copy the line** copies one sentence with what prompt caching was worth in the period. It reads
+[Provimux's Savings endpoint](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#savings-what-prompt-caching-was-worth-and-what-each-key-cost).
 
 **Restarts.** See what a stop, a restart or an upgrade will do before you do it: how long the gateway lets the answers
 in flight finish (`server.restart-drain-seconds`) and whether conversations go back to their account afterwards
@@ -228,11 +238,7 @@ of a [release](https://github.com/ngvoicu/provimux-ui/releases) of this reposito
 **Accounts.** Add API keys with **Add account** on the Accounts page. For a company, use API keys and cloud accounts
 (for example Vertex), billed to the company under its own agreement with the provider.
 
-**Add account** adds subscription logins (`oauth`) too. Provimux also accepts subscription logins for your own
-account, for your own use. Whether a provider allows a third-party tool to use its subscription login is that
-provider's decision: Anthropic's terms do not allow it, and OpenAI has not authorized it. Read your provider's terms
-before you add a login; the account is yours and so is the risk. Provimux is not affiliated with or endorsed by
-Anthropic or OpenAI.
+Logins: see [Subscription logins](#subscription-logins).
 
 Without `MANAGEMENT_STATIC_PATH`, the console lives in a `static` folder next to your config file (or under
 `WRITABLE_PATH` when that is set): replacing `static/management.html` there, with automatic updates off, works too.
@@ -263,6 +269,18 @@ bun install && bun run build
 The build is a single file, `dist/index.html`, with its scripts, styles and fonts inlined; rename it to
 `management.html` to serve it as above. `bun run dev` starts a local server for working on it, and `bun run verify`
 runs the tests, the linter and the build.
+
+## Subscription logins
+
+Provimux can also use a subscription login you own; whether a provider allows that is set by its terms, and you are
+responsible for following them.
+
+What the console does only for logins (`oauth`): **Add account** signs one in with OAuth Login's own sign-in;
+**Accounts** shows a login's e-mail and, when it is signed out, **Sign in again**; **Subscriptions** (Auth Files) and
+**Ways to sign in** (OAuth Login) stay under Advanced settings; **Quota Management** shows the quotas of logins; and on
+**Models**, a login's route says where its list of models comes from (its own account's list, with Provimux's live
+model lists) and how old it is; when a key learned a model a login also serves, the name says so, with the ways to
+keep those requests on the login; and, when you have a Devin login, Devin's quota pause per model.
 
 ## Support
 
@@ -302,3 +320,5 @@ Sponsorships support Provimux and the owner's other open-source tools.
 
 MIT, like the original console. See [LICENSE](../LICENSE). Geist and Geist Mono are under the SIL Open Font License
 ([OFL.txt](../src/provimux/theme/fonts/OFL.txt)).
+
+Provimux is not affiliated with or endorsed by Anthropic or OpenAI.
