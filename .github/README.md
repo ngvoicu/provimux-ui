@@ -13,15 +13,15 @@
 
 **One key for every AI account.**
 
-The web console for Provimux and CLIProxyAPI: add, fix and turn off your API keys, see which key serves each model and
-why a route is paused, and, with Provimux, what your keys cost per model and per person.
+Manage API keys for Provimux or CLIProxyAPI. With Provimux, inspect route priorities and cooldowns and see estimated
+costs by model and client key.
 
 **provimux-ui**, by [providers.dev](https://providers.dev), is the web console of
-[Provimux](https://github.com/ngvoicu/provimux), the self-hosted, OpenAI-compatible endpoint for all your AI API keys,
-with fallbacks, a prompt cache that keeps being read, and the cost of every answer. One page in your browser to
+[Provimux](https://github.com/ngvoicu/provimux), one self-hosted, OpenAI-compatible endpoint for your AI API keys, with
+fallbacks, prompt caching, and cost estimates by model and client key. One page in your browser to
 manage your API keys (`apikey`), see on **Models** every model name you can send and which keys serve it, in the order
-they are tried, with the cooldown recorded, give models names of your own, see on **Savings** what your keys cost and
-what prompt caching was worth, read the logs, and edit the config. It is built on the
+they are tried, with the cooldown recorded, give models names of your own, see on **Savings** cost estimates by model and client
+key and what prompt caching was worth, read the logs, and edit the config. It is built on the
 [CLI Proxy API Management Center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center) by router-for-me:
 every page of the original, in the providers.dev look, plus Provimux's own pages. Provimux downloads it by itself.
 
@@ -39,7 +39,7 @@ repository) &nbsp;·&nbsp; **[providers.dev](https://providers.dev)**
   each works now and its priority, added, fixed, turned off or removed there; **Models**, every model name you can send,
   with the API keys (and any logins) that serve it in the order they are tried and the cooldowns Provimux recorded;
   your own names (one model, or several under one name) made and saved there, and a switch to serve only them;
-  **Savings**, what your API keys cost per provider, model and client key, and what prompt caching was worth;
+  **Savings**, cost estimates by provider, model and client key, and what prompt caching was worth;
   **Restarts**, what a stop or an upgrade does to the answers in flight and the conversations under way, and
   the two settings for it.
 - **[The providers.dev look](#the-providersdev-look)**: "Provimux by providers.dev" throughout, in three themes.
@@ -132,7 +132,7 @@ where to change it, and how many automatic returns the gateway attempted since i
 setting the card is one line: "Automatic return needs Provimux v8.1.7-pmx.5 or later." How Provimux decides is in
 [its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#a-conversation-that-fell-back-goes-back-by-itself).
 
-**Savings.** What your API keys cost, and what prompt caching was worth, for the period you pick (today, yesterday, 7
+**Savings.** Cost estimates for your API keys, and what prompt caching was worth, for the period you pick (today, yesterday, 7
 or 30 days, this or last month, this year, all time). **What the API keys cost** gives the cost a provider reported
 (OpenRouter's) apart from an estimate for the rest; below it, the same requests **per client key** (each person's key,
 shown by its last 4 characters), **per provider and host** (OpenRouter apart from each provider's own API), **per
@@ -275,12 +275,7 @@ runs the tests, the linter and the build.
 Provimux can also use a subscription login you own; whether a provider allows that is set by its terms, and you are
 responsible for following them.
 
-What the console does only for logins (`oauth`): **Add account** signs one in with OAuth Login's own sign-in;
-**Accounts** shows a login's e-mail and, when it is signed out, **Sign in again**; **Subscriptions** (Auth Files) and
-**Ways to sign in** (OAuth Login) stay under Advanced settings; **Quota Management** shows the quotas of logins; and on
-**Models**, a login's route says where its list of models comes from (its own account's list, with Provimux's live
-model lists) and how old it is; when a key learned a model a login also serves, the name says so, with the ways to
-keep those requests on the login; and, when you have a Devin login, Devin's quota pause per model.
+Reference: [Logins in the console](provimux/logins.md).
 
 ## Support
 
