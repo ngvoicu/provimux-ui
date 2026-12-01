@@ -344,6 +344,11 @@ export interface ProvimuxSavingsModel {
   tokens: number;
   /** null = unpriced. */
   price: ProvimuxSavingsPrice | null;
+  /**
+   * Why requests of the model have no price, sorted: `no_entry`, `no_price`, `prices_not_held`; an unknown value is
+   * kept as it is. Empty when every request is priced, and from a gateway that does not say.
+   */
+  unpriced_reasons: string[];
 }
 
 export interface ProvimuxSavingsResponse {

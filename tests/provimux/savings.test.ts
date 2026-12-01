@@ -35,6 +35,7 @@ import {
   keyLabel,
   savingsStates,
   unpricedModels,
+  unpricedReasonsOf,
   zoneLabel,
 } from '../../src/provimux/pages/savings/logic';
 
@@ -288,8 +289,16 @@ describe('states', () => {
       })
     ).toContain('nothing_in_period');
     expect(states((data) => (data.totals.estimate.floating_requests = 4))).toContain('floating');
-    // Prices by entry: no dataset held is the one price state; the empty openrouter source says nothing.
-    expect(states((data) => (data.prices.providers_dev!.dataset_version = null))).toContain(
+    // Prices by entry: "nothing can be valued" only when nothing at all can be: no dataset held and no request
+    // priced. With no dataset held and recorded days still priced, it is not said; the empty openrouter source says
+    // nothing.
+    expect(
+      states((data) => {
+        data.prices.providers_dev!.dataset_version = null;
+        data.totals.estimate.priced_requests = 0;
+      })
+    ).toContain('no_prices_held');
+    expect(states((data) => (data.prices.providers_dev!.dataset_version = null))).not.toContain(
       'no_prices_held'
     );
     expect(savingsStates(month)).not.toContain('no_price_list');
@@ -331,8 +340,14 @@ describe('states', () => {
     expect(text((data) => (data.totals.estimate.floating_requests = 4))).toContain(
       "4 requests are valued with today's list: their day has no recorded price yet (recorded without one, or not saved yet), so their amounts can still move."
     );
-    const noneHeld = text((data) => (data.prices.providers_dev!.dataset_version = null));
+    const noneHeld = text((data) => {
+      data.prices.providers_dev!.dataset_version = null;
+      data.totals.estimate.priced_requests = 0;
+    });
     expect(noneHeld).toContain('No providers.dev prices held yet, so nothing can be valued');
+    expect(text((data) => (data.prices.providers_dev!.dataset_version = null))).not.toContain(
+      'nothing can be valued'
+    );
     expect(noneHeld).toContain('Prices from providers.dev: none held yet');
     expect(noneHeld).not.toMatch(/No price list|OpenRouter's (public )?list of/);
     const older = (change: (data: ProvimuxSavingsResponse) => void) =>
@@ -518,14 +533,13 @@ describe('the words that keep it honest', () => {
   });
 
   test('the unpriced requests are labelled near the headline, and swe-2 is named', () => {
-    expect(text).toContain(
-      `90 requests (${formatCompact(877_500, 'en')} tokens) have no price (no providers.dev entry).`
-    );
+    expect(text).toContain(`90 requests (${formatCompact(877_500, 'en')} tokens) are unpriced.`);
     expect(text).toContain(
       'Days recorded before Provimux priced by entry were valued with OpenRouter'
     );
+    // Each unpriced model says why, from the gateway's own reason: swe-2's entry publishes no price for its tokens.
     expect(text).toMatch(
-      /Models with no price at all: .*swe-2 .* no price \(no providers\.dev entry\)/
+      /Models with no price at all, and why: .*swe-2 .* unpriced: the entry publishes no price for these tokens/
     );
     expect(textOf(render(monthOpenRouter))).toContain(
       `90 requests (${formatCompact(877_500, 'en')} tokens) are of models without a price: swe-2`
@@ -543,13 +557,13 @@ describe('the words that keep it honest', () => {
     expect(savingsStates(older)).toContain('unpriced');
     const shown = textOf(render(older));
     expect(shown).toContain(
-      `400 requests (${formatCompact(120_000_000, 'en')} tokens) have no price (no providers.dev entry).`
+      `400 requests (${formatCompact(120_000_000, 'en')} tokens) are unpriced.`
     );
     expect(shown).toContain("valued with OpenRouter's list, which is no longer used");
     expect(shown).not.toContain('Models with no price at all');
     const one = changed(older, (data) => (data.totals.estimate.unpriced_requests = 1));
     expect(textOf(render(one))).toContain('request (');
-    expect(textOf(render(one))).toContain('has no price (no providers.dev entry).');
+    expect(textOf(render(one))).toContain('is unpriced.');
   });
 
   test('requests are attempts', () => {
@@ -781,7 +795,9 @@ describe('nothing priced', () => {
     expect(text).not.toContain('$0.00');
     expect(text).toContain('not valued');
     expect(text).toContain('No providers.dev prices held yet');
-    expect(text).toContain('no price (no providers.dev entry)');
+    // Every cell of an unvalued amount says "unpriced"; the models say why where the gateway says.
+    expect(text).toContain('unpriced');
+    expect(text).not.toContain('no price (no providers.dev entry)');
     // Requests and the hit rate as usual.
     expect(text).toContain(formatRate(0.9352, 'en'));
     expect(text).toContain('2,006');
@@ -804,7 +820,14 @@ describe('review T-112', () => {
         unpriced_tokens: 53000,
       };
       data.models = [
-        { provider: 'claude', model: 'claude-x', requests: 1, tokens: 53000, price: null },
+        {
+          provider: 'claude',
+          model: 'claude-x',
+          requests: 1,
+          tokens: 53000,
+          price: null,
+          unpriced_reasons: ['no_entry'],
+        },
         structuredClone(month.models[0]),
       ];
     });
@@ -874,8 +897,8 @@ describe('review T-112', () => {
     const html = render(withDays);
     const rows = html.match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
     const row20 = textOf(rows.find((row) => row.includes(`${day('2026-11-20', false)}<`)) ?? '');
-    // Priced by entry: the unpriced day is labelled as such (an older gateway's answer says "not valued").
-    expect(row20).toContain('no price (no providers.dev entry)');
+    // Priced by entry: the unpriced day is labelled "unpriced" (an older gateway's answer says "not valued").
+    expect(row20).toContain('unpriced');
     expect(row20).not.toContain('$0.00');
     const olderGateway = changed(withDays, (data) => (data.prices.providers_dev = null));
     const olderRows = render(olderGateway).match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
@@ -1189,5 +1212,45 @@ describe('review T-124', () => {
     expect(render(month)).not.toContain('data-zero');
     // All zero: flat at the bottom, as the dashboard draws it.
     expect(trendGeometry([0, 0])).toMatchObject({ isFlat: true, signed: false, zeroY: 32 });
+  });
+});
+
+describe('unpriced, and why', () => {
+  test('each unpriced model says its own reasons; an unknown one is said as such; none from a gateway that does not say', () => {
+    const reasons = changed(month, (data) => {
+      data.models = data.models.map((model) =>
+        model.model === 'swe-2'
+          ? {
+              ...model,
+              unpriced_reasons: ['no_entry', 'no_price', 'prices_not_held', 'something_new'],
+            }
+          : model
+      );
+    });
+    expect(unpricedReasonsOf(reasons.models.find((m) => m.model === 'swe-2')!)).toEqual([
+      'no_entry',
+      'no_price',
+      'prices_not_held',
+      'unknown',
+    ]);
+    const shown = textOf(render(reasons));
+    expect(shown).toContain(
+      "unpriced: no providers.dev entry named; the entry publishes no price for these tokens; providers.dev's prices are not held yet; reason not given"
+    );
+    const silent = readSavings({
+      ...raw('savings-month'),
+      models: [{ provider: 'devin', model: 'swe-2', requests: 1, tokens: 1, price: null }],
+    });
+    expect(silent.models[0].unpriced_reasons).toEqual([]);
+    expect(unpricedReasonsOf(silent.models[0])).toEqual([]);
+  });
+
+  test('"nothing can be valued" only when nothing at all can be', () => {
+    const recordedStillPriced = changed(
+      month,
+      (data) => (data.prices.providers_dev!.dataset_version = null)
+    );
+    expect(savingsStates(recordedStillPriced)).not.toContain('no_prices_held');
+    expect(textOf(render(recordedStillPriced))).not.toContain('nothing can be valued');
   });
 });
