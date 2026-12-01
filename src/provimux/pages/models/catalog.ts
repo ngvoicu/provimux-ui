@@ -172,9 +172,9 @@ export interface NameItem {
   fresh: boolean;
   /** Requests in the last 30 days; null when not known. */
   requests: number | null;
+  /** What clients are told of the model's context and output: providers.dev's values for the entries its routes
+   *  name (model-routes), never a login's list. */
   limits: ProvimuxLimits | null;
-  /** Where the name's context and output come from, when every route that is tried agrees; null: not known. */
-  limitSources: { context: LimitSource | null; output: LimitSource | null };
   /** A key serves it because it learned it from its service's list. */
   learned: boolean;
   /**
@@ -184,12 +184,9 @@ export interface NameItem {
   paid: OverlapOrder | null;
 }
 
-/** Where a limit's value comes from: a company's own list, the built-in list, or neither (a default). */
-export type LimitSource =
-  { kind: 'list'; provider: string } | { kind: 'built-in' } | { kind: 'default' };
-
-/** Where a login's model list says a model's limits come from (model-lists.md): its own list, the built-in
- *  list, or neither (null: a default). */
+/** Where a login's model list says the values it sends a model's requests with come from (model-lists.md 13.6): its
+ *  own list, the built-in list, or neither (null: a default). Used for requests sent upstream, never the model's
+ *  limits. */
 export interface ModelDetail {
   /** The login's own list has the model and the built-in list does not, yet. */
   learned: boolean;
@@ -663,10 +660,6 @@ export function buildNames(input: CatalogInput): NameItem[] {
       fresh: configLines.length > 0 && configLines.every((line) => line.state === 'new'),
       requests: usage ? (usage[key] ?? 0) : null,
       limits: found.limits,
-      limitSources: {
-        context: agreedSource(triedLines, 'context'),
-        output: agreedSource(triedLines, 'output'),
-      },
       learned: lines.some((line) => line.learned && line.state !== 'removed'),
       paid: paidOverlap(triedLines),
     };
@@ -692,28 +685,6 @@ function paidOverlap(tried: readonly RouteLine[]): OverlapOrder | null {
 /** The name's paid overlap is one the owner should see: the key is tried first, or shares the requests. */
 export const paysWhileSubscribed = (item: NameItem): boolean =>
   item.paid !== null && paysPerToken(item.paid);
-
-/** The source of one limit that every tried line agrees on; null when a line has none known, or they differ. */
-function agreedSource(
-  lines: readonly RouteLine[],
-  limit: 'context' | 'output'
-): LimitSource | null {
-  if (!lines.length || lines.some((line) => line.detail === null)) return null;
-  const sources = lines.map((line): LimitSource => {
-    const source = line.detail![limit];
-    return source === 'live'
-      ? { kind: 'list', provider: line.provider }
-      : source === 'built-in'
-        ? { kind: 'built-in' }
-        : source === null
-          ? { kind: 'default' }
-          : { kind: 'list', provider: '' };
-  });
-  // A source this console does not know says nothing.
-  if (sources.some((source) => source.kind === 'list' && !source.provider)) return null;
-  const first = JSON.stringify(sources[0]);
-  return sources.every((source) => JSON.stringify(source) === first) ? sources[0] : null;
-}
 
 const channelOf = (entry: AliasEntry) => (entry.store === 'login' ? entry.channel : '');
 

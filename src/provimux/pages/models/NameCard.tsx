@@ -25,7 +25,7 @@ import { accountsAddressOfKeyLists, useOpenInAccounts } from '../shared/accounts
 import { paysPerToken } from '../keyLists/keyLists';
 import { formatDuration, formatExact, formatRelative, serverNow, timeMs } from '../time';
 import { usePageClock, useSecondClock } from '../shared/clocks';
-import type { LimitSource, ModelDetail, NameItem, RouteLine } from './catalog';
+import type { ModelDetail, NameItem, RouteLine } from './catalog';
 import { NameEditor } from './NameEditor';
 import { excludedAddress } from './address';
 import { providerName } from './labels';
@@ -315,21 +315,13 @@ function ExcludedMark({
 }
 
 /**
- * A name's details, shown on request: what clients are told about the model's size (context and output)
- * and its reasoning levels, each with where it comes from when that is known. Not on the row itself: the
- * row says something about limits only when one is estimated.
+ * A name's details, shown on request: what clients are told about the model's size (context and output),
+ * providers.dev's values for the entries its routes name, and its reasoning levels. A login's own list and the
+ * built-in list only shape the requests sent upstream (the route's tag says so); they are never shown here.
  */
 export function NameDetails({ id, item }: { id: string; item: NameItem }) {
   const { t, i18n } = useTranslation();
-  const source = (from: LimitSource | null) =>
-    !from
-      ? null
-      : from.kind === 'list'
-        ? t('provimux.models.detail_from_list', { provider: providerName(t, from.provider, null) })
-        : from.kind === 'built-in'
-          ? t('provimux.models.detail_built_in')
-          : t('provimux.models.detail_default');
-  const size = (value: number | null | undefined, from: LimitSource | null) =>
+  const size = (value: number | null | undefined) =>
     value ? (
       <>
         <span
@@ -337,7 +329,7 @@ export function NameDetails({ id, item }: { id: string; item: NameItem }) {
         >
           {formatTokens(value, i18n.language)}
         </span>
-        {source(from) ? <span className={styles.detailSource}>{source(from)}</span> : null}
+        <span className={styles.detailSource}>{t('provimux.models.detail_providers_dev')}</span>
       </>
     ) : (
       <span className={styles.detailSource}>{t('provimux.models.detail_unknown')}</span>
@@ -347,11 +339,11 @@ export function NameDetails({ id, item }: { id: string; item: NameItem }) {
     <dl id={id} className={styles.details}>
       <div>
         <dt>{t('provimux.models.detail_context')}</dt>
-        <dd>{size(item.limits?.context, item.limitSources.context)}</dd>
+        <dd>{size(item.limits?.context)}</dd>
       </div>
       <div>
         <dt>{t('provimux.models.detail_output')}</dt>
-        <dd>{size(item.limits?.output, item.limitSources.output)}</dd>
+        <dd>{size(item.limits?.output)}</dd>
       </div>
       {levels.length ? (
         <div>
@@ -364,8 +356,9 @@ export function NameDetails({ id, item }: { id: string; item: NameItem }) {
 }
 
 /**
- * Why a route's limits are estimated, naming the company: "Codex's own list offers this model, but
- * Provimux's built-in list doesn't have it yet. Context from Codex's list; output: a default; …".
+ * Where the values a route's requests are sent with come from, naming the company: "Codex's own list offers this
+ * model, but Provimux's built-in list doesn't have it yet. For requests sent upstream, not providers.dev and not the
+ * model's limits: context from Codex's list; output: a default; …".
  */
 function estimatedHint(t: TFunction, line: RouteLine): string {
   const provider = providerName(t, line.provider, line.host);
