@@ -191,6 +191,7 @@ export const readModelListModel = (value: unknown): ProvimuxModelListModel | nul
     display_name: str(value.display_name),
     source: str(value.source) ?? 'unknown',
     learned: value.learned === true,
+    values_for: str(value.values_for),
     limits: readLimits(value.limits),
     modalities: { input: list(modalities.input, str), output: list(modalities.output, str) },
     reasoning_levels: list(value.reasoning_levels, str),

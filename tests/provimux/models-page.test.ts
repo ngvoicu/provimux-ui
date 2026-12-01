@@ -176,7 +176,10 @@ describe('how many accounts a name is sent to', () => {
   interface Config {
     'api-keys': {
       claude: Array<{ keys: Key[] }>;
-      'openai-compatibility': Array<{ keys: Key[]; models: Array<{ name: string; alias: string }> }>;
+      'openai-compatibility': Array<{
+        keys: Key[];
+        models: Array<{ name: string; alias: string }>;
+      }>;
     };
   }
   interface Routes {
@@ -327,52 +330,58 @@ describe('where a limit comes from, said plainly (owner: “wtf is this”, “w
     expect(details()['li-devin-1']['swe-2-flash'].context).toBeNull();
   });
 
-  test('a model only the login’s own list has: “new: limits estimated”, each limit with the company named', async () => {
+  test('a model only the login’s own list has: “new: request values from its list”, each value with the company named, said to be for requests sent upstream and not the model’s limits', async () => {
     await i18n.changeLanguage('en');
     const items = names();
     const sol = nameOf(items, 'gpt-6.2-sol');
     expect(sol.lines[0].estimated).toBe('new');
     expect(nameOf(items, 'terra').lines[0].estimated).toBeNull();
     const html = renderCard(sol, startDraft(ownerState()));
-    expect(textOf(html)).toContain('new: limits estimated');
-    expect(textOf(html)).not.toMatch(/catalog|\bL\b|\bB\b/);
+    expect(textOf(html)).toContain('new: request values from its list');
+    expect(textOf(html)).not.toMatch(/catalog|\bL\b|\bB\b|limits estimated/);
     expect(html.replace(/&#x27;/g, "'")).toContain(
-      "title=\"Codex's own list offers this model, but Provimux's built-in list doesn't have it yet. Context from Codex's list; output: a default; reasoning levels: a default.\""
+      "title=\"Codex's own list offers this model, but Provimux's built-in list doesn't have it yet. For requests sent upstream (not providers.dev, not the model's limits): Context from Codex's list; output: a default; reasoning levels: a default.\""
     );
   });
 
-  test('no sizes on a row: a limit no list states marks the route “limits estimated”, and nothing else', async () => {
+  test('no sizes on a row: a value no list states marks the route “request values: defaults”, and nothing else', async () => {
     await i18n.changeLanguage('en');
     const items = names();
     const flash = nameOf(items, 'swe-2-flash');
     expect(flash.lines[0].estimated).toBe('default');
     const html = renderCard(flash, startDraft(ownerState()));
-    expect(textOf(html)).toContain('limits estimated');
-    expect(textOf(html)).not.toContain('new: limits estimated');
+    expect(textOf(html)).toContain('request values: defaults');
+    expect(textOf(html)).not.toContain('new: request values');
     expect(textOf(html)).not.toMatch(/context|262K|\boutput\b/i);
     expect(html.replace(/&#x27;/g, "'")).toContain(
-      'title="No list states some of this model\'s limits, so Provimux uses defaults. Context: a default; output: a default; reasoning levels: a default."'
+      'title="No list states some of this model\'s values, so Provimux sends its requests upstream with defaults (not providers.dev, not the model\'s limits): Context: a default; output: a default; reasoning levels: a default."'
     );
     // A model whose limits a list states says nothing about limits on its row.
     const terra = renderCard(nameOf(items, 'terra'), startDraft(ownerState()));
     expect(textOf(terra)).not.toMatch(/context|estimated|400K/i);
   });
 
-  test('the sizes are in the details, each with where it comes from', async () => {
+  test('the sizes in the details are providers.dev’s, never a login’s list or the built-in list', async () => {
     await i18n.changeLanguage('en');
     const items = names();
     const details = (key: string) =>
       textOf(
         renderToStaticMarkup(createElement(NameDetails, { id: 'd', item: nameOf(items, key) }))
       );
-    expect(details('swe-2-flash')).toBe('Context 262K a default Output 33K a default');
-    expect(details('gpt-6.2-sol')).toBe("Context 400K from Codex's list Output 128K a default");
-    expect(details('terra')).toBe(
-      'Context 400K from the built-in list Output 128K from the built-in list'
+    // The model-routes limits are the entries' (providers.dev); the login lists only shape requests sent upstream.
+    expect(details('swe-2-flash')).toBe(
+      'Context 262K from providers.dev Output 33K from providers.dev'
     );
-    // An API key's route says nothing of where a size comes from: no source is shown.
-    expect(details('deepseek')).toBe('Context 262K Output 33K');
-    expect(nameOf(items, 'deepseek').limitSources).toEqual({ context: null, output: null });
+    expect(details('gpt-6.2-sol')).toBe(
+      'Context 400K from providers.dev Output 128K from providers.dev'
+    );
+    expect(details('terra')).toBe('Context 400K from providers.dev Output 128K from providers.dev');
+    expect(details('deepseek')).toBe(
+      'Context 262K from providers.dev Output 33K from providers.dev'
+    );
+    for (const key of ['swe-2-flash', 'gpt-6.2-sol', 'terra']) {
+      expect(details(key)).not.toMatch(/list|default/);
+    }
   });
 });
 
