@@ -54,6 +54,7 @@ import {
   recordedSinceInRange,
   savingsStates,
   unpricedModels,
+  unpricedReasonsOf,
   usesProvimuxTable,
   zoneLabel,
   type SavingsState,
@@ -536,6 +537,20 @@ function Headline({ data, states }: { data: ProvimuxSavingsResponse; states: Sav
   );
 }
 
+/** "unpriced", and why, from the model's own reasons (a gateway that does not say gives none). */
+function UnpricedReasons({ model }: { model: ProvimuxSavingsModel }) {
+  const { t } = useTranslation();
+  const reasons = unpricedReasonsOf(model).map((reason) =>
+    t(`provimux.savings.models.unpriced_reason.${reason}`)
+  );
+  return (
+    <>
+      {t('provimux.savings.models.unpriced_entry')}
+      {reasons.length > 0 ? `: ${reasons.join('; ')}` : null}
+    </>
+  );
+}
+
 function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const models = unpricedModels(data);
@@ -589,7 +604,9 @@ function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
               >
                 {formatCompact(model.tokens, i18n.language)}
               </span>
-              <span className={styles.muted}>{reason}</span>
+              <span className={styles.muted}>
+                {byEntry ? <UnpricedReasons model={model} /> : reason}
+              </span>
             </li>
           ))}
         </ul>
@@ -1049,11 +1066,13 @@ function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
                             : undefined
                         }
                       >
-                        {model.model === '~other'
-                          ? t('provimux.savings.models.folded')
-                          : pricesByEntry(data)
-                            ? t('provimux.savings.models.unpriced_entry')
-                            : t('provimux.savings.models.unpriced')}
+                        {model.model === '~other' ? (
+                          t('provimux.savings.models.folded')
+                        ) : pricesByEntry(data) ? (
+                          <UnpricedReasons model={model} />
+                        ) : (
+                          t('provimux.savings.models.unpriced')
+                        )}
                       </span>
                     )}
                   </td>
