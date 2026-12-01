@@ -422,6 +422,11 @@ export const readSavingsModel = (value: unknown): ProvimuxSavingsModel | null =>
     requests: zero(value.requests),
     tokens: zero(value.tokens),
     price: readSavingsPrice(value.price),
+    unpriced_reasons: Array.isArray(value.unpriced_reasons)
+      ? value.unpriced_reasons.filter(
+          (reason): reason is string => typeof reason === 'string' && reason !== ''
+        )
+      : [],
   };
 };
 

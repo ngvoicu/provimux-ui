@@ -294,7 +294,10 @@ export function savingsStates(data: ProvimuxSavingsResponse): SavingsState[] {
   const { totals } = data;
   if (totals.requests === 0) states.push('nothing_in_period');
   if (pricesByEntry(data)) {
-    if (priceSourceOf(data) === 'none') states.push('no_prices_held');
+    // Only when nothing at all can be valued: no dataset held and no request priced (a day keeps the prices it was
+    // valued with, so a recorded day can still be valued without one).
+    if (priceSourceOf(data) === 'none' && totals.estimate.priced_requests === 0)
+      states.push('no_prices_held');
   } else if (data.prices.openrouter.fetched_at === null) {
     states.push(data.prices.openrouter.remote ? 'no_price_list' : 'no_price_list_local');
   } else if (isOldPriceList(data)) {
@@ -313,6 +316,21 @@ export function unpricedModels(data: ProvimuxSavingsResponse): ProvimuxSavingsMo
   return data.models
     .filter((model) => model.price === null && model.model !== '~other')
     .sort((a, b) => b.tokens - a.tokens);
+}
+
+/** The reasons a model is unpriced, as words keys: each known reason, an unknown one as `unknown`, once. */
+export type UnpricedReason = 'no_entry' | 'no_price' | 'prices_not_held' | 'unknown';
+
+export function unpricedReasonsOf(
+  model: Pick<ProvimuxSavingsModel, 'unpriced_reasons'>
+): UnpricedReason[] {
+  const known: UnpricedReason[] = ['no_entry', 'no_price', 'prices_not_held'];
+  const out: UnpricedReason[] = [];
+  for (const reason of model.unpriced_reasons ?? []) {
+    const word = (known as string[]).includes(reason) ? (reason as UnpricedReason) : 'unknown';
+    if (!out.includes(word)) out.push(word);
+  }
+  return out;
 }
 
 /** A model of the range is valued from Provimux's own table (an older gateway only). */

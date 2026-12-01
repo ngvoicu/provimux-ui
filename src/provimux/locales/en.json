@@ -754,12 +754,12 @@
         "text_other": "{{requests}} requests ({{tokens}} tokens) are of models without a price: {{models}}. They are counted everywhere else.",
         "reason": "Neither OpenRouter's list nor Provimux's table has a price for it.",
         "reason_no_list": "No price list yet.",
-        "text_entry": "{{requests}} requests ({{tokens}} tokens) have no price (no providers.dev entry). They are counted everywhere else.",
-        "text_entry_one": "{{requests}} request ({{tokens}} tokens) has no price (no providers.dev entry). It is counted everywhere else.",
-        "text_entry_other": "{{requests}} requests ({{tokens}} tokens) have no price (no providers.dev entry). They are counted everywhere else.",
-        "why_entry": "Their answers named no providers.dev entry, or the entry publishes no price for the tokens they used. Days recorded before Provimux priced by entry were valued with OpenRouter's list, which is no longer used: their requests are here too.",
-        "models_entry": "Models with no price at all:",
-        "reason_entry": "no price (no providers.dev entry)"
+        "text_entry": "{{requests}} requests ({{tokens}} tokens) are unpriced. They are counted everywhere else.",
+        "text_entry_one": "{{requests}} request ({{tokens}} tokens) is unpriced. It is counted everywhere else.",
+        "text_entry_other": "{{requests}} requests ({{tokens}} tokens) are unpriced. They are counted everywhere else.",
+        "why_entry": "A request is unpriced when its answer named no providers.dev entry, or the entry it named publishes no price for the tokens it used. Days recorded before Provimux priced by entry were valued with OpenRouter's list, which is no longer used: their requests named no entry.",
+        "models_entry": "Models with no price at all, and why:",
+        "reason_entry": "unpriced"
       },
       "copy": {
         "button": "Copy the line",
@@ -847,8 +847,14 @@
         "col_price": "Valued at",
         "col_rates": "Per million tokens: input, output, cache read, cache write, 1 h cache write",
         "unpriced": "no price",
-        "unpriced_entry": "no price (no providers.dev entry)",
-        "unpriced_entry_title": "No providers.dev entry gives a price for these requests: their answers named none (days recorded before Provimux priced by entry among them), or the entry publishes no price for the tokens used. They are counted, not valued.",
+        "unpriced_entry": "unpriced",
+        "unpriced_entry_title": "These requests have no price: they are counted, not valued. Each model of the list below says why.",
+        "unpriced_reason": {
+          "no_entry": "no providers.dev entry named",
+          "no_price": "the entry publishes no price for these tokens",
+          "prices_not_held": "providers.dev's prices are not held yet",
+          "unknown": "reason not given"
+        },
         "folded": "summed at the row limit",
         "source": {
           "providers_dev": "providers.dev",
