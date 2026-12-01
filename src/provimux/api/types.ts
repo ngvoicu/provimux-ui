@@ -322,10 +322,12 @@ export interface ProvimuxSavingsBreakdown {
 }
 
 export interface ProvimuxSavingsPrice {
-  source: 'openrouter' | 'provimux' | (string & {});
-  /** The price list entry, e.g. anthropic/claude-opus-5.5. */
+  /** `providers.dev` since prices come by entry; `openrouter` or `provimux` from an older gateway. */
+  source: 'providers.dev' | 'openrouter' | 'provimux' | (string & {});
+  /** The entry the price was taken from, e.g. claude-subscription/claude-opus-5-5. */
   id: string;
-  match: 'exact' | 'variant' | 'normalized' | 'table' | (string & {});
+  /** `entry`: the entry the row's answers named. An older gateway: exact, variant, normalized or table. */
+  match: 'entry' | 'exact' | 'variant' | 'normalized' | 'table' | (string & {});
   basis: 'recorded' | 'current' | 'mixed' | (string & {});
   /** US dollars per million tokens. */
   input_per_mtok: number;
@@ -362,6 +364,17 @@ export interface ProvimuxSavingsResponse {
     /** Which rates the estimates use: `base` = each model's base list rate, long-context tiers not applied
      * (T-116). null when the server does not say: the page then says nothing about tiers. */
     rates: 'base' | (string & {}) | null;
+    /**
+     * The providers.dev dataset whose summaries price the rows, by the entry each row's answers named;
+     * `dataset_version` null when Provimux holds none. null: a gateway from before prices came by entry, which
+     * priced from OpenRouter's list (`openrouter`).
+     */
+    providers_dev: {
+      url: string;
+      dataset_version: string | null;
+      generated_at: Timestamp | null;
+    } | null;
+    /** Always empty from a gateway that prices by entry. */
     openrouter: { url: string; fetched_at: Timestamp | null; models: number; remote: boolean };
     provimux: { updated: ProvimuxDay | null; models: number };
   };

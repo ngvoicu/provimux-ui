@@ -49,6 +49,8 @@ import {
   hostName,
   isSavingsPeriod,
   keyLabel,
+  priceSourceOf,
+  pricesByEntry,
   recordedSinceInRange,
   savingsStates,
   unpricedModels,
@@ -230,7 +232,13 @@ export function SavingsView({ data }: { data: ProvimuxSavingsResponse }) {
       <p className={shared.note}>
         <IconInfo size={14} />
         <span>
-          {t('provimux.savings.attempts')} {t(ratesKey('provimux.savings.note', data))}
+          {t('provimux.savings.attempts')}{' '}
+          {t(
+            ratesKey(
+              pricesByEntry(data) ? 'provimux.savings.note_entry' : 'provimux.savings.note',
+              data
+            )
+          )}
         </span>
       </p>
     </>
@@ -246,7 +254,22 @@ const hostOfProvider = (provider: string): string | undefined =>
 function Basis({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const source = priceSourceOf(data);
   const fetched = timeMs(data.prices.openrouter.fetched_at);
+  const generated = timeMs(data.prices.providers_dev?.generated_at ?? null);
+  const rates = isBaseRates(data) ? `, ${t('provimux.savings.basis.rates_base')}` : '';
+  const prices =
+    source === 'providers_dev'
+      ? (generated !== null
+          ? t('provimux.savings.basis.prices_providers_dev_dated', {
+              date: formatDate(generated, lang),
+            })
+          : t('provimux.savings.basis.prices_providers_dev')) + rates
+      : source === 'openrouter' && fetched !== null
+        ? t('provimux.savings.basis.prices_openrouter', { date: formatDate(fetched, lang) }) + rates
+        : pricesByEntry(data)
+          ? t('provimux.savings.basis.prices_none_providers_dev')
+          : t('provimux.savings.basis.prices_none');
   const range =
     data.range.from === data.range.to
       ? t('provimux.savings.basis.range_one', { day: formatDay(data.range.from, lang) })
@@ -263,11 +286,8 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
           {t('provimux.savings.basis.since', { day: formatDay(data.recording.since, lang) })}
         </span>
       ) : null}
-      <span>
-        {fetched !== null
-          ? t('provimux.savings.basis.prices_openrouter', { date: formatDate(fetched, lang) }) +
-            (isBaseRates(data) ? `, ${t('provimux.savings.basis.rates_base')}` : '')
-          : t('provimux.savings.basis.prices_none')}
+      <span data-price-source={source}>
+        {prices}
         {usesProvimuxTable(data) && data.prices.provimux.updated
           ? ` ${t('provimux.savings.basis.prices_table', {
               date: formatDay(data.prices.provimux.updated, lang),
@@ -282,6 +302,7 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
 
 const WARNING_STATES: ReadonlySet<SavingsState> = new Set([
   'not_persistent',
+  'no_prices_held',
   'no_price_list',
   'no_price_list_local',
 ]);
@@ -341,13 +362,26 @@ function Money({
   amount,
   estimate = false,
   valued = true,
+  noEntry = false,
 }: {
   amount: number;
   estimate?: boolean;
   /** False when none of the requests behind it had a price: no amount, not $0.00. */
   valued?: boolean;
+  /** An unvalued row of an answer priced by entry: labelled as a row with no providers.dev entry. */
+  noEntry?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  if (!valued && noEntry) {
+    return (
+      <span
+        className={styles.unpricedTag}
+        title={t('provimux.savings.models.unpriced_entry_title')}
+      >
+        {t('provimux.savings.models.unpriced_entry')}
+      </span>
+    );
+  }
   if (!valued) return <span className={styles.muted}>{t('provimux.savings.not_valued')}</span>;
   return (
     <>
@@ -506,20 +540,42 @@ function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const models = unpricedModels(data);
   const { unpriced_requests: requests, unpriced_tokens: tokens } = data.totals.estimate;
+  // A gateway that prices by entry: a request is unpriced when no providers.dev entry gives it a price, days
+  // recorded before it (OpenRouter's prices, no longer used) among them; a model can be partly so.
+  const byEntry = pricesByEntry(data);
+  const reason = byEntry
+    ? t('provimux.savings.unpriced.reason_entry')
+    : data.prices.openrouter.fetched_at === null
+      ? t('provimux.savings.unpriced.reason_no_list')
+      : t('provimux.savings.unpriced.reason');
   return (
     <div className={styles.unpriced} role="note">
       <p className={styles.unpricedTitle}>
         <IconAlertTriangle size={14} />
         {t('provimux.savings.unpriced.title')}
       </p>
-      <p>
-        {t('provimux.savings.unpriced.text', {
-          count: requests,
-          requests: formatCount(requests, i18n.language),
-          tokens: formatCompact(tokens, i18n.language),
-          models: models.map((model) => model.model).join(', ') || '—',
-        })}
-      </p>
+      {byEntry ? (
+        <>
+          <p>
+            {t('provimux.savings.unpriced.text_entry', {
+              count: requests,
+              requests: formatCount(requests, i18n.language),
+              tokens: formatCompact(tokens, i18n.language),
+            })}
+          </p>
+          <p className={styles.unpricedWhy}>{t('provimux.savings.unpriced.why_entry')}</p>
+          {models.length > 0 ? <p>{t('provimux.savings.unpriced.models_entry')}</p> : null}
+        </>
+      ) : (
+        <p>
+          {t('provimux.savings.unpriced.text', {
+            count: requests,
+            requests: formatCount(requests, i18n.language),
+            tokens: formatCompact(tokens, i18n.language),
+            models: models.map((model) => model.model).join(', ') || '—',
+          })}
+        </p>
+      )}
       {models.length > 0 ? (
         <ul className={styles.unpricedList}>
           {models.map((model) => (
@@ -533,11 +589,7 @@ function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
               >
                 {formatCompact(model.tokens, i18n.language)}
               </span>
-              <span className={styles.muted}>
-                {data.prices.openrouter.fetched_at === null
-                  ? t('provimux.savings.unpriced.reason_no_list')
-                  : t('provimux.savings.unpriced.reason')}
-              </span>
+              <span className={styles.muted}>{reason}</span>
             </li>
           ))}
         </ul>
@@ -834,6 +886,7 @@ function KeysCard({ data }: { data: ProvimuxSavingsResponse }) {
                     <Money
                       amount={row.estimate.saved_by_caching_usd}
                       valued={row.estimate.priced_requests > 0}
+                      noEntry={pricesByEntry(data)}
                     />
                     {coverageOf(row).partial ? (
                       <span
@@ -898,12 +951,15 @@ function priceWords(
   const price = model.price;
   if (!price) return null;
   const known = (value: string, set: string[]) => (set.includes(value) ? value : 'other');
+  // `providers.dev` holds the key separator: its string is under providers_dev.
+  const source = price.source === 'providers.dev' ? 'providers_dev' : price.source;
   return {
-    source: t(`provimux.savings.models.source.${known(price.source, ['openrouter', 'provimux'])}`, {
-      source: price.source,
-    }),
+    source: t(
+      `provimux.savings.models.source.${known(source, ['providers_dev', 'openrouter', 'provimux'])}`,
+      { source: price.source }
+    ),
     match: t(
-      `provimux.savings.models.match.${known(price.match, ['exact', 'variant', 'normalized', 'table'])}`,
+      `provimux.savings.models.match.${known(price.match, ['entry', 'exact', 'variant', 'normalized', 'table'])}`,
       { match: price.match }
     ),
     basis: t(
@@ -985,10 +1041,19 @@ function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
                         </span>
                       </div>
                     ) : (
-                      <span className={styles.unpricedTag}>
+                      <span
+                        className={styles.unpricedTag}
+                        title={
+                          model.model !== '~other' && pricesByEntry(data)
+                            ? t('provimux.savings.models.unpriced_entry_title')
+                            : undefined
+                        }
+                      >
                         {model.model === '~other'
                           ? t('provimux.savings.models.folded')
-                          : t('provimux.savings.models.unpriced')}
+                          : pricesByEntry(data)
+                            ? t('provimux.savings.models.unpriced_entry')
+                            : t('provimux.savings.models.unpriced')}
                       </span>
                     )}
                   </td>
@@ -1050,7 +1115,11 @@ function DaysDetails({ data }: { data: ProvimuxSavingsResponse }) {
                       style={{ width: `${max > 0 ? (Math.abs(point.saved) / max) * 100 : 0}%` }}
                       aria-hidden="true"
                     />
-                    <Money amount={point.saved} valued={dayValue(point) !== 'none'} />
+                    <Money
+                      amount={point.saved}
+                      valued={dayValue(point) !== 'none'}
+                      noEntry={pricesByEntry(data)}
+                    />
                     {dayValue(point) === 'partial' ? (
                       <span
                         className={styles.partialTag}
@@ -1126,6 +1195,7 @@ function HostsDetails({ data }: { data: ProvimuxSavingsResponse }) {
                       amount={row.estimate.cost_usd}
                       estimate
                       valued={row.estimate.priced_requests > 0}
+                      noEntry={pricesByEntry(data)}
                     />
                   </td>
                   <td data-label={t('provimux.savings.hosts.col_reported')}>
