@@ -154,6 +154,12 @@ export interface ProvimuxModelListModel {
   source: string;
   /** The vendor's list names it and the catalog lacks it. */
   learned: boolean;
+  /**
+   * What limits, modalities and reasoning_levels are: "requests_sent_upstream", the values the gateway registered
+   * (the vendor's list or the built-in catalog) and uses for the requests it sends. Never providers.dev's values or
+   * the model's limits. null: a gateway that does not say.
+   */
+  values_for: string | null;
   limits: ProvimuxLimits;
   modalities: { input: string[]; output: string[] };
   reasoning_levels: string[];

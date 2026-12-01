@@ -9,7 +9,11 @@ import { apiClient } from '../../src/services/api/client';
 import { PROVIMUX_PATHS, provimuxApi } from '../../src/provimux/api/provimuxApi';
 import { readModelLists } from '../../src/provimux/api/normalize';
 import type { ProvimuxModelListLogin } from '../../src/provimux/api/types';
-import { LIVE_LIST_MAX_AGE_MS, listAge, sourceKind } from '../../src/provimux/pages/modelLists/logic';
+import {
+  LIVE_LIST_MAX_AGE_MS,
+  listAge,
+  sourceKind,
+} from '../../src/provimux/pages/modelLists/logic';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/${name}.json`, 'utf8'));
@@ -74,6 +78,8 @@ describe('reading the answer', () => {
       reasoning_levels: ['low', 'medium', 'high'],
     });
     expect(models[2].sources.reasoning_levels).toBe('built-in');
+    // Each says its values are the ones requests are sent upstream with: not providers.dev's, not the model's limits.
+    expect(models.every((model) => model.values_for === 'requests_sent_upstream')).toBe(true);
     expect(models[1].sources.context).toBeNull();
   });
 
