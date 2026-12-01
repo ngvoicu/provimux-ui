@@ -1,6 +1,8 @@
 // The Savings page (T-108): what it derives from the endpoint's answer, and what it must say and never claim.
-// Fixtures: the contract's example answers, Provimux main 08e59960,
+// Fixtures: the contract's example answers, Provimux main df85d515 (prices by the providers.dev entry that answered),
 // .github/provimux/design/savings/examples/{savings-month,savings-empty}.json, copied byte for byte.
+// savings-month-openrouter.json is the same month from Provimux main 08e59960, priced from OpenRouter's list: an
+// older gateway the console can still be pointed at.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
@@ -40,6 +42,7 @@ const raw = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/${name}.json`, 'utf8'));
 const month = readSavings(raw('savings-month'));
 const empty = readSavings(raw('savings-empty'));
+const monthOpenRouter = readSavings(raw('savings-month-openrouter'));
 /** A deep copy of an answer to change for one state. */
 const changed = (
   base: ProvimuxSavingsResponse,
@@ -101,12 +104,20 @@ describe('reading the answer', () => {
       ['kind', 'provider', 'host'],
     ]);
     expect(month.models.map((m) => [m.model, m.price?.id ?? null])).toEqual([
-      ['claude-opus-5-5', 'anthropic/claude-opus-5.5'],
-      ['gpt-6.2-sol', 'openai/gpt-6.2-sol'],
-      ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.5'],
+      ['claude-opus-5-5', 'claude-subscription/claude-opus-5-5'],
+      ['gpt-6.2-sol', 'openai-codex/gpt-6.2-sol'],
+      ['anthropic/claude-sonnet-5.5', 'openrouter/anthropic/claude-sonnet-5.5'],
       ['swe-2', null],
-      ['claude-haiku-5-5', 'anthropic/claude-haiku-5.5'],
+      ['claude-haiku-5-5', 'anthropic/claude-haiku-5-5'],
     ]);
+    expect(month.models[0].price).toMatchObject({ source: 'providers.dev', match: 'entry' });
+    expect(month.prices.providers_dev).toEqual({
+      url: 'https://providers.dev',
+      dataset_version: '89105175cb0af1aa',
+      generated_at: '2026-11-20T04:20:11.000Z',
+    });
+    // Kept, empty, for an older console: no price comes from it.
+    expect(month.prices.openrouter.fetched_at).toBeNull();
     expect(month.models[1].price?.cache_write_1h_per_mtok).toBeNull();
     expect(month.recording).toEqual({
       since: '2026-11-18',
@@ -120,6 +131,11 @@ describe('reading the answer', () => {
     expect(empty.totals.cache_hit_rate).toBeNull();
     expect(empty.recording.since).toBeNull();
     expect(empty.prices.openrouter.fetched_at).toBeNull();
+    expect(empty.prices.providers_dev).toEqual({
+      url: 'https://providers.dev',
+      dataset_version: null,
+      generated_at: null,
+    });
     expect(empty.breakdowns).toEqual([]);
     expect(empty.models).toEqual([]);
   });
@@ -137,6 +153,9 @@ describe('reading the answer', () => {
     expect(read.models).toEqual([]);
     expect(read.reported_cost_hosts).toEqual([]);
     const bare = readSavings({});
+    // An answer without prices.providers_dev is from a gateway that priced from OpenRouter's list.
+    expect(bare.prices.providers_dev).toBeNull();
+    expect(monthOpenRouter.prices.providers_dev).toBeNull();
     expect(bare.recording.since).toBeNull();
     expect(bare.totals.requests).toBe(0);
     expect(bare.breakdowns).toEqual([]);
@@ -269,18 +288,30 @@ describe('states', () => {
       })
     ).toContain('nothing_in_period');
     expect(states((data) => (data.totals.estimate.floating_requests = 4))).toContain('floating');
-    expect(states((data) => (data.prices.openrouter.fetched_at = null))).toContain('no_price_list');
+    // Prices by entry: no dataset held is the one price state; the empty openrouter source says nothing.
+    expect(states((data) => (data.prices.providers_dev!.dataset_version = null))).toContain(
+      'no_prices_held'
+    );
+    expect(savingsStates(month)).not.toContain('no_price_list');
     expect(
-      states((data) => {
+      states((data) => (data.prices.providers_dev!.generated_at = '2026-01-01T00:00:00.000Z'))
+    ).not.toContain('old_price_list');
+    // An older gateway, priced from OpenRouter's list.
+    const older = (change: (data: ProvimuxSavingsResponse) => void) =>
+      savingsStates(changed(monthOpenRouter, change));
+    expect(savingsStates(monthOpenRouter)).toEqual(['unpriced']);
+    expect(older((data) => (data.prices.openrouter.fetched_at = null))).toContain('no_price_list');
+    expect(
+      older((data) => {
         data.prices.openrouter.fetched_at = null;
         data.prices.openrouter.remote = false;
       })
     ).toContain('no_price_list_local');
     expect(
-      states((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:07.000Z'))
+      older((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:07.000Z'))
     ).toContain('old_price_list');
     expect(
-      states((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:08.000Z'))
+      older((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:08.000Z'))
     ).not.toContain('old_price_list');
     expect(states((data) => (data.totals.estimate.saved_by_caching_usd = -3.2))).toContain(
       'negative_saving'
@@ -300,16 +331,22 @@ describe('states', () => {
     expect(text((data) => (data.totals.estimate.floating_requests = 4))).toContain(
       "4 requests are valued with today's list: their day has no recorded price yet (recorded without one, or not saved yet), so their amounts can still move."
     );
-    expect(text((data) => (data.prices.openrouter.fetched_at = null))).toContain(
+    const noneHeld = text((data) => (data.prices.providers_dev!.dataset_version = null));
+    expect(noneHeld).toContain('No providers.dev prices held yet, so nothing can be valued');
+    expect(noneHeld).toContain('Prices from providers.dev: none held yet');
+    expect(noneHeld).not.toMatch(/No price list|OpenRouter's (public )?list of/);
+    const older = (change: (data: ProvimuxSavingsResponse) => void) =>
+      textOf(render(changed(monthOpenRouter, change)));
+    expect(older((data) => (data.prices.openrouter.fetched_at = null))).toContain(
       'No price list yet, so nothing can be valued'
     );
     expect(
-      text((data) => {
+      older((data) => {
         data.prices.openrouter.fetched_at = null;
         data.prices.openrouter.remote = false;
       })
     ).toContain('runs with --local-model');
-    expect(text((data) => (data.prices.openrouter.fetched_at = '2026-11-17T08:00:00Z'))).toContain(
+    expect(older((data) => (data.prices.openrouter.fetched_at = '2026-11-17T08:00:00Z'))).toContain(
       `The price list is from ${moment('2026-11-17T08:00:00Z')}`
     );
     // The month is partly priced (2,155 of 2,245): a negative amount is no verdict on the period (T-124, 3).
@@ -464,20 +501,55 @@ describe('the words that keep it honest', () => {
     expect(text).toContain('Valued at base API list prices');
   });
 
-  test('the price list and its date are there', () => {
+  test('the price source and its date are there: providers.dev, by the entry that answered', () => {
     expect(text).toContain(
-      `Prices: OpenRouter's public list of ${moment(month.prices.openrouter.fetched_at!)}`
+      `Prices from providers.dev, by the entry that answered (data of ${moment(month.prices.providers_dev!.generated_at!)})`
+    );
+    // The always-empty OpenRouter source is never read as "no price list".
+    expect(text).not.toMatch(/No price list|OpenRouter's public list|Provimux's own table/);
+    expect(text).toContain("providers.dev's base list price of the entry that answered");
+    // An older gateway: OpenRouter's list, as before.
+    expect(textOf(render(monthOpenRouter))).toContain(
+      `Prices: OpenRouter's public list of ${moment(monthOpenRouter.prices.openrouter.fetched_at!)}`
     );
     expect(text).toContain('Europe/Bucharest');
     expect(text).toContain(`${day('2026-11-01')} – ${day('2026-11-20')}`);
     expect(text).toContain(`recording since ${day('2026-11-18')}`);
   });
 
-  test('the unpriced model swe-2 is named near the headline', () => {
+  test('the unpriced requests are labelled near the headline, and swe-2 is named', () => {
     expect(text).toContain(
+      `90 requests (${formatCompact(877_500, 'en')} tokens) have no price (no providers.dev entry).`
+    );
+    expect(text).toContain(
+      'Days recorded before Provimux priced by entry were valued with OpenRouter'
+    );
+    expect(text).toMatch(
+      /Models with no price at all: .*swe-2 .* no price \(no providers\.dev entry\)/
+    );
+    expect(textOf(render(monthOpenRouter))).toContain(
       `90 requests (${formatCompact(877_500, 'en')} tokens) are of models without a price: swe-2`
     );
     expect(text).not.toMatch(/at least/i);
+  });
+
+  test('days priced from OpenRouter before: unpriced, labelled, never hidden', () => {
+    // A model priced by its entry now, whose older days (OpenRouter's prices, no longer used) are not.
+    const older = changed(month, (data) => {
+      data.models = data.models.filter((model) => model.price !== null);
+      data.totals.estimate.unpriced_requests = 400;
+      data.totals.estimate.unpriced_tokens = 120_000_000;
+    });
+    expect(savingsStates(older)).toContain('unpriced');
+    const shown = textOf(render(older));
+    expect(shown).toContain(
+      `400 requests (${formatCompact(120_000_000, 'en')} tokens) have no price (no providers.dev entry).`
+    );
+    expect(shown).toContain("valued with OpenRouter's list, which is no longer used");
+    expect(shown).not.toContain('Models with no price at all');
+    const one = changed(older, (data) => (data.totals.estimate.unpriced_requests = 1));
+    expect(textOf(render(one))).toContain('request (');
+    expect(textOf(render(one))).toContain('has no price (no providers.dev entry).');
   });
 
   test('requests are attempts', () => {
@@ -650,8 +722,15 @@ describe('strings', () => {
       ],
       'provimux.savings.copy.block': ['nothing_priced', 'negative', 'under_cent'],
       'provimux.savings.copy.block_partial': ['negative', 'under_cent'],
-      'provimux.savings.models.source': ['openrouter', 'provimux', 'other'],
-      'provimux.savings.models.match': ['exact', 'variant', 'normalized', 'table', 'other'],
+      'provimux.savings.models.source': ['providers_dev', 'openrouter', 'provimux', 'other'],
+      'provimux.savings.models.match': [
+        'entry',
+        'exact',
+        'variant',
+        'normalized',
+        'table',
+        'other',
+      ],
       'provimux.savings.models.basis': ['recorded', 'current', 'mixed', 'other'],
       'provimux.savings.tokens': [
         'uncached',
@@ -666,6 +745,7 @@ describe('strings', () => {
       'provimux.savings.state': [
         'nothing_in_period',
         'floating',
+        'no_prices_held',
         'no_price_list',
         'no_price_list_local',
         'old_price_list',
@@ -684,7 +764,7 @@ describe('strings', () => {
 describe('nothing priced', () => {
   test('no amount dressed as $0.00: the headline says nothing can be valued', () => {
     const none = changed(month, (data) => {
-      data.prices.openrouter.fetched_at = null;
+      data.prices.providers_dev!.dataset_version = null;
       const zero = (m: ProvimuxSavingsResponse['totals']) => {
         m.estimate.unpriced_requests = m.requests;
         m.estimate.priced_requests = 0;
@@ -700,7 +780,8 @@ describe('nothing priced', () => {
     expect(text).toContain('No amount: nothing in this period has a price');
     expect(text).not.toContain('$0.00');
     expect(text).toContain('not valued');
-    expect(text).toContain('No price list yet.');
+    expect(text).toContain('No providers.dev prices held yet');
+    expect(text).toContain('no price (no providers.dev entry)');
     // Requests and the hit rate as usual.
     expect(text).toContain(formatRate(0.9352, 'en'));
     expect(text).toContain('2,006');
@@ -793,8 +874,16 @@ describe('review T-112', () => {
     const html = render(withDays);
     const rows = html.match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
     const row20 = textOf(rows.find((row) => row.includes(`${day('2026-11-20', false)}<`)) ?? '');
-    expect(row20).toContain('not valued');
+    // Priced by entry: the unpriced day is labelled as such (an older gateway's answer says "not valued").
+    expect(row20).toContain('no price (no providers.dev entry)');
     expect(row20).not.toContain('$0.00');
+    const olderGateway = changed(withDays, (data) => (data.prices.providers_dev = null));
+    const olderRows = render(olderGateway).match(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
+    const olderRow20 = textOf(
+      olderRows.find((row) => row.includes(`${day('2026-11-20', false)}<`)) ?? ''
+    );
+    expect(olderRow20).toContain('not valued');
+    expect(olderRow20).not.toContain('providers.dev');
     const row19 = textOf(rows.find((row) => row.includes(`${day('2026-11-19', false)}<`)) ?? '');
     expect(row19).toContain('2 of 4 priced');
     // A month of such days keeps the counts.
@@ -822,10 +911,13 @@ describe('T-116 answers', () => {
     expect(isBaseRates(month)).toBe(true);
     const base = textOf(render(month));
     expect(base).toContain(
-      `Prices: OpenRouter's public list of ${moment(month.prices.openrouter.fetched_at!)}, at base rates (long-context tiers not applied)`
+      `Prices from providers.dev, by the entry that answered (data of ${moment(month.prices.providers_dev!.generated_at!)}), at base rates (long-context tiers not applied)`
     );
     expect(base).toContain('Valued at base API list prices');
-    expect(base).toContain('Estimates are at base list prices');
+    expect(base).toContain("Estimates are at providers.dev's base list price");
+    expect(textOf(render(monthOpenRouter))).toContain(
+      `Prices: OpenRouter's public list of ${moment(monthOpenRouter.prices.openrouter.fetched_at!)}, at base rates (long-context tiers not applied)`
+    );
     expect(copyLine(fullyPriced(month), en()).line).toBe(
       'Prompt caching through Provimux was worth $1,429 this month at base API list prices.'
     );
@@ -862,12 +954,14 @@ describe('T-116 answers', () => {
     );
     // The per-model table says which prices are today's, never "prices of the day".
     expect(text).toMatch(
-      /anthropic\/claude-haiku-5\.5 OpenRouter · matched by name · today's prices/
+      /anthropic\/claude-haiku-5-5 providers\.dev · the entry that answered · today's prices/
     );
     expect(text).toMatch(
-      /anthropic\/claude-opus-5\.5 OpenRouter · matched by name · partly today's prices/
+      /claude-subscription\/claude-opus-5-5 providers\.dev · the entry that answered · partly today's prices/
     );
-    expect(text).not.toMatch(/claude-haiku-5\.5 OpenRouter · matched by name · prices of the day/);
+    expect(text).not.toMatch(
+      /claude-haiku-5-5 providers\.dev · the entry that answered · prices of the day/
+    );
     const one = changed(memory, (data) => (data.totals.estimate.floating_requests = 1));
     expect(textOf(render(one))).toContain(
       "1 request is valued with today's list: its day has no recorded price yet"

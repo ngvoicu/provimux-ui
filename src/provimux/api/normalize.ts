@@ -431,6 +431,7 @@ export const readSavings = (value: unknown): ProvimuxSavingsResponse => {
   const recording = isRec(rec.recording) ? rec.recording : {};
   const prices = isRec(rec.prices) ? rec.prices : {};
   const openrouter = isRec(prices.openrouter) ? prices.openrouter : {};
+  const providersDev = isRec(prices.providers_dev) ? prices.providers_dev : null;
   const table = isRec(prices.provimux) ? prices.provimux : {};
   const today = day(rec.today) ?? '';
   return {
@@ -452,6 +453,13 @@ export const readSavings = (value: unknown): ProvimuxSavingsResponse => {
     prices: {
       currency: str(prices.currency) ?? 'USD',
       rates: str(prices.rates),
+      providers_dev: providersDev
+        ? {
+            url: str(providersDev.url) ?? '',
+            dataset_version: str(providersDev.dataset_version),
+            generated_at: time(providersDev.generated_at),
+          }
+        : null,
       openrouter: {
         url: str(openrouter.url) ?? '',
         fetched_at: time(openrouter.fetched_at),
