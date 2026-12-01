@@ -247,6 +247,7 @@ export type SavingsState =
   | 'nothing_in_period'
   | 'unpriced'
   | 'floating'
+  | 'no_prices_held'
   | 'no_price_list'
   | 'no_price_list_local'
   | 'old_price_list'
@@ -256,8 +257,27 @@ export type SavingsState =
 
 const DAY_MS = 86_400_000;
 
-/** The price list is more than a day older than the answer. */
+/**
+ * Where the prices come from. `providers_dev`: providers.dev, by the entry each row's answers named (the gateway
+ * since prices come by entry; `prices.openrouter` is then always empty and says nothing). `openrouter`: OpenRouter's
+ * public list, from a gateway that predates `prices.providers_dev`. `none`: no prices held or downloaded yet.
+ */
+export type PriceSource = 'providers_dev' | 'openrouter' | 'none';
+
+export function priceSourceOf(data: Pick<ProvimuxSavingsResponse, 'prices'>): PriceSource {
+  const providersDev = data.prices.providers_dev;
+  if (providersDev !== null)
+    return providersDev.dataset_version !== null ? 'providers_dev' : 'none';
+  return data.prices.openrouter.fetched_at !== null ? 'openrouter' : 'none';
+}
+
+/** The answer comes from a gateway that prices by entry, whatever it holds now. */
+export const pricesByEntry = (data: Pick<ProvimuxSavingsResponse, 'prices'>): boolean =>
+  data.prices.providers_dev !== null;
+
+/** OpenRouter's list (an older gateway) is more than a day older than the answer. */
 export function isOldPriceList(data: ProvimuxSavingsResponse): boolean {
+  if (pricesByEntry(data)) return false;
   const fetched = timeMs(data.prices.openrouter.fetched_at);
   const observed = timeMs(data.observed_at);
   return fetched !== null && observed !== null && observed - fetched > DAY_MS;
@@ -273,7 +293,9 @@ export function savingsStates(data: ProvimuxSavingsResponse): SavingsState[] {
   const states: SavingsState[] = [];
   const { totals } = data;
   if (totals.requests === 0) states.push('nothing_in_period');
-  if (data.prices.openrouter.fetched_at === null) {
+  if (pricesByEntry(data)) {
+    if (priceSourceOf(data) === 'none') states.push('no_prices_held');
+  } else if (data.prices.openrouter.fetched_at === null) {
     states.push(data.prices.openrouter.remote ? 'no_price_list' : 'no_price_list_local');
   } else if (isOldPriceList(data)) {
     states.push('old_price_list');
@@ -293,7 +315,7 @@ export function unpricedModels(data: ProvimuxSavingsResponse): ProvimuxSavingsMo
     .sort((a, b) => b.tokens - a.tokens);
 }
 
-/** A model of the range is valued from Provimux's own table. */
+/** A model of the range is valued from Provimux's own table (an older gateway only). */
 export const usesProvimuxTable = (data: ProvimuxSavingsResponse): boolean =>
   data.models.some((model) => model.price?.source === 'provimux');
 
