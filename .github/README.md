@@ -187,8 +187,9 @@ hidden.
 ## Use it
 
 **With Provimux, there is nothing to do.** Provimux downloads the latest provimux-ui release by itself, at startup and
-every 3 hours, and installs it only when it matches the release's `checksums.txt`; a config that still names the
-original console (`management.panel-github-repository`) gets provimux-ui too. Open
+every 3 hours, and installs it only when its size and SHA-256 match what GitHub lists for the release's asset. Only
+when that list cannot be read and no console is installed yet does it fall back to the release's `checksums.txt`. A
+config that still names the original console (`management.panel-github-repository`) gets provimux-ui too. Open
 `http://127.0.0.1:8317/management.html` (on the same machine; from another machine, use the server's address) and sign
 in with your management key (`management.secret-key`). To install Provimux, see
 [its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#install).
