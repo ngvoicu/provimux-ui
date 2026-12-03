@@ -320,9 +320,9 @@ describe('9. Auth Files opens on a login with its file name as the ordinary sear
   test('no exact-auth_index target: Auth Files keeps its upstream filter, no Provimux seam', () => {
     const page = read('src/features/authFiles/AuthFilesPage.tsx');
     expect(page).not.toMatch(/provimux/i);
-    expect(page).toContain(
-      'return matchType && matchesAuthFileSearch(item, normalizedSearch, wildcardSearch);'
-    );
+    // Upstream 1.29.3 moved the filter into getAuthFileListResults (logic.ts); the page passes it its list as is.
+    expect(page).toMatch(/getAuthFileListResults\(\s*filesMatchingStatusFilters,/);
+    expect(read('src/features/authFiles/logic.ts')).not.toMatch(/provimux/i);
     const link = read('src/provimux/pages/shared/authFilesLink.ts');
     expect(link).not.toMatch(/provimuxAuthTarget|setAuthFilesTarget|authIndex/);
     // A route opens its login on Accounts; Accounts opens it on Auth Files for its other settings.

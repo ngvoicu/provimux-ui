@@ -28,6 +28,11 @@
   --primary-hover: #3730a3;
   --primary-active: #312e81;
   --primary-contrast: #ffffff;
+  // Upstream 1.29.3: large fills (primary buttons, switches, checkboxes) with --primary-contrast text.
+  --primary-solid: var(--primary-color);
+  --primary-solid-hover: var(--primary-hover);
+  // Upstream 1.29.3: the sidebar's own surface; Provimux keeps it on the card surface, as before.
+  --sidebar-bg: var(--bg-primary);
 
   --count-badge-bg: rgb(9 9 11 / 0.06);
   --count-badge-text: #3f3f46;
@@ -102,6 +107,9 @@
   --primary-hover: #a5b4fc;
   --primary-active: #6366f1;
   --primary-contrast: #09090b;
+  --primary-solid: var(--primary-color);
+  --primary-solid-hover: var(--primary-hover);
+  --sidebar-bg: var(--bg-primary);
 
   --count-badge-bg: rgb(250 250 250 / 0.08);
   --count-badge-text: #d4d4d8;

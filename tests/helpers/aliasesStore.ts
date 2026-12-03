@@ -18,6 +18,7 @@ const original = {
   getRaw: apiClient.getRaw,
   put: apiClient.put,
   revision: apiClient.getConnectionRevision,
+  captureConnection: apiClient.captureConnection,
 };
 /** Puts the client's methods back; each test file calls it in `afterEach`. */
 export function restoreClient() {
@@ -25,6 +26,7 @@ export function restoreClient() {
   apiClient.getRaw = original.getRaw;
   apiClient.put = original.put;
   apiClient.getConnectionRevision = original.revision;
+  apiClient.captureConnection = original.captureConnection;
 }
 
 export const httpError = (status: number, message: string, apiCode?: string) =>
@@ -87,6 +89,8 @@ export function server(doc: Doc) {
         (value, key) => (value && typeof value === 'object' ? (value as Doc)[key] : undefined),
         stored
       );
+  // Upstream's provider writes (1.29.3) pin a captured connection; here it is this canned client.
+  apiClient.captureConnection = () => apiClient;
   apiClient.getRaw = (async (path: string) => {
     log.push(`read ${path}`);
     expect(path).toBe('/config');

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { apiCallApi, type ApiCallRequest, type ApiCallResult } from '@/services/api';
 import { apiClient } from '@/services/api/client';
+import { pinConfigReads, restoreConfigReads } from './helpers/configReads';
 import { modelsApi } from '@/services/api/models';
 import { providersApi, type ProviderFamily } from '@/services/api/providers';
 import { normalizeProviderGroups } from '@/services/api/transformers';
@@ -40,6 +41,7 @@ afterEach(() => {
   apiCallApi.request = originalRequest;
   apiClient.get = originalGet;
   apiClient.put = originalPut;
+  restoreConfigReads();
 });
 
 const reply = (body: unknown): ApiCallResult => ({
@@ -172,6 +174,7 @@ function mockBackend(kind: Kind) {
   apiClient.get = (async () => ({
     'api-keys': { [kind.family]: [stored] },
   })) as typeof apiClient.get;
+  pinConfigReads(() => ({ 'api-keys': { [kind.family]: [stored] } }));
   apiClient.put = (async (_path: string, value: Record<string, unknown>[]) => {
     stored = structuredClone(value[0]);
   }) as typeof apiClient.put;
