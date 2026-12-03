@@ -62,6 +62,7 @@ const original = {
   getRaw: apiClient.getRaw,
   put: apiClient.put,
   revision: apiClient.getConnectionRevision,
+  captureConnection: apiClient.captureConnection,
 };
 /** Puts the client's methods back; each test file calls it in `afterEach`. */
 export function restoreProxy() {
@@ -69,6 +70,7 @@ export function restoreProxy() {
   apiClient.getRaw = original.getRaw;
   apiClient.put = original.put;
   apiClient.getConnectionRevision = original.revision;
+  apiClient.captureConnection = original.captureConnection;
 }
 
 type Transform = (this: unknown, data: unknown, headers: AxiosHeaders, status?: number) => unknown;
@@ -125,6 +127,8 @@ export function fakeProxy(document: unknown) {
     gets: () => requests.filter((r) => r.method === 'GET'),
   };
 
+  // Upstream's provider writes (1.29.3) pin a captured connection; here it is this fake client.
+  apiClient.captureConnection = () => apiClient;
   apiClient.getRaw = (async (path: string) => {
     if (path !== '/config') throw new Error(`fakeProxy: unexpected read ${path}`);
     const answered = p.readTag ? tag() : null;
