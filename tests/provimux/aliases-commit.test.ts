@@ -390,11 +390,11 @@ describe('A-1 equality with the old editor, store A', () => {
           expect((pageFinal[0].keys as Doc[])[2]).toEqual(familyGroups(name)[0].keys![2 as never]);
           expect(pageFinal[0].models).toEqual(familyGroups(name)[0].models);
         }
-        // Difference 1: one request per family, with If-Match; upstream one per entry, without.
+        // Difference 1: one request per family, with If-Match; upstream one per entry, each with the ETag of
+        // its own fresh read (upstream 1.29.3; before it, without If-Match).
         expect(page.puts).toHaveLength(1);
         expect(page.puts[0].ifMatch).toBe('"v1"');
-        expect(old.puts).toHaveLength(2);
-        expect(old.puts.every((p) => p.ifMatch === undefined)).toBe(true);
+        expect(old.puts.map((p) => p.ifMatch)).toEqual(['"v1"', '"v2"']);
         // Difference 2: the page leaves test-model; upstream removes it from the family.
         expect(pageFinal.at(-1)).toEqual(familyGroups(name).at(-1));
         expect(JSON.stringify(upstreamFinal)).not.toContain('test-model');
@@ -543,14 +543,16 @@ describe('B-1 equality with the old editor, store B', () => {
     const oldMap = loginMap(old.stored());
     const pageMap = loginMap(page.stored());
     expect(known(pageMap)).toEqual(known(oldMap));
-    // Difference 3: one request for all channels, with If-Match; the old editor one per channel.
+    // Difference 3: one request for all channels, with If-Match; the old editor one per channel, each with
+    // the ETag of its own fresh read (upstream 1.29.3; before it, without If-Match).
     expect(page.puts).toHaveLength(1);
     expect(page.puts[0].ifMatch).toBe('"v1"');
     expect(old.puts).toHaveLength(Object.keys(op.old).length);
-    expect(old.puts.every((p) => p.ifMatch === undefined)).toBe(true);
+    expect(old.puts.every((p) => typeof p.ifMatch === 'string' && p.ifMatch !== '')).toBe(true);
   });
 
-  test('difference 1: the page keeps display-name, openapi and unknown fields; the old editor drops them', async () => {
+  // Upstream 1.29.3 keeps display-name and openapi in the old editor too; it still drops unknown fields.
+  test('difference 1: the page keeps unknown fields; the old editor drops them', async () => {
     const old = server(loginDoc());
     const current = await authFilesApi.getOauthModelAlias();
     await authFilesApi.saveOauthModelAlias('claude', [
@@ -568,8 +570,8 @@ describe('B-1 equality with the old editor, store B', () => {
     const stored = loginDoc().oauth['model-alias'].claude;
     expect(loginMap(page.stored()).claude).toEqual([...stored, { name: 'c4', alias: 'cd' }]);
     expect(loginMap(old.stored()).claude).toEqual([
-      { name: 'c1', alias: 'ca', fork: true },
-      { name: 'c2', alias: 'cb', 'force-mapping': false },
+      { name: 'c1', alias: 'ca', fork: true, 'display-name': 'C A' },
+      { name: 'c2', alias: 'cb', 'force-mapping': false, openapi: true },
       { name: 'c3', alias: 'cc' },
       { name: 'c4', alias: 'cd' },
     ]);
@@ -598,7 +600,13 @@ describe('B-1 equality with the old editor, store B', () => {
     // It drops the incomplete row and the duplicate while reading, and writes the same-name row,
     // which the proxy then ignores.
     expect(loginMap(old.stored()).claude).toEqual([
-      { name: 'claude-opus-5-5', alias: 'opus-l', fork: true, 'force-mapping': false },
+      {
+        name: 'claude-opus-5-5',
+        alias: 'opus-l',
+        fork: true,
+        'display-name': 'Opus (login)',
+        'force-mapping': false,
+      },
       { name: 'claude-sonnet-5', alias: 'claude-sonnet-5' },
     ]);
   });

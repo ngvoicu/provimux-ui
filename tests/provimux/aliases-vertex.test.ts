@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { apiClient } from '@/services/api/client';
+import { pinConfigReads, restoreConfigReads } from '../helpers/configReads';
 import { providersApi } from '@/services/api/providers';
 import { normalizeProviderGroups } from '@/services/api/transformers';
 import { vertexToResource } from '@/features/providers/adapters';
@@ -18,6 +19,7 @@ const originalPut = apiClient.put;
 afterEach(() => {
   apiClient.get = originalGet;
   apiClient.put = originalPut;
+  restoreConfigReads();
 });
 
 function backend(group: Record<string, unknown>) {
@@ -26,6 +28,7 @@ function backend(group: Record<string, unknown>) {
   apiClient.get = (async () => ({
     'api-keys': { vertex: [structuredClone(stored)] },
   })) as typeof apiClient.get;
+  pinConfigReads(() => ({ 'api-keys': { vertex: [structuredClone(stored)] } }));
   apiClient.put = (async (path: string, value: Record<string, unknown>[]) => {
     expect(path).toBe('/config/api-keys/vertex');
     writes.push(structuredClone(value));

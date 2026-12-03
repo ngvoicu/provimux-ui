@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { apiClient } from '@/services/api/client';
+import { pinConfigReads, restoreConfigReads } from '../helpers/configReads';
 import { providersApi, type ProviderFamily } from '@/services/api/providers';
 import { normalizeProviderGroups } from '@/services/api/transformers';
 import { readModelOptions } from '@/features/providers/modelOptions';
@@ -24,6 +25,7 @@ const originalPut = apiClient.put;
 afterEach(() => {
   apiClient.get = originalGet;
   apiClient.put = originalPut;
+  restoreConfigReads();
 });
 afterAll(async () => {
   await i18n.changeLanguage(initialLanguage);
@@ -120,6 +122,7 @@ function backend(family: ProviderFamily, group: Record<string, unknown>) {
   apiClient.get = (async () => ({
     'api-keys': { [family]: structuredClone(stored) },
   })) as typeof apiClient.get;
+  pinConfigReads(() => ({ 'api-keys': { [family]: structuredClone(stored) } }));
   apiClient.put = (async (path: string, value: Record<string, unknown>[]) => {
     expect(path).toBe(`/config/api-keys/${family}`);
     writes.push(structuredClone(value));
