@@ -56,12 +56,22 @@ describe('about lines', () => {
   });
 
   test('another CLIProxyAPI build reads as itself; an unknown version shows no line', async () => {
+    await i18n.changeLanguage('en');
+    const otherEn = text(
+      renderToStaticMarkup(createElement(ProvimuxAbout, { serverVersion: '8.0.75' }))
+    );
+    expect(otherEn).toContain('Connected to CLIProxyAPI 8.0.75');
+    expect(otherEn).not.toContain('Provimux version');
+
     await i18n.changeLanguage('zh-CN');
-    const other = text(renderToStaticMarkup(createElement(ProvimuxAbout, { serverVersion: '8.0.75' })));
-    expect(other).toContain('Connected to CLIProxyAPI 8.0.75');
-    expect(other).not.toContain('Provimux version');
+    const otherZh = text(
+      renderToStaticMarkup(createElement(ProvimuxAbout, { serverVersion: '8.0.75' }))
+    );
+    expect(otherZh).toContain(i18n.t('provimux.version_line_other', { version: '8.0.75' }));
+    expect(otherZh).toContain('CLIProxyAPI 8.0.75');
+    expect(otherZh).not.toContain('Provimux 版本');
     const none = text(renderToStaticMarkup(createElement(ProvimuxAbout, { serverVersion: '' })));
-    expect(none).not.toContain('version');
-    expect(none).not.toContain('Connected to');
+    expect(none).not.toContain('CLIProxyAPI 8.0.75');
+    expect(none).not.toContain('已连接到');
   });
 });

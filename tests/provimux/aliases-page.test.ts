@@ -131,7 +131,7 @@ describe('strings in seven languages', () => {
     });
   }
 
-  test('each language shows the page in its words, and keeps the other Provimux strings', async () => {
+  test('each language shows the page and shared Provimux strings in its own words', async () => {
     for (const language of Object.keys(PROVIMUX_TRANSLATIONS)) {
       await i18n.changeLanguage(language);
       expect(i18n.t('provimux.models.lede')).not.toBe(
@@ -142,10 +142,9 @@ describe('strings in seven languages', () => {
       );
       expect(i18n.t('provimux.aliases.unsaved', { count: 3 })).toContain('3');
       expect(i18n.t('provimux.models.count_names', { count: 3 })).toContain('3');
-      // The shared words the page uses are translated; the other Provimux strings stay English.
       expect(i18n.t('provimux.common.reload')).not.toBe('Reload');
-      expect(i18n.t('provimux.common.refresh')).toBe('Refresh');
-      expect(i18n.t('provimux.nav.savings')).toBe('Savings');
+      expect(i18n.t('provimux.common.refresh')).not.toBe('Refresh');
+      expect(i18n.t('provimux.nav.savings')).not.toBe('Savings');
     }
     await i18n.changeLanguage('en');
     expect(i18n.t('provimux.models.count_names', { count: 1 })).toBe('1 name');

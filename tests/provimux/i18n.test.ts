@@ -33,16 +33,32 @@ describe('override bundle', () => {
     expect(languages.sort()).toEqual(['en', 'ko', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW']);
   });
 
-  test('the brand reads Provimux in every language (English until translated)', async () => {
+  test('the brand reads Provimux and is localized in every language', async () => {
     for (const language of languages) {
       await i18n.changeLanguage(language);
       expect(i18n.t('title.abbr')).toBe('Provimux');
       expect(i18n.t('splash.title')).toBe('Provimux');
       expect(i18n.t('system_info.about_title')).toBe('Provimux');
-      expect(i18n.t('footer.api_version')).toBe('Server version');
-      expect(i18n.t('provimux.version_line', { version: '8.0.78-pmx.1', base: '8.0.78' })).toBe(
-        'Provimux version 8.0.78-pmx.1 (based on CLIProxyAPI 8.0.78)'
-      );
+      const apiVersion = i18n.t('footer.api_version');
+      const versionLine = i18n.t('provimux.version_line', {
+        version: '8.0.78-pmx.1',
+        base: '8.0.78',
+      });
+      if (language === 'en') {
+        expect(apiVersion).toBe('Server version');
+        expect(versionLine).toBe('Provimux version 8.0.78-pmx.1 (based on CLIProxyAPI 8.0.78)');
+      } else {
+        expect(apiVersion.trim().length).toBeGreaterThan(0);
+        expect(apiVersion).not.toBe('Server version');
+        expect(apiVersion).not.toMatch(/CLI ?Proxy ?API/i);
+        expect(versionLine).toContain('Provimux');
+        expect(versionLine).toContain('8.0.78-pmx.1');
+        expect(versionLine).toContain('CLIProxyAPI');
+        expect(versionLine).toContain('8.0.78');
+        expect(versionLine).not.toBe(
+          'Provimux version 8.0.78-pmx.1 (based on CLIProxyAPI 8.0.78)'
+        );
+      }
     }
   });
 
@@ -71,12 +87,21 @@ describe('override bundle', () => {
 });
 
 describe('Savings strings', () => {
-  test("are Provimux's own, and every language gets them (English until translated)", async () => {
+  test("are Provimux's own, and every language translates them", async () => {
     expect(get(upstreamEn, 'provimux.savings')).toBeUndefined();
     for (const language of languages) {
       await i18n.changeLanguage(language);
-      expect(i18n.t('provimux.nav.savings')).toBe('Savings');
-      expect(i18n.t('provimux.savings.headline.title')).toBe('Worth of prompt caching');
+      const navSavings = i18n.t('provimux.nav.savings');
+      const headline = i18n.t('provimux.savings.headline.title');
+      if (language === 'en') {
+        expect(navSavings).toBe('Savings');
+        expect(headline).toBe('Worth of prompt caching');
+      } else {
+        expect(navSavings.trim().length).toBeGreaterThan(0);
+        expect(navSavings).not.toBe('Savings');
+        expect(headline.trim().length).toBeGreaterThan(0);
+        expect(headline).not.toBe('Worth of prompt caching');
+      }
     }
   });
 });

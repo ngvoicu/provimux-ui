@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pluralCategories } from '../helpers/pluralCategories';
 
 /** T1: retired virtual-models API/config identifiers and endpoints. */
 const T1_PATTERN =
@@ -90,28 +91,114 @@ describe('terminology and retired-endpoint rules (T1–T4)', () => {
     expect(T4_PATTERN.test(prose)).toBe(false);
   });
 
-  test('all 7 locale JSON files have identical key sets and carry target virtual-model terms', () => {
+  test('all 7 locale JSON files have strict key-set, CLDR plural, placeholder parity and carry target virtual-model terms', () => {
     const readLocale = (lang: string) =>
       JSON.parse(readFileSync(`src/provimux/locales/${lang}.json`, 'utf8')) as Record<
         string,
         unknown
       >;
-    const expectedTerms: Record<string, { term: string; retired: RegExp }> = {
-      en: { term: 'Virtual model', retired: /Serve only my names|Your names/i },
-      ko: { term: '가상 모델', retired: /내 이름만|내 이름/ },
-      ru: { term: 'виртуальн', retired: /Только мои имена|Мои имена/i },
-      tr: { term: 'sanal model', retired: /Yalnızca kendi adlarımı|Kendi adlarınız/i },
-      vi: { term: 'model ảo', retired: /Chỉ phục vụ tên của tôi|Tên của bạn/i },
-      'zh-CN': { term: '虚拟模型', retired: /只提供我的名称|我的名称/ },
-      'zh-TW': { term: '虛擬模型', retired: /只提供我的名稱|我的名稱/ },
+    const flattenLeaves = (value: unknown, prefix = ''): Map<string, string> => {
+      const out = new Map<string, string>();
+      if (typeof value === 'string') {
+        out.set(prefix, value);
+        return out;
+      }
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+          const next = prefix ? `${prefix}.${key}` : key;
+          for (const [leafKey, leafVal] of flattenLeaves(child, next)) {
+            out.set(leafKey, leafVal);
+          }
+        }
+        return out;
+      }
+      throw new Error(`Non-string leaf at ${prefix}: ${typeof value}`);
     };
-    const enAllKeys = flattenStrings(readLocale('en'))
-      .map(([k]) => k)
-      .sort();
-    expect(enAllKeys.length).toBeGreaterThan(200);
+    const placeholdersOf = (text: string): string[] =>
+      [...text.matchAll(/\{\{([^}]+)\}\}/g)].map((m) => m[1]).sort();
 
-    for (const [lang, { term, retired }] of Object.entries(expectedTerms)) {
+    const expectedTerms: Record<
+      string,
+      { term: string; retired: RegExp; plurals: readonly string[] }
+    > = {
+      en: {
+        term: 'Virtual model',
+        retired: /Serve only my names|Your names/i,
+        plurals: ['one', 'other'],
+      },
+      ko: { term: '가상 모델', retired: /내 이름만|내 이름/, plurals: ['other'] },
+      ru: {
+        term: 'виртуальн',
+        retired: /Только мои имена|Мои имена/i,
+        plurals: ['one', 'few', 'many', 'other'],
+      },
+      tr: {
+        term: 'sanal model',
+        retired: /Yalnızca kendi adlarımı|Kendi adlarınız/i,
+        plurals: ['one', 'other'],
+      },
+      vi: {
+        term: 'model ảo',
+        retired: /Chỉ phục vụ tên của tôi|Tên của bạn/i,
+        plurals: ['one', 'other'],
+      },
+      'zh-CN': { term: '虚拟模型', retired: /只提供我的名称|我的名称/, plurals: ['other'] },
+      'zh-TW': { term: '虛擬模型', retired: /只提供我的名稱|我的名稱/, plurals: ['other'] },
+    };
+
+    const enDoc = readLocale('en');
+    const enLeaves = flattenLeaves(enDoc);
+    expect(enLeaves.size).toBeGreaterThan(200);
+
+    // A stem is pluralized iff English defines both `{stem}_one` and `{stem}_other`.
+    // Keys like `provimux.version_line_other`, `provimux.routes.budget_zero`,
+    // `provimux.live.hint.http_other`, and `provimux.savings.basis.range_one` are ordinary keys.
+    const pluralStems = new Set<string>();
+    for (const key of enLeaves.keys()) {
+      if (key.endsWith('_one') && enLeaves.has(`${key.slice(0, -4)}_other`)) {
+        pluralStems.add(key.slice(0, -4));
+      }
+    }
+    const ordinaryKeys = [...enLeaves.keys()].filter((key) => {
+      if (key.endsWith('_one') && pluralStems.has(key.slice(0, -4))) return false;
+      if (key.endsWith('_other') && pluralStems.has(key.slice(0, -6))) return false;
+      return true;
+    });
+
+    for (const [lang, { term, retired, plurals }] of Object.entries(expectedTerms)) {
+      expect([...pluralCategories(lang)].sort(), `${lang} CLDR plural categories`).toEqual(
+        [...plurals].sort()
+      );
+
       const doc = readLocale(lang);
+      const leaves = flattenLeaves(doc);
+
+      const expectedKeys = new Set<string>(ordinaryKeys);
+      for (const stem of pluralStems) {
+        for (const cat of plurals) expectedKeys.add(`${stem}_${cat}`);
+      }
+
+      const missing = [...expectedKeys].filter((k) => !leaves.has(k)).sort();
+      const extra = [...leaves.keys()].filter((k) => !expectedKeys.has(k)).sort();
+      expect(missing, `${lang} missing keys`).toEqual([]);
+      expect(extra, `${lang} extra/orphan keys`).toEqual([]);
+
+      const emptyValues: string[] = [];
+      const placeholderMismatches: string[] = [];
+      for (const [key, text] of leaves) {
+        if (!text.trim()) emptyValues.push(key);
+        const pluralBase = key.replace(/_(zero|one|two|few|many|other)$/, '');
+        const enRef = enLeaves.get(key) ?? enLeaves.get(`${pluralBase}_other`);
+        expect(enRef, `${lang} English reference for ${key}`).toBeDefined();
+        const gotPh = placeholdersOf(text);
+        const wantPh = placeholdersOf(enRef!);
+        if (gotPh.join('|') !== wantPh.join('|')) {
+          placeholderMismatches.push(`${key}: got [${gotPh.join(', ')}], want [${wantPh.join(', ')}]`);
+        }
+      }
+      expect(emptyValues, `${lang} empty values`).toEqual([]);
+      expect(placeholderMismatches, `${lang} placeholder mismatches`).toEqual([]);
+
       const provimux = doc.provimux as {
         models: Record<string, string>;
         only_virtual_models: Record<string, string>;
