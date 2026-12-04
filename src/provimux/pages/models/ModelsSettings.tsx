@@ -13,7 +13,7 @@ import { DevinCoolingCard } from '../modelRoutes/DevinCoolingCard';
 import { OpenRouterCard } from '../modelRoutes/OpenRouterCard';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
 import { useRequestGuard } from '../shared/requestGuard';
-import { formatClock } from '../time';
+import { formatClock, timeMs } from '../time';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
@@ -50,7 +50,7 @@ export function ModelsSettings(props: ModelsSettingsProps) {
         {t('provimux.models.settings_title')}
       </h2>
       <div className={shared.features}>
-        {lists ? <ListsCard lists={lists} onChanged={props.onListsChanged} /> : null}
+        {lists ? <ListsCard lists={lists} nowMs={props.nowMs} onChanged={props.onListsChanged} /> : null}
         {withDevin ? (
           <DevinCoolingCard
             models={props.models}
@@ -76,9 +76,11 @@ export function ModelsSettings(props: ModelsSettingsProps) {
  */
 function ListsCard({
   lists,
+  nowMs,
   onChanged,
 }: {
   lists: ProvimuxModelListsResponse;
+  nowMs: number;
   onChanged: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -195,6 +197,7 @@ function ListsCard({
           <> {enabled ? t('provimux.models.lists_keys_on') : t('provimux.models.lists_keys_off')}</>
         ) : null}
       </p>
+      <ReadingsStatusLine readings={lists.readings} nowMs={nowMs} />
       <div className={styles.refreshRow}>
         <Button
           variant="secondary"
@@ -233,4 +236,47 @@ function ListsCard({
       </div>
     </section>
   );
+}
+
+function ReadingsStatusLine({
+  readings,
+  nowMs,
+}: {
+  readings: ProvimuxModelListsResponse['readings'];
+  nowMs: number;
+}) {
+  const { t, i18n } = useTranslation();
+  if (readings.state === 'off' || readings.state === 'unknown') {
+    if (!readings.last_failure) return null;
+  }
+  const parts: string[] = [];
+  if (readings.state === 'held') {
+    const generatedMs = timeMs(readings.generated_at);
+    if (readings.dataset_version && generatedMs !== null) {
+      parts.push(
+        t('provimux.lists.readings_held', {
+          version: readings.dataset_version,
+          date: formatClock(generatedMs, i18n.language, nowMs),
+        })
+      );
+    } else if (readings.dataset_version) {
+      parts.push(t('provimux.lists.readings_held_version', { version: readings.dataset_version }));
+    }
+    if (readings.from_cache) parts.push(t('provimux.lists.readings_from_cache'));
+  } else if (readings.state === 'none') {
+    parts.push(t('provimux.lists.readings_none'));
+  } else if (readings.state !== 'off' && readings.state !== 'unknown') {
+    parts.push(t('provimux.lists.readings_unknown', { state: readings.state }));
+  }
+  const failureMs = timeMs(readings.last_failure?.at);
+  const fetchedMs = timeMs(readings.fetched_at);
+  if (failureMs !== null && (fetchedMs === null || failureMs > fetchedMs)) {
+    parts.push(
+      t('provimux.lists.readings_unreached', {
+        since: formatClock(failureMs, i18n.language, nowMs),
+      })
+    );
+  }
+  if (!parts.length) return null;
+  return <p className={shared.featureText}>{parts.join(' ')}</p>;
 }

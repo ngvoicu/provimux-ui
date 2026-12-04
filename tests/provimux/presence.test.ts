@@ -55,18 +55,17 @@ describe('what an answer means', () => {
 });
 
 describe('probes', () => {
-  test('stock CLIProxyAPI: every endpoint answers 404, every page is absent', async () => {
+  test('stock CLIProxyAPI: every endpoint answers 404, every page is absent, live-lists GET is never called', async () => {
     const get = spyOn(clientClass, 'get').mockRejectedValue(apiError(404));
     try {
       await useProvimuxPresence.getState().probe('1|http://cpa|8.0.78');
       const state = useProvimuxPresence.getState();
       expect(state.modelRoutes.status).toBe('unsupported');
-      expect(state.liveLists.status).toBe('unsupported');
       expect(state.modelLists.status).toBe('unsupported');
       expect(state.savings.status).toBe('unsupported');
       expect(isProvimuxServer(state)).toBe(false);
-      expect(get.mock.calls.map((call) => call[0]).sort()).toEqual([
-        '/provimux/live-lists',
+      const urls = get.mock.calls.map((call) => call[0]).sort();
+      expect(urls).toEqual([
         '/provimux/model-lists',
         '/provimux/model-routes?model=',
         '/provimux/savings?period=today',
@@ -78,8 +77,8 @@ describe('probes', () => {
 
   test('Provimux: each endpoint on its own, once per connection', async () => {
     const get = spyOn(clientClass, 'get').mockImplementation(async (url: string) => {
-      if (url.startsWith('/provimux/live-lists'))
-        throw apiError(503, 'live-list status unavailable');
+      if (url.startsWith('/provimux/model-lists'))
+        throw apiError(503, 'model-list status unavailable');
       return { observed_at: null, models: [] };
     });
     try {
@@ -88,11 +87,13 @@ describe('probes', () => {
       await presence.probe('1|http://pmx|8.0.78-pmx.2');
       const state = useProvimuxPresence.getState();
       expect(state.modelRoutes.status).toBe('ready');
-      expect(state.liveLists).toEqual({ status: 'error', message: 'live-list status unavailable' });
-      expect(state.modelLists.status).toBe('ready');
+      expect(state.modelLists).toEqual({
+        status: 'error',
+        message: 'model-list status unavailable',
+      });
       expect(state.savings.status).toBe('ready');
       expect(isProvimuxServer(state)).toBe(true);
-      expect(get).toHaveBeenCalledTimes(4);
+      expect(get).toHaveBeenCalledTimes(3);
     } finally {
       get.mockRestore();
     }
@@ -146,7 +147,7 @@ describe('Savings presence', () => {
       expect(useProvimuxPresence.getState().savings.status).toBe('unsupported');
       const hidden = provimuxNav([{ id: 'gateway', items: [{ path: '/routing' }] }], {
         modelRoutes: entry('ready'),
-        liveLists: entry('ready'),
+        modelLists: entry('ready'),
         savings: useProvimuxPresence.getState().savings,
       });
       expect(hidden[0].items.map((item) => (item as { path: string }).path)).not.toContain(
@@ -202,7 +203,7 @@ describe('sidebar', () => {
   test('Accounts in the place of AI Providers, Auth Files and OAuth Login; the others after Routing, Models first, Savings where its endpoint answers or fails', () => {
     const result = provimuxNav(groups(), {
       modelRoutes: entry('ready'),
-      liveLists: entry('error'),
+      modelLists: entry('error'),
       savings: entry('ready'),
     });
     expect(paths(result)).toEqual([
@@ -278,7 +279,7 @@ describe('sidebar', () => {
     for (const status of ['unsupported', 'unknown', 'probing'] as const) {
       const result = provimuxNav(groups(), {
         modelRoutes: entry(status),
-        liveLists: entry(status),
+        modelLists: entry(status),
         savings: entry(status),
       });
       expect(paths(result)).toEqual([
@@ -287,10 +288,9 @@ describe('sidebar', () => {
         ['/system'],
       ]);
     }
-    // Model routes, live lists and model lists are no pages of their own any more: Models shows them.
+    // Model routes and model lists are no pages of their own any more: Models shows them.
     const one = provimuxNav(groups(), {
       modelRoutes: entry('ready'),
-      liveLists: entry('ready'),
       modelLists: entry('ready'),
       savings: entry('unsupported'),
     });
@@ -321,7 +321,7 @@ describe('sidebar', () => {
 // state object the values under test for one render, then put it back.
 const withPresence = <T>(
   state: Partial<
-    Pick<ReturnType<typeof useProvimuxPresence.getState>, 'modelRoutes' | 'liveLists' | 'savings'>
+    Pick<ReturnType<typeof useProvimuxPresence.getState>, 'modelRoutes' | 'modelLists' | 'savings'>
   >,
   render: () => T
 ): T => {
@@ -329,7 +329,7 @@ const withPresence = <T>(
   const saved = {
     key: initial.key,
     modelRoutes: initial.modelRoutes,
-    liveLists: initial.liveLists,
+    modelLists: initial.modelLists,
     savings: initial.savings,
   };
   Object.assign(initial, { key: 'k', ...state });
@@ -371,7 +371,7 @@ describe('OpenRouter tag on AI Providers', () => {
     withPresence(
       {
         modelRoutes: entry(provimux ? 'ready' : 'unsupported'),
-        liveLists: entry(provimux ? 'ready' : 'unsupported'),
+        modelLists: entry(provimux ? 'ready' : 'unsupported'),
       },
       () =>
         renderToStaticMarkup(

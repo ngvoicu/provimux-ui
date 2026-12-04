@@ -1,9 +1,9 @@
-// "Serve only my names" on the Models page (design models-page.md 8; the gateway's only-my-names.md, section 9's
-// console tests): his names equal the gateway's on the shared fixture; the preview puts used names first and
-// counts them; Keep writes the whole object with If-Match and waits while name edits are unsaved; a gateway without
-// /provimux/names shows no switch; with no names the switch cannot be turned on. And the three line fixes on a
-// name's card: an OpenAI-compatible entry's keys told apart, no order number on a line not served, and a pool's
-// second model on its route's line.
+// "Serve only virtual models" on the Models page (design virtual-models.md): virtual models equal
+// the gateway's on the shared fixture; the preview puts used models first and counts them; Keep
+// writes the whole object with If-Match and waits while virtual model edits are unsaved; a gateway
+// without /provimux/virtual-models shows no switch; with no virtual models the switch cannot be
+// turned on. And the three line fixes on a card: an OpenAI-compatible entry's keys told apart, no
+// order number on a line not served, and a second model on its route's line.
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
@@ -13,9 +13,9 @@ import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
-import { readModelRoutes, readNames, readSavings } from '@/provimux/api/normalize';
+import { readModelRoutes, readSavings, readVirtualModels } from '@/provimux/api/normalize';
 import { dayBefore, provimuxApi } from '@/provimux/api/provimuxApi';
-import type { ProvimuxModelUsage, ProvimuxNamesResponse } from '@/provimux/api/types';
+import type { ProvimuxModelUsage, ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
 import { presenceOf } from '@/provimux/presence';
 import { nameKey } from '@/provimux/pages/aliases/collisions';
 import { changeRow, draftEntries, startDraft } from '@/provimux/pages/aliases/draft';
@@ -42,7 +42,7 @@ import {
   applyingOf,
   waitApplied,
   type MarkerRead,
-} from '@/provimux/pages/models/namesApplied';
+} from '@/provimux/pages/models/ruleApplied';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import type { BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import {
@@ -63,16 +63,16 @@ import {
   unkeepBody,
   usageSinceOf,
   usageStateOf,
-  yourNameKeys,
-  yourNamesOf,
-} from '@/provimux/pages/models/namesSetting';
+  virtualModelKeys,
+  virtualChipsOf,
+} from '@/provimux/pages/models/onlyVirtualModelsSetting';
 import {
-  OnlyMyNamesSwitch,
+  OnlyVirtualModelsSwitch,
   RefusedStrip,
-  type NamesState,
-  type NamesWrite,
-} from '@/provimux/pages/models/OnlyMyNames';
-import { onlyMyNamesApi, NamesRequestError } from '@/provimux/pages/models/onlyMyNamesApi';
+  type VirtualModelsState,
+  type VirtualModelsWrite,
+} from '@/provimux/pages/models/OnlyVirtualModels';
+import { onlyVirtualModelsApi, SettingRequestError } from '@/provimux/pages/models/onlyVirtualModelsApi';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
 import {
@@ -96,11 +96,11 @@ afterEach(restoreProxy);
 
 type Doc = Record<string, unknown>;
 
-/** The gateway's answer for the owner's configuration (tests/provimux/fixtures/models/owner-names.json). */
-const ownerAnswer = (change?: (answer: Doc) => void): ProvimuxNamesResponse => {
-  const raw = structuredClone(ownerFixture('names')) as Doc;
+/** The gateway's answer for the owner's configuration (tests/provimux/fixtures/models/owner-virtual-models.json). */
+const ownerAnswer = (change?: (answer: Doc) => void): ProvimuxVirtualModelsResponse => {
+  const raw = structuredClone(ownerFixture('virtual-models')) as Doc;
   change?.(raw);
-  return readNames(raw);
+  return readVirtualModels(raw);
 };
 /** The answer once the gateway applied `keep`: each kept name is his (set_by keep), no longer another's. */
 const keptAnswer = (kept: readonly string[], change?: (answer: Doc) => void) =>
@@ -109,12 +109,12 @@ const keptAnswer = (kept: readonly string[], change?: (answer: Doc) => void) =>
       const other = (raw.others as Doc[]).find((o) => nameKey(o.name as string) === nameKey(name));
       raw.others = (raw.others as Doc[]).filter((o) => o !== other);
       const accounts = other ? (other.accounts as unknown[]).length : 0;
-      (raw.names as Doc[]).push({ name, set_by: ['keep'], accounts, copies: [] });
+      (raw.virtual_models as Doc[]).push({ name, set_by: ['keep'], accounts, copies: [] });
     }
     change?.(raw);
   });
 /** The same answer from a gateway older than the `applied` marker. */
-const unmarked = (answer: ProvimuxNamesResponse): ProvimuxNamesResponse => ({
+const unmarked = (answer: ProvimuxVirtualModelsResponse): ProvimuxVirtualModelsResponse => ({
   ...answer,
   applied: null,
 });
@@ -131,7 +131,7 @@ const stateWith = (
 };
 const withSetting = (setting: unknown) =>
   stateWith((config) => {
-    config.models = { ...(config.models as Doc), 'only-my-names': setting };
+    config.models = { ...(config.models as Doc), 'only-virtual-models': setting };
   });
 
 const noop = () => undefined;
@@ -146,7 +146,7 @@ const devin = (): DevinCooling => ({
 const pageWith = (state: AliasState): PageState =>
   pageStep(INITIAL_PAGE, { type: 'read-answered', state });
 
-/** The page below its header, with "Serve only my names" as the page hands it to the board. */
+/** The page below its header, with "Serve only virtual models" as the page hands it to the board. */
 function renderBody(
   page: PageState,
   names: BoardNames | undefined,
@@ -165,7 +165,7 @@ function renderBody(
       createElement(ModelsBody, {
         page,
         routes: options.routes === undefined ? ownerRoutes() : readModelRoutes(options.routes),
-        routesKnown: true,
+        routesKnvirtual: true,
         routesError: null,
         routesOffsetMs: OWNER_NOW - Date.now(),
         lists: ownerLists(),
@@ -186,8 +186,8 @@ function renderBody(
   );
 }
 const boardNames = (
-  answer: ProvimuxNamesResponse | null,
-  write = async (_: NamesWrite) => true,
+  answer: ProvimuxVirtualModelsResponse | null,
+  write = async (_: VirtualModelsWrite) => true,
   extra: Partial<BoardNames> = {}
 ): BoardNames => ({
   answer,
@@ -204,21 +204,21 @@ const routesServing = (served: readonly string[]) => {
 };
 
 describe('whose names: the console and the gateway count the same ones', () => {
-  test('on the shared fixture, Your names is exactly the gateway’s list of his names', () => {
+  test('on the shared fixture, Virtual models is exactly the gateway’s list of his names', () => {
     const items = ownerNames();
     const yours = sections(items)
-      .yours.map((item) => item.key)
+      .virtual.map((item) => item.key)
       .sort();
     const answer = ownerAnswer();
-    expect(answer.names.map((own) => own.name).sort()).toEqual(yours);
+    expect(answer.virtual_models.map((own) => own.name).sort()).toEqual(yours);
     // Every other name an account offers is the gateway's "others", and nothing is in both.
-    const others = othersOf(answer, yourNameKeys(answer, readSetting(ownerState().document)), null);
+    const others = othersOf(answer, virtualModelKeys(answer, readSetting(ownerState().document)), null);
     expect(others).toHaveLength(28);
     expect(others.some((other) => yours.includes(other.key))).toBe(false);
-    expect(items).toHaveLength(answer.names.length + others.length);
+    expect(items).toHaveLength(answer.virtual_models.length + others.length);
   });
 
-  test('a name kept under its own name is his: under Your names, marked, and Stop keeping is its action', async () => {
+  test('a name kept under its own name is his: under Virtual models, marked, and Stop keeping is its action', async () => {
     await i18n.changeLanguage('en');
     const state = withSetting({ enabled: false, keep: ['claude-haiku-5-5', ' Gemini-3-Flash '] });
     const setting = readSetting(state.document);
@@ -229,8 +229,8 @@ describe('whose names: the console and the gateway count the same ones', () => {
     const kept = ownerNamesWith(draft, setNamesOf(answer, setting));
     expect(kept).toHaveLength(items);
     const haiku = nameOf(kept, 'claude-haiku-5-5');
-    expect([haiku.own, haiku.kept, haiku.aliased]).toEqual([true, true, false]);
-    expect(sections(kept).yours.map((item) => item.key)).toContain('gemini-3-flash');
+    expect([haiku.virtual, haiku.kept, haiku.aliased]).toEqual([true, true, false]);
+    expect(sections(kept).virtual.map((item) => item.key)).toContain('gemini-3-flash');
     const html = renderToStaticMarkup(
       createElement(MemoryRouter, null, createElement(CardWithUnkeep, { item: haiku, draft }))
     );
@@ -239,22 +239,22 @@ describe('whose names: the console and the gateway count the same ones', () => {
     // Its accessible name says which name, as Keep's does.
     expect(html).toContain('aria-label="Stop keeping claude-haiku-5-5"');
     // Not "Your name" as well: one mark says whose it is.
-    expect(textOf(html)).not.toContain('Your name');
+    expect(textOf(html)).not.toContain('Virtual model');
     // A kept name has no alias rows: nothing to rename, nothing to remove in its editor.
     const open = textOf(renderCard(haiku, draft, undefined, { open: true }));
     expect(open).not.toContain('Rename');
-    expect(open).not.toContain('Remove this name');
+    expect(open).not.toContain('Remove this virtual model');
   });
 
-  test('a kept name no account offers now still stands under Your names, saying so', async () => {
+  test('a kept name no account offers now still stands under Virtual models, saying so', async () => {
     await i18n.changeLanguage('en');
     const state = withSetting({ enabled: true, keep: ['gpt-9-preview'] });
     const draft = startDraft(state);
     const answer = keptAnswer(['gpt-9-preview']);
-    expect(answer.names.find((own) => own.name === 'gpt-9-preview')?.accounts).toBe(0);
+    expect(answer.virtual_models.find((own) => own.name === 'gpt-9-preview')?.accounts).toBe(0);
     const items = ownerNamesWith(draft, setNamesOf(answer, readSetting(state.document)));
     const kept = nameOf(items, 'gpt-9-preview');
-    expect([kept.own, kept.lines.length, kept.accounts]).toEqual([true, 0, 0]);
+    expect([kept.virtual, kept.lines.length, kept.accounts]).toEqual([true, 0, 0]);
     expect(textOf(renderCard(kept, draft))).toContain('No account offers this name now');
   });
 
@@ -263,7 +263,7 @@ describe('whose names: the console and the gateway count the same ones', () => {
     // applies the rule before: its answer is what it serves now.
     const answer = keptAnswer(['gpt-6.2-sol']);
     const setting = readSetting(withSetting({ enabled: false, keep: ['gemini-3-flash'] }).document);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     expect(yours.has('gpt-6.2-sol')).toBe(true);
     expect(yours.has('gemini-3-flash')).toBe(false);
     expect(othersOf(answer, yours, null).map((o) => o.key)).toContain('gemini-3-flash');
@@ -275,12 +275,12 @@ describe('whose names: the console and the gateway count the same ones', () => {
   test('a gateway without the applied marker: a name kept a moment ago counts as his at once, as before', () => {
     const answer = unmarked(keptAnswer(['gpt-6.2-sol']));
     const setting = readSetting(withSetting({ enabled: false, keep: ['gemini-3-flash'] }).document);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     expect(yours.has('gemini-3-flash')).toBe(true);
     expect(yours.has('gpt-6.2-sol')).toBe(false);
     expect(othersOf(answer, yours, null).map((o) => o.key)).not.toContain('gemini-3-flash');
     expect(
-      yourNamesOf(answer, setNamesOf(answer, setting), yours).find(
+      virtualChipsOf(answer, setNamesOf(answer, setting), yours).find(
         (n) => n.key === 'gemini-3-flash'
       )
     ).toEqual({ key: 'gemini-3-flash', name: 'gemini-3-flash', kept: true });
@@ -291,7 +291,7 @@ describe('the preview: what stops being served, used names first', () => {
   test('the names used in 30 days first, most used first, counted; the rest by name', () => {
     const answer = ownerAnswer();
     const setting = readSetting(ownerState().document);
-    const preview = previewOf(othersOf(answer, yourNameKeys(answer, setting), ownerUsage()), 13);
+    const preview = previewOf(othersOf(answer, virtualModelKeys(answer, setting), ownerUsage()), 13);
     expect(preview.stop).toHaveLength(28);
     expect(preview.used.map((item) => [item.name, item.requests])).toEqual([
       ['claude-haiku-5-5', 90],
@@ -343,7 +343,7 @@ describe('the preview: what stops being served, used names first', () => {
     expect(text).toContain(
       '23 names will stop being served. None of them was used in the last 30 days.'
     );
-    expect(text).toContain('Serve only my names (18)');
+    expect(text).toContain('Serve only virtual models (18)');
     expect(text).not.toContain('will be refused');
     const unknown = textOf(renderPreview(pageWith(ownerState()), ownerAnswer(), 'unknown'));
     expect(unknown).toContain('not in order of use');
@@ -371,15 +371,15 @@ describe('the preview: what stops being served, used names first', () => {
     });
     const answer = ownerAnswer((raw) => {
       const others = raw.others as Doc[];
-      for (const own of raw.names as Doc[]) others.push({ name: own.name, accounts: [] });
-      raw.names = [];
+      for (const own of raw.virtual_models as Doc[]) others.push({ name: own.name, accounts: [] });
+      raw.virtual_models = [];
     });
     const off = textOf(renderBody(pageWith(state), boardNames(answer)));
-    expect(off).toContain('You have no names of your own yet');
+    expect(off).toContain('You have no virtual model yet');
     const html = renderPreview(pageWith(state), answer);
     expect(textOf(html)).toContain('Keep a name first: with none, nothing would be served.');
     expect(textOf(html)).toContain('Stay served 0');
-    expect(html).toContain('disabled=""><span>Serve only my names</span></button>');
+    expect(html).toContain('disabled=""><span>Serve only virtual models</span></button>');
   });
 });
 
@@ -388,7 +388,7 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     const setting = readSetting(
       withSetting({ enabled: false, keep: ['opus-x', 'claude-*', 7], note: 'by hand' }).document
     );
-    // Names are compared exactly (only-my-names.md 17.1 B): Opus-X is another name than opus-x, and is added;
+    // Names are compared exactly (virtual-models.md 17.1 B): Opus-X is another name than opus-x, and is added;
     // opus-x, already kept, is not; `auto` is never a name.
     expect(
       keepBody(setting, [
@@ -433,16 +433,16 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     });
   });
 
-  test('one PUT of /config/models/only-my-names with If-Match; the rest of the file untouched', async () => {
+  test('one PUT of /config/models/only-virtual-models with If-Match; the rest of the file untouched', async () => {
     const proxy = fakeProxy({ ...(ownerFixture('config') as Doc) });
     const state = { ...readAliasState(proxy.doc(), credentials()), etag: proxy.tag() };
-    const tag = await onlyMyNamesApi.write(
+    const tag = await onlyVirtualModelsApi.write(
       state,
       keepBody(readSetting(state.document), ['gpt-6.2-sol'])
     );
     expect(proxy.puts().map(({ path, ifMatch, body }) => ({ path, ifMatch, body }))).toEqual([
       {
-        path: '/config/models/only-my-names',
+        path: '/config/models/only-virtual-models',
         ifMatch: '"t1"',
         body: { enabled: false, keep: ['gpt-6.2-sol'] },
       },
@@ -450,7 +450,7 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     expect(tag).toBe('"t2"');
     expect(proxy.doc().models).toEqual({
       'live-lists': true,
-      'only-my-names': { enabled: false, keep: ['gpt-6.2-sol'] },
+      'only-virtual-models': { enabled: false, keep: ['gpt-6.2-sol'] },
     });
     const before = structuredClone(ownerFixture('config')) as Doc;
     expect({ ...proxy.doc(), models: before.models }).toEqual(before);
@@ -463,20 +463,20 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     proxy.foreign((doc) => {
       doc.routing = { strategy: 'fill-first' };
     });
-    const changed = await onlyMyNamesApi
+    const changed = await onlyVirtualModelsApi
       .write(state, switchBody(readSetting(state.document), true))
       .catch((e) => e);
-    expect(changed).toBeInstanceOf(NamesRequestError);
+    expect(changed).toBeInstanceOf(SettingRequestError);
     expect(changed.reason).toBe('changed');
     expect(proxy.doc().models).toEqual({ 'live-lists': true });
 
-    const untagged = await onlyMyNamesApi
+    const untagged = await onlyVirtualModelsApi
       .write({ ...state, etag: null }, switchBody(readSetting(state.document), true))
       .catch((e) => e);
     expect(untagged.reason).toBe('no-tag');
     const odd = withSetting(['not', 'a', 'map']);
     expect(readSetting(odd.document).unreadable).toBe(true);
-    const unreadable = await onlyMyNamesApi.write(odd, { enabled: true, keep: [] }).catch((e) => e);
+    const unreadable = await onlyVirtualModelsApi.write(odd, { enabled: true, keep: [] }).catch((e) => e);
     expect(unreadable.reason).toBe('unreadable');
     expect(proxy.puts()).toHaveLength(1);
   });
@@ -495,7 +495,7 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     // …and the preview says so, every Keep disabled.
     const html = renderPreview(dirty, ownerAnswer());
     expect(textOf(html)).toContain(
-      'Save or discard your name edits first: this setting is written at once.'
+      'Save or discard your virtual model edits first: this setting is written at once.'
     );
     const keeps = html.match(/<button[^>]*aria-label="Keep [^"]+"[^>]*>/g) ?? [];
     expect(keeps).toHaveLength(5);
@@ -521,28 +521,28 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
 });
 
 describe('the switch on the page', () => {
-  test('a gateway without /provimux/names (404): no switch, and nothing else changes', async () => {
+  test('a gateway without /provimux/virtual-models (404): no switch, and nothing else changes', async () => {
     await i18n.changeLanguage('en');
     expect(presenceOf({ error: Object.assign(new Error('nope'), { status: 404 }) }).status).toBe(
       'unsupported'
     );
     const without = textOf(renderBody(pageWith(ownerState()), undefined));
-    expect(without).not.toContain('Serve only my names');
-    expect(without).toContain('Your names 13');
+    expect(without).not.toContain('Serve only virtual models');
+    expect(without).toContain('Virtual models 13');
     // Not answered yet: no switch either, and no line.
     expect(textOf(renderBody(pageWith(ownerState()), boardNames(null)))).not.toContain(
-      'Serve only my names'
+      'Serve only virtual models'
     );
   });
 
   test('off: the switch, its line, and every name as before', async () => {
     await i18n.changeLanguage('en');
     const text = textOf(renderBody(pageWith(ownerState()), boardNames(ownerAnswer())));
-    expect(text).toContain('Serve only my names');
+    expect(text).toContain('Serve only virtual models');
     expect(text).toContain(
-      'Tools can ask only for the names under Your names. Every other model is refused.'
+      'Tools can ask only for your virtual models. Every other model is refused.'
     );
-    expect(text).toContain('Off: all 41 names are served, 13 of them yours.');
+    expect(text).toContain('Off: all 41 names are served, 13 of them virtual models.');
     expect(text).toContain('Used in the last 30 days 5');
   });
 
@@ -551,9 +551,9 @@ describe('the switch on the page', () => {
     const kept = ['claude-haiku-5-5'];
     const state = withSetting({ enabled: true, keep: kept });
     const answer = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
       raw.others = (raw.others as Doc[]).filter((other) => other.name !== 'claude-haiku-5-5');
-      (raw.names as Doc[]).push({ name: 'claude-haiku-5-5', set_by: ['keep'], accounts: 2 });
+      (raw.virtual_models as Doc[]).push({ name: 'claude-haiku-5-5', set_by: ['keep'], accounts: 2 });
       raw.refused = {
         since: '2026-11-24T13:00:00Z',
         names: [
@@ -563,7 +563,7 @@ describe('the switch on the page', () => {
         truncated: false,
       };
     });
-    const served = [...answer.names.map((own) => own.name)];
+    const served = [...answer.virtual_models.map((own) => own.name)];
     const text = textOf(
       renderBody(pageWith(state), boardNames(answer), { routes: routesServing(served) })
     );
@@ -571,11 +571,11 @@ describe('the switch on the page', () => {
     expect(text).toContain("Show what isn't served");
     // A name kept since it was refused leaves the strip.
     expect(
-      refusedOf(answer, yourNameKeys(answer, readSetting(state.document))).map((r) => r.name)
+      refusedOf(answer, virtualModelKeys(answer, readSetting(state.document))).map((r) => r.name)
     ).toEqual(['gpt-6.1-codex']);
     expect(text).toContain("A tool asked for 1 name that isn't served");
     expect(text).toMatch(/gpt-6\.1-codex 14 times · last 2 minutes ago/);
-    expect(text).toContain('Your names 14');
+    expect(text).toContain('Virtual models 14');
     expect(text).toContain('Not served 27');
     expect(text).toContain("Show the 27 names that aren't served (4 used in 30 days)");
     // No "used" or "other" parts while it is on: everything not his is under Not served.
@@ -585,25 +585,25 @@ describe('the switch on the page', () => {
 
   test('an account’s prefixed copy of his name is served: counted as served, never under Not served', async () => {
     await i18n.changeLanguage('en');
-    // The gateway serves team/<his name> on an account with prefix team (only-my-names.md 3.3) and lists it
+    // The gateway serves team/<his name> on an account with prefix team (virtual-models.md 3.3) and lists it
     // under the name (copies); model-routes lists it, as it lists every served name.
     const state = withSetting({ enabled: true, keep: ['claude-haiku-5-5'] });
     const routes = routesServing([
-      ...ownerAnswer().names.map((own) => own.name),
+      ...ownerAnswer().virtual_models.map((own) => own.name),
       'claude-haiku-5-5',
     ]);
     const base = routes.models[0].id;
     const copy = { ...structuredClone(routes.models[0]), id: `team/${base}` };
     routes.models.push(copy);
     const withCopy = (raw: Doc) => {
-      const own = (raw.names as Doc[]).find((name) => name.name === base)!;
+      const own = (raw.virtual_models as Doc[]).find((name) => name.name === base)!;
       own.copies = [{ id: copy.id, accounts: 1 }];
     };
     const answer = keptAnswer(['claude-haiku-5-5'], (raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
       withCopy(raw);
     });
-    expect(answer.names.find((own) => own.name === base)?.copies).toEqual([
+    expect(answer.virtual_models.find((own) => own.name === base)?.copies).toEqual([
       { id: copy.id, accounts: 1 },
     ]);
     expect([...copyKeysOf(answer)]).toEqual([copy.id.toLowerCase()]);
@@ -613,9 +613,9 @@ describe('the switch on the page', () => {
     expect(text).toContain('Not served 27');
     // The copy is drawn with the served names, in a section of its own after his names (8.4): neither "Used in the
     // last 30 days" nor "Other models" is drawn while the switch is on.
-    expect(text).toContain(`Your names under a prefix 1`);
-    expect(text.indexOf(copy.id)).toBeGreaterThan(text.indexOf('Your names under a prefix'));
-    expect(text.indexOf('Your names under a prefix')).toBeLessThan(text.indexOf('Not served 27'));
+    expect(text).toContain(`Virtual models under a prefix 1`);
+    expect(text.indexOf(copy.id)).toBeGreaterThan(text.indexOf('Virtual models under a prefix'));
+    expect(text.indexOf('Virtual models under a prefix')).toBeLessThan(text.indexOf('Not served 27'));
     expect(text).not.toContain('Other models');
     // Used in the last 30 days (the run's `team/gpt-5.5`): still with the copies, not under "Used".
     const used = textOf(
@@ -624,7 +624,7 @@ describe('the switch on the page', () => {
         usage: { ...ownerUsage(), [copy.id]: 7 },
       })
     );
-    expect(used).toContain(`Your names under a prefix 1`);
+    expect(used).toContain(`Virtual models under a prefix 1`);
     expect(used).not.toContain('Used in the last 30 days');
     expect(used).not.toContain('Other models');
     expect(used).toContain(`${copy.id} 1 account · 7 requests in 30 days`);
@@ -637,11 +637,11 @@ describe('the switch on the page', () => {
         { routes }
       )
     );
-    expect(offText).toContain('Off: all 42 names are served, 14 of them yours.');
+    expect(offText).toContain('Off: all 42 names are served, 14 of them virtual models.');
     // A name the routes list that the gateway names nowhere is not guessed to be a copy: with the switch on, it
     // is not his, so it is under Not served.
     const unlisted = keptAnswer(['claude-haiku-5-5'], (raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
     expect(copyKeysOf(unlisted).size).toBe(0);
     expect(textOf(renderBody(pageWith(state), boardNames(unlisted), { routes }))).toContain(
@@ -652,8 +652,8 @@ describe('the switch on the page', () => {
   test('on with no names: it says nothing is served; Home: the switch is off and says why', async () => {
     await i18n.changeLanguage('en');
     const none = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
-      raw.names = [];
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
+      raw.virtual_models = [];
     });
     const noAliases = stateWith((config) => {
       (config.oauth as Doc)['model-alias'] = {};
@@ -664,9 +664,9 @@ describe('the switch on the page', () => {
     });
     expect(
       textOf(renderBody(pageWith(noAliases), boardNames(none), { routes: routesServing([]) }))
-    ).toContain('On, and you have no names: nothing is served.');
+    ).toContain('On, and you have no virtual model: nothing is served.');
     const home = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: false, not_applied: 'home' };
+      raw.only_virtual_models = { enabled: true, applies: false, not_applied: 'home' };
     });
     const html = renderBody(pageWith(ownerState()), boardNames(home));
     expect(textOf(html)).toContain(
@@ -675,8 +675,8 @@ describe('the switch on the page', () => {
     expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*disabled=""/);
     // An unknown reason is read as not applying.
     expect(
-      readNames({ only_my_names: { enabled: true, applies: false, not_applied: 'later' } })
-        .only_my_names
+      readVirtualModels({ only_virtual_models: { enabled: true, applies: false, not_applied: 'later' } })
+        .only_virtual_models
     ).toEqual({ enabled: true, applies: false, not_applied: 'later' });
   });
 
@@ -785,7 +785,7 @@ describe('three line problems on a name’s card', () => {
     ).toBe(true);
   });
 
-  test('a pool’s second model is drawn on its route’s line, served, without a line or a number of its own', async () => {
+  test('a multi-model entry’s second model is drawn on its route’s line, served, without a line or a number of its own', async () => {
     await i18n.changeLanguage('en');
     const state = stateWith((raw) => {
       const config = raw as unknown as Config;
@@ -827,36 +827,32 @@ describe('three line problems on a name’s card', () => {
 });
 
 describe('after a write: the gateway says when it serves it (applied)', () => {
-  const marker = (config_etag: string | null, applying = false, generation = 8) => ({
+  const marker = (config_etag: string | null, generation = 8) => ({
     generation,
     config_etag,
-    applying,
   });
 
-  test('the marker is read from the names and the routes; a gateway without it gives null, and no copies', () => {
+  test('the marker is read from virtual-models and model-routes; a gateway without it gives null, and no copies', () => {
     expect(ownerAnswer().applied).toEqual({
       generation: 7,
       config_etag: '"owner-1"',
-      applying: false,
     });
     expect(ownerAnswer((raw) => delete raw.applied).applied).toBeNull();
     expect(ownerAnswer((raw) => (raw.applied = { config_etag: '"x"' })).applied).toBeNull();
     const old = ownerAnswer((raw) => {
-      for (const own of raw.names as Doc[]) delete own.copies;
+      for (const own of raw.virtual_models as Doc[]) delete own.copies;
     });
-    expect(old.names.every((own) => own.copies.length === 0)).toBe(true);
-    expect(readModelRoutes({ models: [], applied: marker('"t2"', true) }).applied).toEqual(
-      marker('"t2"', true)
+    expect(old.virtual_models.every((own) => own.copies.length === 0)).toBe(true);
+    expect(readModelRoutes({ models: [], applied: marker('"t2"', 9) }).applied).toEqual(
+      marker('"t2"', 9)
     );
     expect(readModelRoutes({ models: [] }).applied).toBeNull();
   });
 
-  test('applied once the marker is the write’s tag and nothing is on its way; late past the limit', () => {
+  test('applied once the marker matches the write’s tag; late past the limit', () => {
     const pending = { target: '"t2"', late: false };
     expect(applyingOf(marker('"t2"'), null)).toBeNull();
     expect(applyingOf(marker('"t1"'), pending)).toBe('applying');
-    // The new config read, its accounts not all registered again yet.
-    expect(applyingOf(marker('"t2"', true), pending)).toBe('applying');
     expect(applyingOf(marker('"t2"'), pending)).toBeNull();
     expect(applyingOf(marker('"t1"'), { ...pending, late: true })).toBe('late');
     // A gateway that does not say: nothing to wait for.
@@ -911,7 +907,7 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
   });
 
   test('reads at once, then soon and more slowly, until the answer reflects the write', async () => {
-    const applied = await run([marker('"t1"'), marker('"t2"', true), marker('"t2"')]);
+    const applied = await run([marker('"t1"'), marker('"t1"'), marker('"t2"')]);
     expect(applied).toEqual({ outcome: 'applied', at: [0, 150, 300], reads: 3 });
     // Failed reads are tried again.
     expect((await run([undefined, marker('"t2"')])).outcome).toBe('applied');
@@ -971,9 +967,9 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     await i18n.changeLanguage('en');
     const state = withSetting({ enabled: false, keep: [] });
     const answer = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
-    const served = answer.names.map((own) => own.name);
+    const served = answer.virtual_models.map((own) => own.name);
     const text = textOf(
       renderBody(pageWith(state), boardNames(answer, undefined, { applying: 'applying' }), {
         routes: routesServing(served),
@@ -988,25 +984,25 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     await i18n.changeLanguage('en');
     const state = withSetting({ enabled: true, keep: ['gpt-6.1-codex'] });
     const before = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
-    const served = before.names.map((own) => own.name);
+    const served = before.virtual_models.map((own) => own.name);
     const pendingText = textOf(
       renderBody(pageWith(state), boardNames(before, undefined, { applying: 'applying' }), {
         routes: routesServing(served),
       })
     );
-    expect(pendingText).toContain('Your names 13');
+    expect(pendingText).toContain('Virtual models 13');
     expect(pendingText).toContain('Not served 28');
     const after = keptAnswer(['gpt-6.1-codex'], (raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
     const appliedText = textOf(
       renderBody(pageWith(state), boardNames(after), {
         routes: routesServing([...served, 'gpt-6.1-codex']),
       })
     );
-    expect(appliedText).toContain('Your names 14');
+    expect(appliedText).toContain('Virtual models 14');
     expect(appliedText).toContain('Not served 27');
     expect(appliedText).toContain('On: 14 names served, 27 not served.');
   });
@@ -1042,7 +1038,7 @@ describe('usage by the name tools sent (requested_models)', () => {
     const preview = previewOf(
       othersOf(
         answer,
-        yourNameKeys(answer, readSetting(ownerState().document)),
+        virtualModelKeys(answer, readSetting(ownerState().document)),
         usageByName(usage)
       ),
       13
@@ -1172,7 +1168,7 @@ describe('after a save: the panel stays while the page reads again', () => {
     expect(reading.reading).toBe(true);
     const held = renderBody(reading, boardNames(ownerAnswer()), { held: sent });
     expect(held).not.toContain('aria-busy="true" aria-label="Loading');
-    expect(textOf(held)).toContain('Your names 13');
+    expect(textOf(held)).toContain('Virtual models 13');
     expect(textOf(held)).toContain('Reading');
     // Locked while it reads: nothing can be edited.
     expect(held).toMatch(/<fieldset[^>]*disabled/);
@@ -1180,7 +1176,7 @@ describe('after a save: the panel stays while the page reads again', () => {
     expect(renderBody(reading, boardNames(ownerAnswer()))).toContain('aria-busy="true"');
     const failed = pageStep(reading, { type: 'read-failed', message: 'down' });
     expect(textOf(renderBody(failed, boardNames(ownerAnswer()), { held: sent }))).not.toContain(
-      'Your names 13'
+      'Virtual models 13'
     );
   });
 });
@@ -1189,7 +1185,7 @@ describe('the refused strip', () => {
   test('most refused first, then by name; the name is the one the gateway resolved', async () => {
     await i18n.changeLanguage('en');
     const answer = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
       raw.refused = {
         since: '2026-11-24T13:00:00Z',
         names: [
@@ -1200,7 +1196,7 @@ describe('the refused strip', () => {
         truncated: false,
       };
     });
-    const yours = yourNameKeys(answer, readSetting(ownerState().document));
+    const yours = virtualModelKeys(answer, readSetting(ownerState().document));
     const refused = refusedOf(answer, yours);
     expect(refused.map((r) => [r.name, r.requests])).toEqual([
       ['grok-tts', 7],
@@ -1213,7 +1209,7 @@ describe('the refused strip', () => {
           state: {
             answer,
             setting: readSetting(ownerState().document),
-            yours,
+            virtualKeys: yours,
             others: othersOf(answer, yours, null),
             alsoServed: 0,
             usage: 'known',
@@ -1232,10 +1228,10 @@ describe('the refused strip', () => {
     expect(text).not.toMatch(/sent|your tool asked for/i);
   });
 
-  // The gateway's check reads no registration (only-my-names.md 18.2): a typo is refused and counted like any name.
+  // The gateway's check reads no registration (virtual-models.md 18.2): a typo is refused and counted like any name.
   const stripOf = (names: Array<{ name: string; requests: number }>) => {
     const answer = ownerAnswer((raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
       raw.refused = {
         since: '2026-11-24T13:00:00Z',
         names: names.map((n) => ({ ...n, last_at: '2026-11-24T13:59:00Z' })),
@@ -1243,13 +1239,13 @@ describe('the refused strip', () => {
       };
     });
     const setting = readSetting(ownerState().document);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     const html = renderToStaticMarkup(
       createElement(RefusedStrip, {
         state: {
           answer,
           setting,
-          yours,
+          virtualKeys: yours,
           others: othersOf(answer, yours, null),
           alsoServed: 0,
           usage: 'known',
@@ -1293,7 +1289,7 @@ describe('the refused strip', () => {
   test('every language has both lines', async () => {
     for (const lang of ['en', 'ko', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW']) {
       await i18n.changeLanguage(lang);
-      for (const key of ['provimux.names.who_unoffered', 'provimux.names.who_reaches']) {
+      for (const key of ['provimux.only_virtual_models.who_unoffered', 'provimux.only_virtual_models.who_reaches']) {
         expect(i18n.exists(key, { lng: lang, fallbackLng: [] })).toBe(true);
       }
     }
@@ -1301,11 +1297,11 @@ describe('the refused strip', () => {
   });
 });
 
-describe('used names in the case they were sent (only-my-names.md 18.5)', () => {
+describe('used names in the case they were sent (virtual-models.md 18.5)', () => {
   test('a sent spelling no account registers but one offers in another case is used, not served once on, and kept exactly', () => {
     const answer = ownerAnswer();
     const setting = readSetting(ownerState().document);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     // Gemini-3-Flash reaches gemini-3-flash through upstream's lower-case lookup; gemni-3-flsh reaches nothing.
     const usage = { 'Gemini-3-Flash': 4, 'gemni-3-flsh': 2, 'gemini-3-flash': 1 };
     const others = othersOf(answer, yours, usage);
@@ -1331,7 +1327,7 @@ describe('used names in the case they were sent (only-my-names.md 18.5)', () => 
   test('a sent spelling that is his, or a registered one, adds no row', () => {
     const answer = ownerAnswer();
     const setting = readSetting(ownerState().document);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     const mine = [...yours][0];
     const base = othersOf(answer, yours, {}).length;
     expect(othersOf(answer, yours, { [mine]: 3, 'gemini-3-flash': 2 }).length).toBe(base);
@@ -1359,7 +1355,7 @@ function CardWithUnkeep({ item, draft }: { item: NameItem; draft: AliasDraft }) 
     draft,
     entries: draftEntries(draft),
     routes: ownerRoutes(),
-    routesKnown: true,
+    routesKnvirtual: true,
     offsetMs: 0,
     locked: false,
     open: false,
@@ -1375,9 +1371,9 @@ function CardWithUnkeep({ item, draft }: { item: NameItem; draft: AliasDraft }) 
 /** The page with the switch off and its preview open (the board keeps the preview's state; it opens here). */
 function renderPreview(
   page: PageState,
-  answer: ProvimuxNamesResponse,
+  answer: ProvimuxVirtualModelsResponse,
   usage: 'known' | 'unknown' = 'known',
-  extra: Partial<NamesState> & { open?: boolean; usageMap?: Record<string, number> } = {}
+  extra: Partial<VirtualModelsState> & { open?: boolean; usageMap?: Record<string, number> } = {}
 ) {
   return renderToStaticMarkup(
     createElement(MemoryRouter, null, createElement(PreviewHarness, { page, answer, usage, extra }))
@@ -1391,24 +1387,24 @@ function PreviewHarness({
   extra,
 }: {
   page: PageState;
-  answer: ProvimuxNamesResponse;
+  answer: ProvimuxVirtualModelsResponse;
   usage: 'known' | 'unknown';
-  extra: Partial<NamesState> & { open?: boolean; usageMap?: Record<string, number> };
+  extra: Partial<VirtualModelsState> & { open?: boolean; usageMap?: Record<string, number> };
 }) {
   const draft = page.draft!;
   const setting = readSetting(draft.base.document);
-  const yours = yourNameKeys(answer, setting);
+  const yours = virtualModelKeys(answer, setting);
   const { open = true, usageMap, ...state } = extra;
   const others = othersOf(answer, yours, usage === 'known' ? (usageMap ?? ownerUsage()) : null);
-  const yourNames = yourNamesOf(answer, setNamesOf(answer, setting), yours);
-  return createElement(OnlyMyNamesSwitch, {
+  const yourNames = virtualChipsOf(answer, setNamesOf(answer, setting), yours);
+  return createElement(OnlyVirtualModelsSwitch, {
     state: {
       answer,
       setting,
       yours,
       others,
       usage,
-      blocked: isDirty(page) ? i18n.t('provimux.names.blocked_dirty') : null,
+      blocked: isDirty(page) ? i18n.t('provimux.only_virtual_models.blocked_dirty') : null,
       busy: false,
       writing: null,
       write: async () => true,
@@ -1416,20 +1412,20 @@ function PreviewHarness({
       alsoServed: 0,
       ...state,
     },
-    yourNames,
+    virtualModels: yourNames,
     previewOpen: open,
     onPreview: noop,
     onShowNotServed: noop,
   });
 }
 
-// --- only-my-names.md section 17: names his only if the config says so, compared exactly ---------------------------
+// --- virtual-models.md section 17: names his only if the config says so, compared exactly ---------------------------
 
-describe('exact names, as the gateway compares them (only-my-names.md 17)', () => {
+describe('exact names, as the gateway compares them (virtual-models.md 17)', () => {
   /** The gateway's shared fixture and example (pui13/examples), copied as they are. */
   const gatewayFixture = () => {
     const config = parseYaml(
-      readFileSync('tests/provimux/fixtures/models/gateway-names-fixture.yaml', 'utf8')
+      readFileSync('tests/provimux/fixtures/models/gateway-virtual-models-fixture.yaml', 'utf8')
     ) as Doc;
     // The fixture writes the login aliases under the legacy key; the config API gives the v8 layout, where they
     // are oauth.model-alias (the gateway's config_v8.go maps one to the other).
@@ -1437,11 +1433,11 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
     return { ...rest, oauth: { 'model-alias': loginAliases } } as Doc;
   };
   const gatewayExample = () =>
-    readNames(
-      JSON.parse(readFileSync('tests/provimux/fixtures/models/gateway-names.json', 'utf8'))
+    readVirtualModels(
+      JSON.parse(readFileSync('tests/provimux/fixtures/models/gateway-virtual-models.json', 'utf8'))
     );
 
-  test('the gateway’s shared fixture: Your names are exactly the names it lists, GPT-5.5 and gpt-5.5 apart', () => {
+  test('the gateway’s shared fixture: Virtual models are exactly the names it lists, GPT-5.5 and gpt-5.5 apart', () => {
     const config = gatewayFixture();
     const state = { ...readAliasState(config, []), etag: '"f"' };
     const setting = readSetting(config);
@@ -1456,7 +1452,7 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
       setNames: setNamesOf(null, setting, 'config'),
     });
     const yours = sections(items)
-      .yours.map((item) => item.name)
+      .virtual.map((item) => item.name)
       .sort();
     // The fixture's own comment: alias names, then kept names; two spellings of gpt-5.5.
     expect(yours).toEqual(
@@ -1480,10 +1476,8 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
 
   test('the gateway’s example answer: kept names, copies, and a spelling with a thinking level', () => {
     const answer = gatewayExample();
-    const setting = readSetting({ models: { 'only-my-names': { enabled: true, keep: [] } } });
+    const setting = readSetting({ models: { 'only-virtual-models': { enabled: true, keep: [] } } });
     expect([...setNamesOf(answer, setting).kept].sort()).toEqual(['claude-opus-5-5', 'work-fast']);
-    // set_by login-file is no longer given: nothing is a login-file name.
-    expect(setNamesOf(answer, setting).loginFile.size).toBe(0);
     expect([...copyKeysOf(answer)].sort()).toEqual(['opus(high)', 'team-a/opus']);
     expect([...levelCopiesOf(answer)]).toEqual([['opus(high)', 'opus']]);
     // A spelling with a thinking level is not a name: only the prefixed copy is counted as served.
@@ -1496,8 +1490,8 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
   /** The owner's answer with GPT-6.1-CODEX kept: an account offers gpt-6.1-codex, which stays another's. */
   const caseAnswer = (enabled: boolean) =>
     ownerAnswer((raw) => {
-      raw.only_my_names = { enabled, applies: true, not_applied: null };
-      (raw.names as Doc[]).push({
+      raw.only_virtual_models = { enabled, applies: true, not_applied: null };
+      (raw.virtual_models as Doc[]).push({
         name: 'GPT-6.1-CODEX',
         set_by: ['keep'],
         accounts: 0,
@@ -1517,7 +1511,7 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
     const state = withSetting({ enabled: true, keep: ['GPT-6.1-CODEX'] });
     const setting = readSetting(state.document);
     const answer = caseAnswer(true);
-    const yours = yourNameKeys(answer, setting);
+    const yours = virtualModelKeys(answer, setting);
     expect(yours.has('GPT-6.1-CODEX')).toBe(true);
     expect(yours.has('gpt-6.1-codex')).toBe(false);
     expect(othersOf(answer, yours, null).map((o) => o.name)).toContain('gpt-6.1-codex');
@@ -1526,18 +1520,18 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
     expect(keepBody(setting, ['gpt-6.1-codex']).keep).toEqual(['GPT-6.1-CODEX', 'gpt-6.1-codex']);
     // Two cards: the kept spelling (no account offers it), the offered one not his.
     const items = ownerNamesWith(startDraft(state), setNamesOf(answer, setting));
-    expect(nameOf(items, 'GPT-6.1-CODEX')).toMatchObject({ own: true, kept: true, accounts: 0 });
-    expect(nameOf(items, 'gpt-6.1-codex').own).toBe(false);
-    const served = answer.names.map((own) => own.name);
+    expect(nameOf(items, 'GPT-6.1-CODEX')).toMatchObject({ virtual: true, kept: true, accounts: 0 });
+    expect(nameOf(items, 'gpt-6.1-codex').virtual).toBe(false);
+    const served = answer.virtual_models.map((own) => own.name);
     const text = textOf(
       renderBody(pageWith(state), boardNames(answer), { routes: routesServing(served) })
     );
     // His 14, the offered spelling among the 28 not served, and in the refused strip.
     expect(text).toContain('On: 14 names served, 28 not served.');
-    expect(text).toContain('Your names 14');
+    expect(text).toContain('Virtual models 14');
     expect(text).toContain("A tool asked for 1 name that isn't served");
     expect(text).toContain('gpt-6.1-codex 3 times');
-    // The kept spelling is served through the offered one (upstream's lower-case lookup, only-my-names.md 18.3):
+    // The kept spelling is served through the offered one (upstream's lower-case lookup, virtual-models.md 18.3):
     // its card says so, never that nothing serves it.
     expect(text).toContain(
       'No account offers this spelling: a request for it reaches gpt-6.1-codex, the same name in another case, and is served.'
@@ -1575,25 +1569,25 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
     await i18n.changeLanguage('en');
     const state = withSetting({ enabled: true, keep: ['claude-haiku-5-5'] });
     const routes = routesServing([
-      ...ownerAnswer().names.map((own) => own.name),
+      ...ownerAnswer().virtual_models.map((own) => own.name),
       'claude-haiku-5-5',
     ]);
     const base = routes.models[0].id;
     const level = { ...structuredClone(routes.models[0]), id: `${base}(high)` };
     routes.models.push(level);
     const withLevel = (raw: Doc) => {
-      const own = (raw.names as Doc[]).find((name) => name.name === base)!;
+      const own = (raw.virtual_models as Doc[]).find((name) => name.name === base)!;
       own.copies = [{ id: level.id, accounts: 1 }];
     };
     const answer = keptAnswer(['claude-haiku-5-5'], (raw) => {
-      raw.only_my_names = { enabled: true, applies: true, not_applied: null };
+      raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
       withLevel(raw);
     });
     const text = textOf(renderBody(pageWith(state), boardNames(answer), { routes }));
     // As many as without it (the "on" case above): not a name served, not a copy section of its own.
     expect(text).toContain('On: 14 names served, 27 not served.');
-    expect(text).toContain('Your names 14');
-    expect(text).not.toContain('Your names under a prefix');
+    expect(text).toContain('Virtual models 14');
+    expect(text).not.toContain('Virtual models under a prefix');
     expect(text).toContain(
       `Also served as ${level.id}: an account offers ${base} with a thinking level`
     );
@@ -1607,7 +1601,7 @@ describe('exact names, as the gateway compares them (only-my-names.md 17)', () =
           { routes }
         )
       )
-    ).toContain('Off: all 41 names are served, 14 of them yours.');
+    ).toContain('Off: all 41 names are served, 14 of them virtual models.');
   });
 
   test('a save that only changes a name’s case stops serving the old spelling while on', () => {

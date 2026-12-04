@@ -4,11 +4,16 @@
 // .github/provimux/design/pui13/examples/model-lists{,-login,-live}.json, copied verbatim.
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { apiClient } from '../../src/services/api/client';
 import { PROVIMUX_PATHS, provimuxApi } from '../../src/provimux/api/provimuxApi';
 import { readModelLists } from '../../src/provimux/api/normalize';
-import type { ProvimuxModelListLogin } from '../../src/provimux/api/types';
+import type { ProvimuxModelListLogin, ProvimuxModelListsResponse } from '../../src/provimux/api/types';
+import { ModelsSettings } from '../../src/provimux/pages/models/ModelsSettings';
+import type { DevinCooling } from '../../src/provimux/pages/modelRoutes/useDevinCooling';
 import {
   LIVE_LIST_MAX_AGE_MS,
   listAge,
@@ -41,7 +46,14 @@ const login = (
 describe('reading the answer', () => {
   test('the contract example, every field', () => {
     expect(lists.options).toEqual({ live_lists: true, published_lists: false });
-    expect(lists.published.state).toBe('off');
+    expect(lists.readings).toEqual({
+      state: 'off',
+      dataset_version: null,
+      generated_at: null,
+      fetched_at: null,
+      from_cache: false,
+      last_failure: null,
+    });
     expect(lists.login_types).toContain('devin');
     const devin = lists.logins[0];
     expect(devin.provider).toBe('devin');
@@ -86,7 +98,14 @@ describe('reading the answer', () => {
   test('a newer or broken answer degrades to unknowns, never to an error', () => {
     const answer = readModelLists({
       options: { live_lists: 'yes' },
-      published: { state: 'syncing' },
+      readings: {
+        state: 'syncing',
+        dataset_version: 'ds-2026-12',
+        generated_at: '2026-12-01T00:00:00Z',
+        fetched_at: '2026-12-01T01:00:00Z',
+        from_cache: true,
+        last_failure: { at: '2026-12-01T02:00:00Z', category: 'http_status', http_status: 503 },
+      },
       logins: [
         {
           provider: 'devin',
@@ -102,7 +121,25 @@ describe('reading the answer', () => {
       ],
     });
     expect(answer.options.live_lists).toBeNull();
-    expect(answer.published.state).toBe('syncing');
+    expect(answer.readings).toEqual({
+      state: 'syncing',
+      dataset_version: 'ds-2026-12',
+      generated_at: '2026-12-01T00:00:00Z',
+      fetched_at: '2026-12-01T01:00:00Z',
+      from_cache: true,
+      last_failure: { at: '2026-12-01T02:00:00Z', category: 'http_status', http_status: 503 },
+    });
+    // A retired top-level `published` field is ignored: `readings` is the sole status decode.
+    expect(readModelLists({ published: { state: 'held', dataset_version: 'old' } }).readings).toEqual(
+      {
+        state: 'unknown',
+        dataset_version: null,
+        generated_at: null,
+        fetched_at: null,
+        from_cache: false,
+        last_failure: null,
+      }
+    );
     expect(answer.logins).toHaveLength(2);
     expect(answer.logins[0].source).toBe('vendor-v2');
     expect(answer.logins[0].live).toMatchObject({
@@ -144,5 +181,59 @@ describe('what the routes of a login say of its list', () => {
     expect(sourceKind('published')).toBe('published');
     expect(sourceKind('built-in')).toBe('built-in');
     expect(sourceKind('vendor-v2')).toBe('unknown');
+  });
+
+  test('Models settings displays the readings status when held, cached, or failing', () => {
+    const devin = {
+      value: false,
+      readError: null,
+      logins: { enabled: 0, disabled: 0 },
+      saving: false,
+      read: async () => undefined,
+      set: async () => ({ ok: true }),
+    } as unknown as DevinCooling;
+    const renderSettings = (readings: ProvimuxModelListsResponse['readings']) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ModelsSettings, {
+            models: [],
+            offsetMs: 0,
+            nowMs: NOW,
+            devin,
+            withDevin: false,
+            withOpenRouter: false,
+            lists: { ...lists, readings },
+            onRoutesChanged: () => undefined,
+            onListsChanged: () => undefined,
+            onShowOpenRouter: () => undefined,
+          })
+        )
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+
+    const held = renderSettings({
+      state: 'held',
+      dataset_version: 'ds-2026-12-01',
+      generated_at: '2026-11-22T15:00:00Z',
+      fetched_at: '2026-11-22T16:00:00Z',
+      from_cache: true,
+      last_failure: null,
+    });
+    expect(held).toContain('providers.dev readings: dataset ds-2026-12-01');
+    expect(held).toContain('Read from the disk cache.');
+
+    const failing = renderSettings({
+      state: 'none',
+      dataset_version: null,
+      generated_at: null,
+      fetched_at: null,
+      from_cache: false,
+      last_failure: { at: '2026-11-22T17:58:02Z', category: 'http_status', http_status: 503 },
+    });
+    expect(failing).toContain('providers.dev readings have not been fetched yet');
+    expect(failing).toContain('providers.dev has not been reached since');
   });
 });

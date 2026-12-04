@@ -408,7 +408,7 @@ export function NameEditor({
             onClick={() => edit((d) => removeName(d, item.key))}
           >
             <IconX size={13} />
-            {t('provimux.models.remove_name')}
+            {t('provimux.models.remove_virtual')}
           </button>
         ) : null}
         <span className={styles.editorFootNote}>{t('provimux.models.editor_note')}</span>
@@ -457,7 +457,7 @@ export function NameComposer({
   return (
     <form
       className={styles.composer}
-      aria-label={t('provimux.models.new_name')}
+      aria-label={t('provimux.models.new_virtual')}
       onSubmit={(event) => {
         event.preventDefault();
         if (!canCreate) return;
@@ -471,8 +471,8 @@ export function NameComposer({
       }}
     >
       <div className={styles.composerHead}>
-        <h3 className={styles.composerTitle}>{t('provimux.models.new_name')}</h3>
-        <p className={styles.composerLede}>{t('provimux.models.new_name_lede')}</p>
+        <h3 className={styles.composerTitle}>{t('provimux.models.new_virtual')}</h3>
+        <p className={styles.composerLede}>{t('provimux.models.new_virtual_lede')}</p>
       </div>
       <div className={styles.composerName}>
         <label htmlFor={nameId}>{t('provimux.models.name_label')}</label>

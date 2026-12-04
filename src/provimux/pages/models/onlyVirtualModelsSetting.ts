@@ -1,22 +1,21 @@
 /**
- * "Serve only my names" (design models-page.md 8; the gateway's only-my-names.md): the setting as the page reads
- * it from its one read of the configuration, the whole object each write sends, and what the switch, its preview,
- * "Not served" and the refused strip show. Pure.
+ * "Serve only virtual models": the setting as the page reads it from its one read of the configuration,
+ * the whole object each write sends, and what the switch, its preview, "Not served" and the refused strip
+ * show. Pure.
  *
- * A name is his when the configuration names it: an alias row gives it, or `models.only-my-names.keep` lists it (a
- * model kept under its vendor's name). An alias in a login's own file is not one (only-my-names.md 17.1 A): it is
- * among the others until kept. Names are compared exactly, trimmed and nothing else (17.1 B): `GPT-5.5` kept does
- * not make `gpt-5.5` his. With the switch on, every other name is refused. The gateway's status endpoint,
- * `GET /provimux/names`, lists both sides as the rule it applies now, his names with the ids served through them
- * (`copies`: under an account's prefix, or with a thinking level); the page joins it with the 30-day usage it
- * already reads.
+ * A model name is a virtual model when the configuration sets it: an alias row gives it, or
+ * `models.only-virtual-models.keep` lists it (a model kept under its provider's name). Names are compared
+ * exactly, trimmed and nothing else: `GPT-5.5` kept does not include `gpt-5.5`. With the switch on, every
+ * other model is refused. The gateway's status endpoint, `GET /provimux/virtual-models`, lists both sides
+ * under the rule it applies now, virtual models with the ids served through them (`copies`: under an
+ * account's prefix, or with a thinking level); the page joins it with the 30-day usage it already reads.
  */
 import { isRecord } from '@/utils/helpers';
 import type {
   ProvimuxModelUsage,
-  ProvimuxNameAccount,
-  ProvimuxNamesResponse,
   ProvimuxRefusedName,
+  ProvimuxVirtualModelAccount,
+  ProvimuxVirtualModelsResponse,
 } from '../../api/types';
 import { inexactNumbers } from '../aliases/rows';
 import type { AliasDraft, AliasEntry } from '../aliases/types';
@@ -29,13 +28,13 @@ import {
   type SetNames,
 } from './catalog';
 
-/** The config API's path for the setting: written whole, with `If-Match` (only-my-names.md 4). */
-export const ONLY_MY_NAMES_PATH = '/config/models/only-my-names';
+/** The config API's path for the setting: written whole, with `If-Match`. */
+export const ONLY_VIRTUAL_MODELS_PATH = '/config/models/only-virtual-models';
 
 // --- the setting, as read --------------------------------------------------------------------------------
 
-export interface OnlyMyNamesSetting {
-  /** `models.only-my-names` as read; null when the file does not set it (off). */
+export interface OnlyVirtualModelsSetting {
+  /** `models.only-virtual-models` as read; null when the file does not set it (off). */
   stored: Readonly<Record<string, unknown>> | null;
   enabled: boolean;
   /** `keep` as stored, every element in order: a write changes only what it means to. */
@@ -43,7 +42,7 @@ export interface OnlyMyNamesSetting {
   /** The names `keep` serves by: its strings, trimmed, without empty entries, patterns and `auto`. */
   keep: string[];
   /**
-   * The setting cannot be written whole (aliases-page.md 2.5): `models` or the setting is not a map, `keep` is
+   * The setting cannot be written whole: `models` or the setting is not a map, `keep` is
    * not a list, or it holds a number the browser cannot hold exactly. Nothing is written then.
    */
   unreadable: boolean;
@@ -51,12 +50,12 @@ export interface OnlyMyNamesSetting {
 
 /**
  * `auto` is never a name: clients send it for the first available model, and the gateway ignores it on `keep`
- * (`keep_ignored` reason `reserved`, only-my-names.md 17.2 F). Compared exactly, as every name is.
+ * (`keep_ignored` reason `reserved`). Compared exactly, as every name is.
  */
 export const RESERVED_NAME = 'auto';
 
 /**
- * A `keep` entry the gateway serves by: a string with something in it, no `*` (no wildcards, decision 4), and not
+ * A `keep` entry the gateway serves by: a string with something in it, no `*` (no wildcards), and not
  * `auto`.
  */
 export const keepable = (entry: unknown): entry is string =>
@@ -75,8 +74,8 @@ export function thinkingBase(name: string): string {
   return name.slice(0, open).trim();
 }
 
-export function readSetting(document: unknown): OnlyMyNamesSetting {
-  const off: OnlyMyNamesSetting = {
+export function readSetting(document: unknown): OnlyVirtualModelsSetting {
+  const off: OnlyVirtualModelsSetting = {
     stored: null,
     enabled: false,
     keepStored: [],
@@ -86,7 +85,7 @@ export function readSetting(document: unknown): OnlyMyNamesSetting {
   const models = isRecord(document) ? document.models : undefined;
   if (models === undefined || models === null) return off;
   if (!isRecord(models)) return { ...off, unreadable: true };
-  const stored = models['only-my-names'];
+  const stored = models['only-virtual-models'];
   if (stored === undefined || stored === null) return off;
   if (!isRecord(stored)) return { ...off, unreadable: true };
   const keep = stored.keep;
@@ -98,13 +97,13 @@ export function readSetting(document: unknown): OnlyMyNamesSetting {
     keep: keepStored.filter(keepable).map((entry) => entry.trim()),
     unreadable:
       (keep !== undefined && keep !== null && !Array.isArray(keep)) ||
-      inexactNumbers(stored, 'models.only-my-names').length > 0,
+      inexactNumbers(stored, 'models.only-virtual-models').length > 0,
   };
 }
 
 /** The whole object a write sends: what the file holds, with `enabled` and `keep` set. Other fields stay. */
 const bodyOf = (
-  setting: OnlyMyNamesSetting,
+  setting: OnlyVirtualModelsSetting,
   enabled: boolean,
   keep: readonly unknown[]
 ): Record<string, unknown> => ({ ...(setting.stored ?? {}), enabled, keep: [...keep] });
@@ -113,7 +112,7 @@ const bodyOf = (
  * Keep: the names added at the end of `keep`, each once and exactly as served (the gateway compares names exactly:
  * `GPT-5.5` kept does not serve `gpt-5.5`); the switch as it is.
  */
-export function keepBody(setting: OnlyMyNamesSetting, names: readonly string[]) {
+export function keepBody(setting: OnlyVirtualModelsSetting, names: readonly string[]) {
   const have = new Set(setting.keep.map(nameKey));
   const added: string[] = [];
   for (const raw of names) {
@@ -129,7 +128,7 @@ export function keepBody(setting: OnlyMyNamesSetting, names: readonly string[]) 
  * Stop keeping: the entries that are this name (trimmed, exactly) taken out of `keep`; the rest stays, patterns and
  * the name in another case included (another name to the gateway).
  */
-export const unkeepBody = (setting: OnlyMyNamesSetting, name: string) =>
+export const unkeepBody = (setting: OnlyVirtualModelsSetting, name: string) =>
   bodyOf(
     setting,
     setting.enabled,
@@ -139,116 +138,110 @@ export const unkeepBody = (setting: OnlyMyNamesSetting, name: string) =>
   );
 
 /** The switch, `keep` as it is. */
-export const switchBody = (setting: OnlyMyNamesSetting, enabled: boolean) =>
+export const switchBody = (setting: OnlyVirtualModelsSetting, enabled: boolean) =>
   bodyOf(setting, enabled, setting.keepStored);
 
 /** The entries the gateway ignores (a pattern, an empty one), taken out of `keep`. */
-export const dropIgnoredBody = (setting: OnlyMyNamesSetting, values: readonly string[]) =>
+export const dropIgnoredBody = (setting: OnlyVirtualModelsSetting, values: readonly string[]) =>
   bodyOf(
     setting,
     setting.enabled,
     setting.keepStored.filter((entry) => !(typeof entry === 'string' && values.includes(entry)))
   );
 
-// --- whose names ----------------------------------------------------------------------------------------
+// --- virtual models --------------------------------------------------------------------------------------
 
 /**
  * The gateway says which rule its answer describes (`applied`): the page then shows what it serves, and a write
- * not applied yet shows as such (`namesApplied.ts`), not as done. A gateway without it says nothing of the kind,
+ * not applied yet shows as such (`ruleApplied.ts`), not as done. A gateway without it says nothing of the kind,
  * so the page joins the read's `keep` (written a moment ago, before the answer has caught up) to its answer.
  */
-const joinsKeep = (answer: ProvimuxNamesResponse | null) => !answer || answer.applied === null;
+const joinsKeep = (answer: ProvimuxVirtualModelsResponse | null) => !answer || answer.applied === null;
 
 /**
- * The names the gateway counts as his besides alias rows, for the list: what is kept, and the gateway's
- * login-file names (no longer given since only-my-names.md 17, still read from an older gateway). Kept: the gateway's kept names when it says which rule it applies (`source: 'shown'`), else
- * `keep` of the page's read; `source: 'config'` is always the read's (what a save of the file keeps).
+ * The models the gateway counts as virtual besides alias rows, for the list: what is kept. Kept: the gateway's
+ * kept models when it says which rule it applies (`source: 'shown'`), else `keep` of the page's read;
+ * `source: 'config'` is always the read's (what a save of the file keeps).
  */
 export function setNamesOf(
-  answer: ProvimuxNamesResponse | null,
-  setting: OnlyMyNamesSetting,
+  answer: ProvimuxVirtualModelsResponse | null,
+  setting: OnlyVirtualModelsSetting,
   source: 'shown' | 'config' = 'shown'
 ): SetNames {
   const spelled = new Map<string, string>();
   const kept = new Set<string>();
-  const loginFile = new Set<string>();
   const keptNames =
     source === 'config' || joinsKeep(answer)
       ? setting.keep
-      : (answer?.names ?? []).filter((own) => own.set_by.includes('keep')).map((own) => own.name);
+      : (answer?.virtual_models ?? [])
+          .filter((item) => item.set_by.includes('keep'))
+          .map((item) => item.name);
   for (const name of keptNames) {
     kept.add(nameKey(name));
     if (!spelled.has(nameKey(name))) spelled.set(nameKey(name), name);
   }
-  for (const own of answer?.names ?? []) {
-    if (!own.set_by.includes('login-file')) continue;
-    loginFile.add(nameKey(own.name));
-    if (!spelled.has(nameKey(own.name))) spelled.set(nameKey(own.name), own.name);
-  }
-  return { kept, loginFile, spelled };
+  return { kept, spelled };
 }
 
 /**
- * His names, by key: the gateway's list; from a gateway that does not say which rule it applies, joined with the
- * read's `keep` (which a write just changed).
+ * Virtual models, by key: the gateway's list; from a gateway that does not say which rule it applies, joined with
+ * the read's `keep` (which a write just changed).
  */
-export function yourNameKeys(
-  answer: ProvimuxNamesResponse | null,
-  setting: OnlyMyNamesSetting
+export function virtualModelKeys(
+  answer: ProvimuxVirtualModelsResponse | null,
+  setting: OnlyVirtualModelsSetting
 ): Set<string> {
-  const keys = new Set((answer?.names ?? []).map((own) => nameKey(own.name)));
+  const keys = new Set((answer?.virtual_models ?? []).map((item) => nameKey(item.name)));
   if (!joinsKeep(answer)) return keys;
-  // A name taken out of keep a moment ago: the gateway's answer may still list it as kept.
-  for (const own of answer?.names ?? []) {
+  for (const item of answer?.virtual_models ?? []) {
     if (
-      own.set_by.length === 1 &&
-      own.set_by[0] === 'keep' &&
-      !setting.keep.some((k) => nameKey(k) === nameKey(own.name))
+      item.set_by.length === 1 &&
+      item.set_by[0] === 'keep' &&
+      !setting.keep.some((k) => nameKey(k) === nameKey(item.name))
     ) {
-      keys.delete(nameKey(own.name));
+      keys.delete(nameKey(item.name));
     }
   }
   for (const name of setting.keep) keys.add(nameKey(name));
   return keys;
 }
 
-/** One of his names as the preview's chips show it: a kept one can stop being kept there. */
-export interface YourName {
+/** One virtual model as the preview's chips show it: a kept one can stop being kept there. */
+export interface VirtualChip {
   key: string;
   name: string;
   kept: boolean;
 }
 
-/** His names for the preview's chips, by name: the gateway's, and any `yourNameKeys` joined from the read. */
-export function yourNamesOf(
-  answer: ProvimuxNamesResponse | null,
+/** Virtual models for the preview's chips, by name: the gateway's, and any `virtualModelKeys` joined from the read. */
+export function virtualChipsOf(
+  answer: ProvimuxVirtualModelsResponse | null,
   setNames: SetNames | undefined,
-  yours: ReadonlySet<string>
-): YourName[] {
+  virtualKeys: ReadonlySet<string>
+): VirtualChip[] {
   const kept = setNames?.kept ?? new Set<string>();
-  const byKey = new Map<string, YourName>();
-  for (const own of answer?.names ?? []) {
-    const key = nameKey(own.name);
-    if (yours.has(key)) byKey.set(key, { key, name: own.name, kept: kept.has(key) });
+  const byKey = new Map<string, VirtualChip>();
+  for (const item of answer?.virtual_models ?? []) {
+    const key = nameKey(item.name);
+    if (virtualKeys.has(key)) byKey.set(key, { key, name: item.name, kept: kept.has(key) });
   }
-  // A name kept a moment ago, from a gateway that does not say which rule it applies.
-  for (const key of yours) {
+  for (const key of virtualKeys) {
     if (!byKey.has(key))
       byKey.set(key, { key, name: setNames?.spelled.get(key) ?? key, kept: true });
   }
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// --- what is not his --------------------------------------------------------------------------------------
+// --- what is not a virtual model -------------------------------------------------------------------------
 
-/** A name that is not his: served while the switch is off, refused while it is on. */
+/** A model that is not a virtual model: served while the switch is off, refused while it is on. */
 export interface OtherItem {
   key: string;
   name: string;
   /** Requests in the last 30 days; null when the usage is not known. */
   requests: number | null;
   /** Who serves it while the switch is off, and would serve it once kept; highest priority first. */
-  accounts: ProvimuxNameAccount[];
+  accounts: ProvimuxVirtualModelAccount[];
   /**
    * A spelling no account registers that reaches one that is, in another case, through upstream's lower-case
    * lookup (a tool sent `B-Coder`, an account offers `b-coder`): that spelling. Kept, it is served.
@@ -264,14 +257,17 @@ export const byUse = (a: OtherItem, b: OtherItem) =>
 
 /**
  * The spellings accounts register now, by their lower case (upstream finds a requested name by its lower case when
- * no account registers that spelling, only-my-names.md 18.3): each with the registered spellings and the accounts
- * `others` gives for them. A name his with no account adds nothing.
+ * no account registers that spelling): each with the registered spellings and the accounts `others` gives for them.
+ * A virtual model with no account adds nothing.
  */
 export function offeredSpellingsOf(
-  answer: ProvimuxNamesResponse | null
-): Map<string, { spellings: string[]; accounts: ProvimuxNameAccount[] }> {
-  const offered = new Map<string, { spellings: string[]; accounts: ProvimuxNameAccount[] }>();
-  const add = (spelling: string, accounts: readonly ProvimuxNameAccount[]) => {
+  answer: ProvimuxVirtualModelsResponse | null
+): Map<string, { spellings: string[]; accounts: ProvimuxVirtualModelAccount[] }> {
+  const offered = new Map<
+    string,
+    { spellings: string[]; accounts: ProvimuxVirtualModelAccount[] }
+  >();
+  const add = (spelling: string, accounts: readonly ProvimuxVirtualModelAccount[]) => {
     const lower = nameKey(spelling).toLowerCase();
     const found = offered.get(lower) ?? { spellings: [], accounts: [] };
     if (!found.spellings.includes(nameKey(spelling))) found.spellings.push(nameKey(spelling));
@@ -286,35 +282,36 @@ export function offeredSpellingsOf(
     offered.set(lower, found);
   };
   for (const other of answer?.others ?? []) add(other.name, other.accounts);
-  for (const own of answer?.names ?? []) {
-    if (own.accounts > 0) add(own.name, []);
-    for (const copy of own.copies) add(copy.id, []);
+  for (const item of answer?.virtual_models ?? []) {
+    if (item.accounts > 0) add(item.name, []);
+    for (const copy of item.copies) add(copy.id, []);
   }
   return offered;
 }
 
 /**
  * Whether some account offers a name a tool asked for, in any case (a thinking suffix aside): when none does, the
- * gateway still refuses and counts it (its check reads no registration, only-my-names.md 18.2), but keeping it
- * would serve nothing.
+ * gateway still refuses and counts it, but keeping it would serve nothing.
  */
 export const offeredInSomeCase = (offered: ReadonlyMap<string, unknown>, name: string): boolean =>
   offered.has(thinkingBase(nameKey(name)).toLowerCase());
 
 /**
- * Every name an account offers that is not his, used ones first (the preview's and "Not served"'s order). With the
- * usage, also the names tools sent that no account registers in that spelling but reach one in another case
- * (`B-Coder` sent, `b-coder` offered): served while the switch is off, refused once on unless kept exactly. A sent
- * name no account offers in any case was never served (and is not in the usage): it is not here.
+ * Every model an account offers that is not a virtual model, used ones first (the preview's and "Not served"'s
+ * order). With the usage, also the names tools sent that no account registers in that spelling but reach one in
+ * another case (`B-Coder` sent, `b-coder` offered): served while the switch is off, refused once on unless kept
+ * exactly. A sent name no account offers in any case was never served (and is not in the usage): it is not here.
  */
 export function othersOf(
-  answer: ProvimuxNamesResponse | null,
-  yours: ReadonlySet<string>,
+  answer: ProvimuxVirtualModelsResponse | null,
+  virtualKeys: ReadonlySet<string>,
   usage: Readonly<Record<string, number>> | null
 ): OtherItem[] {
   const copies = copyKeysOf(answer);
   const items: OtherItem[] = (answer?.others ?? [])
-    .filter((other) => !yours.has(nameKey(other.name)) && !copies.has(nameKey(other.name)))
+    .filter(
+      (other) => !virtualKeys.has(nameKey(other.name)) && !copies.has(nameKey(other.name))
+    )
     .map((other) => ({
       key: nameKey(other.name),
       name: other.name,
@@ -325,7 +322,13 @@ export function othersOf(
     const listed = new Set((answer.others ?? []).map((other) => nameKey(other.name)));
     const offered = offeredSpellingsOf(answer);
     for (const [key, requests] of Object.entries(usage)) {
-      if (!(requests > 0) || !keepable(key) || yours.has(key) || copies.has(key) || listed.has(key))
+      if (
+        !(requests > 0) ||
+        !keepable(key) ||
+        virtualKeys.has(key) ||
+        copies.has(key) ||
+        listed.has(key)
+      )
         continue;
       const found = offered.get(key.toLowerCase());
       if (!found || found.spellings.includes(key)) continue;
@@ -342,16 +345,16 @@ export function othersOf(
 }
 
 /**
- * The ids served through his names that are not names of his (`copies`, only-my-names.md 17.2 C): his names under an
- * account's prefix (`team-a/opus` for `opus`, 3.3), and his names with a thinking suffix an account registers as an
- * id (`opus(high)`). Served with his names, so never "Not served". Keys; a copy that is itself one of his names is
- * his, not a copy.
+ * The ids served through virtual models that are not bare virtual models (`copies`): virtual models under an
+ * account's prefix (`team-a/opus` for `opus`), and virtual models with a thinking suffix an account registers as
+ * an id (`opus(high)`). Served with virtual models, so never "Not served".
  */
-export function copyKeysOf(answer: ProvimuxNamesResponse | null): Set<string> {
-  const own = new Set((answer?.names ?? []).map((name) => nameKey(name.name)));
+export function copyKeysOf(answer: ProvimuxVirtualModelsResponse | null): Set<string> {
+  const direct = new Set((answer?.virtual_models ?? []).map((item) => nameKey(item.name)));
   const copies = new Set<string>();
-  for (const name of answer?.names ?? []) {
-    for (const copy of name.copies) if (!own.has(nameKey(copy.id))) copies.add(nameKey(copy.id));
+  for (const item of answer?.virtual_models ?? []) {
+    for (const copy of item.copies)
+      if (!direct.has(nameKey(copy.id))) copies.add(nameKey(copy.id));
   }
   return copies;
 }
@@ -361,7 +364,7 @@ export function copyKeysOf(answer: ProvimuxNamesResponse | null): Set<string> {
  * spelling of (`opus`, `team-a/opus`). Not a name of its own: any name can be asked for with a level, and an
  * account that registers one as an id adds no name. The page counts it with that id and shows it on its card.
  */
-export function levelCopiesOf(answer: ProvimuxNamesResponse | null): Map<string, string> {
+export function levelCopiesOf(answer: ProvimuxVirtualModelsResponse | null): Map<string, string> {
   const levels = new Map<string, string>();
   for (const key of copyKeysOf(answer)) {
     const base = thinkingBase(key);
@@ -371,7 +374,7 @@ export function levelCopiesOf(answer: ProvimuxNamesResponse | null): Map<string,
 }
 
 /** Copies counted among what is served: under an account's prefix, not a spelling with a thinking level. */
-export const servedCopiesOf = (answer: ProvimuxNamesResponse | null): number => {
+export const servedCopiesOf = (answer: ProvimuxVirtualModelsResponse | null): number => {
   const levels = levelCopiesOf(answer);
   return [...copyKeysOf(answer)].filter((key) => !levels.has(key)).length;
 };
@@ -480,8 +483,8 @@ export interface AccountGroup {
   count: number;
 }
 
-/** A name's accounts grouped by service and kind, in their order (highest priority first). */
-export function accountGroups(accounts: readonly ProvimuxNameAccount[]): AccountGroup[] {
+/** A model's accounts grouped by service and kind, in their order (highest priority first). */
+export function accountGroups(accounts: readonly ProvimuxVirtualModelAccount[]): AccountGroup[] {
   const groups: AccountGroup[] = [];
   for (const account of accounts) {
     const access = accessOf(account.kind);
@@ -498,29 +501,29 @@ export function accountGroups(accounts: readonly ProvimuxNameAccount[]): Account
   return groups;
 }
 
-/** The refused names that are still not his, most refused first, then by name. */
+/** The refused names that are still not virtual models, most refused first, then by name. */
 export const refusedOf = (
-  answer: ProvimuxNamesResponse | null,
-  yours: ReadonlySet<string>
+  answer: ProvimuxVirtualModelsResponse | null,
+  virtualKeys: ReadonlySet<string>
 ): ProvimuxRefusedName[] =>
   (answer?.refused?.names ?? [])
-    .filter((refused) => !yours.has(nameKey(refused.name)))
+    .filter((refused) => !virtualKeys.has(nameKey(refused.name)))
     .sort((a, b) => b.requests - a.requests || a.name.localeCompare(b.name));
 
 // --- the switch and the save ---------------------------------------------------------------------------
 
 /** Where the switch stands: it does not apply (Home), it is off, or it is on. */
-export function switchState(answer: ProvimuxNamesResponse): 'not-applied' | 'on' | 'off' {
-  if (!answer.only_my_names.applies || answer.only_my_names.not_applied !== null) {
+export function switchState(answer: ProvimuxVirtualModelsResponse): 'not-applied' | 'on' | 'off' {
+  if (!answer.only_virtual_models.applies || answer.only_virtual_models.not_applied !== null) {
     return 'not-applied';
   }
-  return answer.only_my_names.enabled ? 'on' : 'off';
+  return answer.only_virtual_models.enabled ? 'on' : 'off';
 }
 
 /**
  * The names a save of the draft stops serving while the switch is on: names an alias row of the read gives and no
  * alias row of the draft does (exactly: a rename that only changes case stops the old spelling), unless `keep` also
- * makes them his.
+ * keeps them as virtual models.
  */
 export function droppedBySave(draft: AliasDraft, setNames: SetNames): string[] {
   const aliasNames = (rows: AliasDraft['rows']) => {
@@ -534,6 +537,6 @@ export function droppedBySave(draft: AliasDraft, setNames: SetNames): string[] {
   const before = aliasNames(draft.base.rows);
   const after = aliasNames(draft.rows);
   return [...before.entries()]
-    .filter(([key]) => !after.has(key) && !setNames.kept.has(key) && !setNames.loginFile.has(key))
+    .filter(([key]) => !after.has(key) && !setNames.kept.has(key))
     .map(([, name]) => name);
 }
