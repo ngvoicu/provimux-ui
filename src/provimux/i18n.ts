@@ -10,8 +10,7 @@ import zhTW from './locales/zh-TW.json';
 /**
  * Provimux's strings: the brand where upstream names CLI Proxy API, and Provimux's own keys under `provimux.*`.
  * Registered over upstream's bundles right after i18next starts, so the seven upstream locale files stay
- * untouched. English is complete; a language's own file holds what is translated (the Aliases page), laid over
- * the English one, so every key it does not hold stays English.
+ * untouched. All seven locale files hold complete translations; `overlayStrings` keeps English as a safety net.
  */
 type Strings = Record<string, unknown>;
 
