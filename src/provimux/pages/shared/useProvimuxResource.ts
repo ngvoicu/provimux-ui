@@ -12,6 +12,8 @@ export interface ResourceState<T> {
   data: T | null;
   /** The last load failed with this (a 404 hides the page instead). */
   error: string | null;
+  /** The raw failure object from the last failed load, when callers need status/body details (e.g. HTTP 503). */
+  rawError: unknown;
   loading: boolean;
   /** Server clock minus browser clock, from the last answer. */
   offsetMs: number;
@@ -38,9 +40,11 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
   options: { headerRefresh?: boolean } = {}
 ) {
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  const apiBase = useAuthStore((state) => state.apiBase);
   const [state, setState] = useState<ResourceState<T>>({
     data: null,
     error: null,
+    rawError: null,
     loading: true,
     offsetMs: 0,
     loadedAt: null,
@@ -64,6 +68,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
       setState({
         data,
         error: null,
+        rawError: null,
         loading: false,
         offsetMs: clockOffset(data.observed_at, receivedAt),
         loadedAt: receivedAt,
@@ -73,23 +78,47 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
     } catch (error) {
       if (!isCurrent()) return null;
       useProvimuxPresence.getState().report(endpoint, { error });
-      if (errorStatus(error) !== 404) {
-        setState((prev) => ({ ...prev, loading: false, error: getErrorMessage(error) }));
+      if (errorStatus(error) === 404) {
+        setState((prev) => ({
+          ...prev,
+          data: null,
+          error: null,
+          rawError: null,
+          loading: false,
+        }));
+      } else {
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          error: getErrorMessage(error),
+          rawError: error,
+        }));
       }
       return { ok: false, error };
     }
   }, [endpoint, fetcher]);
 
   useEffect(() => {
-    if (connectionStatus !== 'connected') return;
+    if (connectionStatus !== 'connected') {
+      requestRef.current += 1;
+      setState({
+        data: null,
+        error: null,
+        rawError: null,
+        loading: false,
+        offsetMs: 0,
+        loadedAt: null,
+      });
+      return;
+    }
     void load();
     return () => {
       requestRef.current += 1;
     };
-  }, [connectionStatus, load]);
+  }, [connectionStatus, apiBase, load]);
 
   useEffect(() => {
-    if (!pollMs) return;
+    if (!pollMs || connectionStatus !== 'connected') return;
     const visible = () => document.visibilityState === 'visible';
     const timer = window.setInterval(() => {
       if (visible()) void load();
@@ -102,7 +131,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [load, pollMs]);
+  }, [connectionStatus, apiBase, load, pollMs]);
 
   const alsoRef = useRef(alsoOnRefresh);
   useEffect(() => {

@@ -92,7 +92,7 @@ describe('strings in seven languages', () => {
     'aliases',
     'models',
     'forms',
-    'names',
+    'only_virtual_models',
     'restarts',
     'session_return',
   ] as const) {
@@ -135,7 +135,7 @@ describe('strings in seven languages', () => {
     for (const language of Object.keys(PROVIMUX_TRANSLATIONS)) {
       await i18n.changeLanguage(language);
       expect(i18n.t('provimux.models.lede')).not.toBe(
-        'Every model name your tools can send, and what serves it, in the order Provimux tries. Give models names of your own, put several under one name, and save once.'
+        'Every model name your tools can send, and what serves it, in the order Provimux tries. Make virtual models: a name you set, with one model or several behind it. Save once.'
       );
       expect(i18n.t('provimux.nav_meta.models')).not.toBe(
         'Every model name you can send, and what serves it'

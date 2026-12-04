@@ -59,24 +59,24 @@ export interface NameCardProps {
   /** Why an exclusion cannot be written now (edits not saved, a write running); null when it can. */
   excludeBlocked?: string | null;
   /**
-   * "Stop keeping", for a name kept under its own name (only-my-names `keep`): written at once. Absent: the
-   * gateway has no such setting, and the button is not offered.
+   * "Stop keeping", for a model kept under its own name (`models.only-virtual-models.keep`): written at once.
+   * Absent: the gateway has no such setting, and the button is not offered.
    */
   onUnkeep?: (name: string) => void;
   /** Why the setting cannot be written now; null when it can. */
   keepBlocked?: string | null;
-  /** The name is being written (its Keep or Stop keeping). */
+  /** The model is being written (its Keep or Stop keeping). */
   keepWriting?: boolean;
-  /** With the switch on, a name that stops being kept is refused at once: the button says so. */
-  servedOnlyMine?: boolean;
+  /** With the switch on, a model that stops being kept is refused at once: the button says so. */
+  servedOnlyVirtual?: boolean;
   /**
-   * The ids an account registers as this name with a thinking level (`opus(high)`), served through it
-   * (only-my-names.md 17.2 C): not names of their own, so drawn here rather than on cards.
+   * The ids an account registers as this name with a thinking level (`opus(high)`), served through it:
+   * not names of their own, so drawn here rather than on cards.
    */
   levels?: readonly string[];
   /**
    * No account registers this spelling, one registers it in another case (`b-coder` for `B-Coder`): a request for
-   * it reaches that one through upstream's lower-case lookup and is served (only-my-names.md 18.3).
+   * it reaches that one through upstream's lower-case lookup and is served.
    */
   reaches?: string;
 }
@@ -88,7 +88,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
   const meta = [
     item.accounts === 0
       ? props.reaches && item.lines.length === 0
-        ? t('provimux.names.accounts_reaches', { name: props.reaches })
+        ? t('provimux.only_virtual_models.accounts_reaches', { name: props.reaches })
         : t('provimux.models.accounts_none')
       : t('provimux.models.accounts_count', { count: item.accounts }),
     item.requests !== null && item.requests > 0
@@ -102,7 +102,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
     <article
       id={props.id}
       className={styles.name}
-      data-own={item.own || undefined}
+      data-own={item.virtual || undefined}
       data-problem={item.problems.length > 0 || undefined}
       data-open={open || undefined}
       aria-label={item.name}
@@ -114,18 +114,18 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             <span className={styles.tag} data-tone="new">
               {t('provimux.models.tag_unsaved')}
             </span>
-          ) : item.own && (item.aliased || !item.kept) ? (
+          ) : item.virtual && (item.aliased || !item.kept) ? (
             <span className={styles.tag} data-tone="own">
-              {t('provimux.models.tag_yours')}
+              {t('provimux.models.tag_virtual')}
             </span>
           ) : null}
           {item.kept && !item.fresh ? (
             <span
               className={styles.tag}
               data-tone="kept"
-              title={t('provimux.names.kept_title', { name: item.name })}
+              title={t('provimux.only_virtual_models.kept_title', { name: item.name })}
             >
-              {t('provimux.names.tag_kept')}
+              {t('provimux.only_virtual_models.tag_kept')}
             </span>
           ) : null}
           {item.problems.length ? (
@@ -160,7 +160,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             {details ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
             {t('provimux.models.details')}
           </button>
-          {!item.own ? (
+          {!item.virtual ? (
             <button
               type="button"
               className={styles.ghost}
@@ -168,7 +168,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               onClick={() => props.onNewName(item)}
             >
               <IconPlus size={13} />
-              {t('provimux.models.name_it')}
+              {t('provimux.models.make_virtual')}
             </button>
           ) : null}
           {item.kept && props.onUnkeep ? (
@@ -178,20 +178,20 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               data-danger
               disabled={props.keepBlocked != null || props.keepWriting}
               aria-busy={props.keepWriting || undefined}
-              aria-label={t('provimux.names.unkeep_label', { name: item.name })}
+              aria-label={t('provimux.only_virtual_models.unkeep_label', { name: item.name })}
               title={
                 props.keepBlocked ??
                 t(
-                  props.servedOnlyMine
-                    ? 'provimux.names.unkeep_title_on'
-                    : 'provimux.names.unkeep_title',
+                  props.servedOnlyVirtual
+                    ? 'provimux.only_virtual_models.unkeep_title_on'
+                    : 'provimux.only_virtual_models.unkeep_title',
                   { name: item.name }
                 )
               }
               onClick={() => props.onUnkeep!(item.name)}
             >
               <IconX size={13} />
-              {t('provimux.names.unkeep')}
+              {t('provimux.only_virtual_models.unkeep')}
             </button>
           ) : null}
           <button
@@ -201,7 +201,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             onClick={props.onToggle}
           >
             <IconPencil size={13} />
-            {item.own ? t('provimux.models.edit') : t('provimux.models.add_models')}
+            {item.virtual ? t('provimux.models.edit') : t('provimux.models.add_models')}
           </button>
         </div>
       </header>
@@ -209,13 +209,13 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
       {item.lines.length === 0 ? (
         <p className={styles.noLines}>
           {props.reaches
-            ? t('provimux.names.no_account_reaches', { name: props.reaches })
-            : t('provimux.names.no_account')}
+            ? t('provimux.only_virtual_models.no_account_reaches', { name: props.reaches })
+            : t('provimux.only_virtual_models.no_account')}
         </p>
       ) : null}
       {props.levels?.length ? (
         <p className={styles.noLines}>
-          {t('provimux.names.levels', {
+          {t('provimux.only_virtual_models.levels', {
             ids: props.levels.join(', '),
             name: item.name,
           })}
@@ -505,8 +505,8 @@ function Line({
           ) : null}
           {pool.map((mate) => (
             <span key={mate.key} className={styles.poolMate} data-state={mate.state}>
-              <span className={styles.poolOr} title={t('provimux.models.pool_hint')}>
-                {t('provimux.models.pool_or')}
+              <span className={styles.poolOr} title={t('provimux.models.several_hint')}>
+                {t('provimux.models.several_or')}
               </span>
               <code>{mate.upstream}</code>
               {mate.state === 'changed' || mate.state === 'removed' ? (

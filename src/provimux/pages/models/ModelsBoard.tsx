@@ -9,7 +9,7 @@ import { getTypeLabel } from '@/features/authFiles/constants';
 import type {
   ProvimuxModelListsResponse,
   ProvimuxModelRoutesResponse,
-  ProvimuxNamesResponse,
+  ProvimuxVirtualModelsResponse,
 } from '../../api/types';
 import { familyLabel } from '../aliases/labels';
 import { draftEntries } from '../aliases/draft';
@@ -51,20 +51,20 @@ import {
   setNamesOf,
   switchState,
   unkeepBody,
-  yourNameKeys,
-  yourNamesOf,
+  virtualChipsOf,
+  virtualModelKeys,
   type OtherItem,
   type UsageState,
-} from './namesSetting';
+} from './onlyVirtualModelsSetting';
 import {
   NotServedSection,
-  OnlyMyNamesSwitch,
+  OnlyVirtualModelsSwitch,
   RefusedStrip,
-  type NamesState,
-  type NamesWrite,
-} from './OnlyMyNames';
+  type VirtualModelsState,
+  type VirtualModelsWrite,
+} from './OnlyVirtualModels';
 import { NameComposer } from './NameEditor';
-import type { NamesApplying } from './namesApplied';
+import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
@@ -97,22 +97,22 @@ export interface ModelsBoardProps {
   writing?: string | null;
   /** One exclusion written at once (Excluded models' own write), for a learned model a subscription serves. */
   onWriteExclusion?: (request: ExclusionWriteRequest, writing: string) => Promise<boolean>;
-  /** "Serve only my names" (models-page.md 8); absent, or without an answer, where the gateway has none. */
+  /** "Serve only virtual models"; absent, or without an answer, where the gateway has none. */
   names?: BoardNames;
 }
 
-/** What the page read of "Serve only my names", and its one write. */
+/** What the page read of "Serve only virtual models", and its one write. */
 export interface BoardNames {
-  /** GET /provimux/names; null until it answers (or on a gateway without it). */
-  answer: ProvimuxNamesResponse | null;
+  /** GET /provimux/virtual-models; null until it answers (or on a gateway without it). */
+  answer: ProvimuxVirtualModelsResponse | null;
   /** The last read failed (not a 404, which hides the switch). */
   error: string | null;
   usage: UsageState;
   /** The day from which the names tools sent are counted, when it falls inside the 30 days. */
   usageSince?: string | null;
   /** The page's last write is not applied by the gateway yet (within the limit, or past it). */
-  applying?: NamesApplying;
-  write: (write: NamesWrite) => Promise<boolean>;
+  applying?: RuleApplying;
+  write: (write: VirtualModelsWrite) => Promise<boolean>;
   /** Reads the 30 days' usage again: the preview counts the names used, and the page may have been open for long. */
   refreshUsage?: () => void;
 }
@@ -144,7 +144,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
 
   const entries = useMemo(() => draftEntries(draft), [draft]);
   const { details } = props;
-  // "Serve only my names": whose names the gateway counts (the read's keep, its login-file names), and the rest.
+  // "Serve only virtual models": which models the gateway counts as virtual (alias rows + keep), and the rest.
   const namesAnswer = props.names?.answer ?? null;
   const setting = useMemo(() => readSetting(draft.base.document), [draft.base.document]);
   const setNames = useMemo(
@@ -155,19 +155,15 @@ export function ModelsBoard(props: ModelsBoardProps) {
     () => buildNames({ draft, routes, lists, usage, nowMs, details, setNames }),
     [draft, routes, lists, usage, nowMs, details, setNames]
   );
-  const yours = useMemo(
-    () => (namesAnswer ? yourNameKeys(namesAnswer, setting) : new Set<string>()),
+  const virtualKeys = useMemo(
+    () => (namesAnswer ? virtualModelKeys(namesAnswer, setting) : new Set<string>()),
     [namesAnswer, setting]
   );
   const others = useMemo(
-    () => (namesAnswer ? othersOf(namesAnswer, yours, usage) : []),
-    [namesAnswer, yours, usage]
+    () => (namesAnswer ? othersOf(namesAnswer, virtualKeys, usage) : []),
+    [namesAnswer, virtualKeys, usage]
   );
-  // An account's prefixed copy of one of his names, or one of them with a thinking level, is served with it: the
-  // gateway lists them (`copies`).
   const alsoServed = useMemo(() => copyKeysOf(namesAnswer), [namesAnswer]);
-  // A spelling with a thinking level (`opus(high)`) is not a name of its own: it is drawn on the card of the id it
-  // spells (`opus`), and counted with it. Without that card (not on the page), it keeps a card of its own.
   const levelsByBase = useMemo(() => {
     const byBase = new Map<string, string[]>();
     const keys = new Set(allItems.map((item) => item.key));
@@ -178,35 +174,34 @@ export function ModelsBoard(props: ModelsBoardProps) {
     return byBase;
   }, [allItems, namesAnswer]);
   const levelKeys = useMemo(() => new Set([...levelsByBase.values()].flat()), [levelsByBase]);
-  // A spelling no account registers that one registers in another case (`B-Coder`, `b-coder`): served through it.
   const offered = useMemo(() => offeredSpellingsOf(namesAnswer), [namesAnswer]);
   const reachesOf = (key: string) => {
     const found = offered.get(key.toLowerCase());
     return found && !found.spellings.includes(key) ? [...found.spellings].sort()[0] : undefined;
   };
-  const onlyMine = namesAnswer !== null && switchState(namesAnswer) === 'on';
-  // Home decides names itself: the switch says so, and the list's words do not point at it.
+  const onlyVirtual = namesAnswer !== null && switchState(namesAnswer) === 'on';
+  // Home decides models itself: the switch says so, and the list's words do not point at it.
   const namesApply = namesAnswer !== null && switchState(namesAnswer) !== 'not-applied';
-  // With the switch on, the cards are his names (and what is served with them); everything else is a row of
+  // With the switch on, the cards are virtual models (and what is served with them); everything else is in
   // "Not served".
   const items = useMemo(
     () =>
-      (onlyMine
-        ? allItems.filter((item) => item.own || item.fresh || alsoServed.has(item.key))
+      (onlyVirtual
+        ? allItems.filter((item) => item.virtual || item.fresh || alsoServed.has(item.key))
         : allItems
       ).filter((item) => !levelKeys.has(item.key)),
-    [allItems, alsoServed, levelKeys, onlyMine]
+    [allItems, alsoServed, levelKeys, onlyVirtual]
   );
   const notServed = useMemo((): OtherItem[] => {
-    if (!onlyMine) return [];
+    if (!onlyVirtual) return [];
     const list = [...others];
     const listed = new Set(list.map((other) => other.key));
     for (const item of allItems) {
-      if (item.own || item.fresh || listed.has(item.key) || alsoServed.has(item.key)) continue;
+      if (item.virtual || item.fresh || listed.has(item.key) || alsoServed.has(item.key)) continue;
       list.push({ key: item.key, name: item.name, requests: item.requests, accounts: [] });
     }
     return list.sort(byUse);
-  }, [allItems, alsoServed, onlyMine, others]);
+  }, [allItems, alsoServed, onlyVirtual, others]);
   const summary = useMemo(() => summarizeNames(items), [items]);
   // Where each name is excluded (by its name or a model it sends upstream), for its mark and link.
   const compatibleExclusions = props.compatibleExclusions === true;
@@ -243,19 +238,19 @@ export function ModelsBoard(props: ModelsBoardProps) {
           ? t('provimux.models.paid_exclude_busy')
           : null;
   const namesWrite = props.names?.write;
-  const namesState = useMemo((): NamesState | null => {
+  const namesState = useMemo((): VirtualModelsState | null => {
     if (!namesAnswer || !namesWrite) return null;
     const blocked = props.dirty
-      ? t('provimux.names.blocked_dirty')
+      ? t('provimux.only_virtual_models.blocked_dirty')
       : setting.unreadable
-        ? t('provimux.names.blocked_unreadable')
+        ? t('provimux.only_virtual_models.blocked_unreadable')
         : draft.base.etag === null
-          ? t('provimux.names.blocked_no_tag')
+          ? t('provimux.only_virtual_models.blocked_no_tag')
           : null;
     return {
       answer: namesAnswer,
       setting,
-      yours,
+      virtualKeys,
       others,
       alsoServed: servedCopiesOf(namesAnswer),
       usage: props.names?.usage ?? 'unknown',
@@ -278,18 +273,17 @@ export function ModelsBoard(props: ModelsBoardProps) {
     setting,
     draft.base.etag,
     locked,
-    yours,
+    virtualKeys,
     others,
-    alsoServed,
     nowMs,
     t,
   ]);
-  /** His names as the preview's chips show them: kept ones can stop being kept there. */
-  const yourNames = useMemo(
-    () => yourNamesOf(namesAnswer, setNames, yours),
-    [namesAnswer, setNames, yours]
+  /** Virtual models as the preview's chips show them: kept ones can stop being kept there. */
+  const virtualChips = useMemo(
+    () => virtualChipsOf(namesAnswer, setNames, virtualKeys),
+    [namesAnswer, setNames, virtualKeys]
   );
-  const refused = useMemo(() => refusedOf(namesAnswer, yours), [namesAnswer, yours]);
+  const refused = useMemo(() => refusedOf(namesAnswer, virtualKeys), [namesAnswer, virtualKeys]);
   const unkeep = useCallback(
     (name: string) => {
       if (!namesWrite) return;
@@ -447,10 +441,11 @@ export function ModelsBoard(props: ModelsBoardProps) {
       excludeBlocked={excludeBlocked}
       onUnkeep={namesState ? unkeep : undefined}
       keepBlocked={
-        namesState?.blocked ?? (namesState?.busy ? t('provimux.names.blocked_busy') : null)
+        namesState?.blocked ??
+        (namesState?.busy ? t('provimux.only_virtual_models.blocked_busy') : null)
       }
       keepWriting={props.writing === `unkeep|${item.key}`}
-      servedOnlyMine={onlyMine}
+      servedOnlyVirtual={onlyVirtual}
       levels={levelsByBase.get(item.key)}
       reaches={item.lines.length === 0 ? reachesOf(item.key) : undefined}
     />
@@ -461,15 +456,15 @@ export function ModelsBoard(props: ModelsBoardProps) {
       <div className={styles.sectionHead}>
         <h2 id={`pmx-models-${id}`} className={styles.sectionTitle}>
           {id === 'copies'
-            ? t('provimux.names.section_copies')
+            ? t('provimux.only_virtual_models.section_copies')
             : t(`provimux.models.section_${id}`)}
           <span className={styles.sectionCount}>{list.length}</span>
         </h2>
         <p className={styles.sectionHint}>
           {id === 'copies'
-            ? t('provimux.names.section_copies_hint')
-            : id === 'yours' && namesApply
-              ? t('provimux.names.section_yours_hint')
+            ? t('provimux.only_virtual_models.section_copies_hint')
+            : id === 'virtual' && namesApply
+              ? t('provimux.only_virtual_models.section_virtual_hint')
               : t(`provimux.models.section_${id}_hint`)}
         </p>
       </div>
@@ -477,11 +472,11 @@ export function ModelsBoard(props: ModelsBoardProps) {
     </section>
   );
 
-  // With the switch on, the cards that are not his names are the prefixed copies served with them (8.4): one
+  // With the switch on, the cards that are not virtual models are their prefixed copies: one
   // section of their own, most used first, instead of "Used in the last 30 days" and "Other models".
   const copies = useMemo(
-    () => (onlyMine ? [...parts.used, ...parts.rest].sort(byUseThenName) : []),
-    [onlyMine, parts]
+    () => (onlyVirtual ? [...parts.used, ...parts.rest].sort(byUseThenName) : []),
+    [onlyVirtual, parts]
   );
   const showOther = narrowed || otherOpen;
   const otherShown = parts.rest.slice(0, otherLimit);
@@ -494,26 +489,26 @@ export function ModelsBoard(props: ModelsBoardProps) {
   return (
     <>
       {namesState ? (
-        <OnlyMyNamesSwitch
+        <OnlyVirtualModelsSwitch
           state={namesState}
-          yourNames={yourNames}
+          virtualModels={virtualChips}
           previewOpen={previewOpen}
           onPreview={openPreview}
           onShowNotServed={showNotServed}
         />
       ) : props.names?.error ? (
         <p className={shared.inlineError} role="alert">
-          {t('provimux.names.read_failed', { message: props.names.error })}
+          {t('provimux.only_virtual_models.read_failed', { message: props.names.error })}
         </p>
       ) : null}
-      {namesState && onlyMine ? <RefusedStrip state={namesState} refused={refused} /> : null}
+      {namesState && onlyVirtual ? <RefusedStrip state={namesState} refused={refused} /> : null}
 
       <div className={shared.chips} aria-label={t('provimux.models.summary_label')}>
         <span className={shared.chip}>
           {t('provimux.models.count_names', { count: summary.names })}
         </span>
         <span className={shared.chip} data-tone="brand">
-          {t('provimux.models.count_yours', { count: summary.yours })}
+          {t('provimux.models.count_virtual', { count: summary.virtual })}
         </span>
         <button
           type="button"
@@ -634,7 +629,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           disabled={locked || composing !== null}
         >
           <IconPlus size={14} />
-          {t('provimux.models.new_name')}
+          {t('provimux.models.new_virtual')}
         </Button>
       </div>
 
@@ -679,23 +674,23 @@ export function ModelsBoard(props: ModelsBoardProps) {
 
         {items.length === 0
           ? null
-          : parts.yours.length || !narrowed
+          : parts.virtual.length || !narrowed
             ? section(
-                'yours',
-                parts.yours,
-                parts.yours.length === 0 ? (
+                'virtual',
+                parts.virtual,
+                parts.virtual.length === 0 ? (
                   <p className={styles.sectionEmpty}>
                     {namesApply
-                      ? t('provimux.names.yours_empty')
-                      : t('provimux.models.yours_empty')}
+                      ? t('provimux.only_virtual_models.virtual_empty')
+                      : t('provimux.models.virtual_empty')}
                   </p>
                 ) : undefined
               )
             : null}
-        {/* With it on, only what is served is drawn here: his names, their prefixed
-        copies, then Not served (8.4). */}
-        {onlyMine && copies.length ? section('copies', copies) : null}
-        {namesState && onlyMine ? (
+        {/* With it on, only what is served is drawn here: virtual models, their prefixed
+        copies, then Not served. */}
+        {onlyVirtual && copies.length ? section('copies', copies) : null}
+        {namesState && onlyVirtual ? (
           filter.view === 'all' && (notServedShown.length || !narrowed) ? (
             <NotServedSection
               id={NOT_SERVED_ID}
@@ -707,8 +702,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
             />
           ) : null
         ) : null}
-        {!onlyMine && parts.used.length ? section('used', parts.used) : null}
-        {!onlyMine && parts.rest.length
+        {!onlyVirtual && parts.used.length ? section('used', parts.used) : null}
+        {!onlyVirtual && parts.rest.length
           ? section(
               'rest',
               parts.rest,

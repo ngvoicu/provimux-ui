@@ -1,19 +1,12 @@
 import { apiClient } from '@/services/api/client';
-import {
-  readLiveLists,
-  readModelLists,
-  readModelRoutes,
-  readNames,
-  readSavings,
-} from './normalize';
+import { readModelLists, readModelRoutes, readSavings, readVirtualModels } from './normalize';
 import type {
-  ProvimuxLiveListsResponse,
   ProvimuxModelListsResponse,
   ProvimuxModelRoutesResponse,
   ProvimuxModelUsage,
-  ProvimuxNamesResponse,
   ProvimuxSavingsPeriod,
   ProvimuxSavingsResponse,
+  ProvimuxVirtualModelsResponse,
 } from './types';
 
 /**
@@ -26,12 +19,11 @@ type Client = Pick<typeof apiClient, 'get' | 'post' | 'put'>;
 
 export const PROVIMUX_PATHS = {
   modelRoutes: '/provimux/model-routes',
-  liveLists: '/provimux/live-lists',
-  /** Its successor: every login type, the source that decides each login's models. 404 on older servers. */
+  /** Every login type, key lists, the held readings snapshot, and the source deciding each login's models. */
   modelLists: '/provimux/model-lists',
   savings: '/provimux/savings',
-  /** models.only-my-names: the owner's names, every other name, and what was refused. 404 on older servers. */
-  names: '/provimux/names',
+  /** models.only-virtual-models: virtual models, every other model, and what was refused. 404 on older servers. */
+  virtualModels: '/provimux/virtual-models',
   /** Upstream's refresh: the catalogs and, with live lists on, every login's list (in the background). */
   modelsRefresh: '/models/refresh',
   /** Config paths mirror the v8 YAML tree. */
@@ -115,16 +107,11 @@ export const provimuxApi = {
   },
 
   /**
-   * The names the owner set, every other name his accounts offer, and the names asked for and refused
-   * (only-my-names.md 6). Rejects with the client's error (404 on a server without the setting).
+   * Configured virtual models, every other model accounts offer, and names asked for and refused.
+   * Rejects with the client's error (404 on a server without /provimux/virtual-models).
    */
-  async names(client: Client = apiClient): Promise<ProvimuxNamesResponse> {
-    return readNames(await client.get<unknown>(PROVIMUX_PATHS.names));
-  },
-
-  /** Per Claude, Codex and Meta login, its live model list. Small: one row per login; it is its own probe. */
-  async liveLists(client: Client = apiClient): Promise<ProvimuxLiveListsResponse> {
-    return readLiveLists(await client.get<unknown>(PROVIMUX_PATHS.liveLists));
+  async virtualModels(client: Client = apiClient): Promise<ProvimuxVirtualModelsResponse> {
+    return readVirtualModels(await client.get<unknown>(PROVIMUX_PATHS.virtualModels));
   },
 
   /**

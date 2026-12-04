@@ -7,12 +7,17 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Meter } from '@/features/dashboard/components/Meter';
 import { useNotificationStore } from '@/stores';
 import { copyToClipboard } from '@/utils/clipboard';
+import { readSavingsUnavailable } from '../../api/normalize';
 import { provimuxApi } from '../../api/provimuxApi';
 import type {
+  ProvimuxSavingsCoveredAmount,
   ProvimuxSavingsMetrics,
   ProvimuxSavingsModel,
   ProvimuxSavingsPeriod,
+  ProvimuxSavingsRegime,
   ProvimuxSavingsResponse,
+  ProvimuxSavingsUnavailablePayload,
+  ProvimuxSavingsUnitRates,
 } from '../../api/types';
 import { usePageClock } from '../shared/clocks';
 import { ProviderPill } from '../shared/ProviderPill';
@@ -30,7 +35,11 @@ import {
   copyLine,
   coverageOf,
   isBaseRates,
+  isConditionalRates,
+  modelIsPriced,
   ratesKey,
+  reasonWordKey,
+  regimeDisplayRates,
   dayPoints,
   dayValue,
   findBreakdown,
@@ -53,9 +62,9 @@ import {
   pricesByEntry,
   recordedSinceInRange,
   savingsStates,
+  unknownReasonEntries,
   unpricedModels,
   unpricedReasonsOf,
-  usesProvimuxTable,
   zoneLabel,
   type SavingsState,
 } from './logic';
@@ -98,6 +107,10 @@ export function SavingsPage() {
   // An answer for an earlier choice is never shown as this one's (the hook drops it when it arrives late).
   const data =
     resource.data && (resource.data.range.period ?? period) === period ? resource.data : null;
+  const unavailable = useMemo(
+    () => readSavingsUnavailable(resource.rawError),
+    [resource.rawError]
+  );
   const waiting = data === null && (resource.loading || resource.data !== null);
 
   const choose = (next: ProvimuxSavingsPeriod) => {
@@ -156,18 +169,24 @@ export function SavingsPage() {
           <Skeleton height={220} />
         </div>
       ) : data === null ? (
-        <EmptyState
-          title={t('provimux.savings.load_failed')}
-          description={resource.error ?? undefined}
-          action={
-            <Button variant="secondary" onClick={() => void load()}>
-              {t('provimux.common.retry')}
-            </Button>
-          }
-        />
+        unavailable ? (
+          <SavingsUnavailableView payload={unavailable} onRetry={() => void load()} />
+        ) : (
+          <EmptyState
+            title={t('provimux.savings.load_failed')}
+            description={resource.error ?? undefined}
+            action={
+              <Button variant="secondary" onClick={() => void load()}>
+                {t('provimux.common.retry')}
+              </Button>
+            }
+          />
+        )
       ) : (
         <>
-          {resource.error ? (
+          {unavailable ? (
+            <SavingsUnavailableBanner payload={unavailable} />
+          ) : resource.error ? (
             <p className={shared.inlineError} role="alert">
               {t('provimux.common.refresh_failed', { message: resource.error })}
             </p>
@@ -189,6 +208,101 @@ function UpdatedAt({ loadedAt, offsetMs }: { loadedAt: number | null; offsetMs: 
         time: formatClock(loadedAt + offsetMs, i18n.language, now),
       })}
     </span>
+  );
+}
+
+/** Store outage view when GET /provimux/savings returns HTTP 503 with `{ error, recording }`. */
+export function SavingsUnavailableView({
+  payload,
+  onRetry,
+}: {
+  payload: ProvimuxSavingsUnavailablePayload;
+  onRetry?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const { recording } = payload;
+  return (
+    <section
+      className={`${shared.feature} ${styles.outage}`}
+      role="alert"
+      aria-labelledby="pmx-sv-outage"
+    >
+      <h2 id="pmx-sv-outage" className={shared.featureTitle}>
+        <IconAlertTriangle size={16} /> {t('provimux.savings.outage.title')}
+      </h2>
+      <p className={shared.featureText}>{t('provimux.savings.outage.text')}</p>
+      <dl className={styles.pairs}>
+        {recording.pending_receipts > 0 ? (
+          <div>
+            <dt>{t('provimux.savings.outage.pending')}</dt>
+            <dd>{formatCount(recording.pending_receipts, lang)}</dd>
+          </div>
+        ) : null}
+        {recording.rejected_submissions > 0 ? (
+          <div>
+            <dt>{t('provimux.savings.outage.rejected')}</dt>
+            <dd>{formatCount(recording.rejected_submissions, lang)}</dd>
+          </div>
+        ) : null}
+        {recording.coverage_gap ? (
+          <div>
+            <dt>{t('provimux.savings.outage.gap')}</dt>
+            <dd>
+              {recording.coverage_gap.from === recording.coverage_gap.to
+                ? formatDay(recording.coverage_gap.from, lang)
+                : t('provimux.savings.basis.range', {
+                    from: formatDay(recording.coverage_gap.from, lang),
+                    to: formatDay(recording.coverage_gap.to, lang),
+                  })}
+            </dd>
+          </div>
+        ) : null}
+        {recording.integrity_error ? (
+          <div>
+            <dt>{t('provimux.savings.outage.integrity')}</dt>
+            <dd>{t('provimux.savings.outage.integrity_yes')}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {recording.partial ? (
+        <p className={shared.featureNote}>{t('provimux.savings.outage.partial_note')}</p>
+      ) : null}
+      {onRetry ? (
+        <div>
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            {t('provimux.common.retry')}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function SavingsUnavailableBanner({ payload }: { payload: ProvimuxSavingsUnavailablePayload }) {
+  const { t, i18n } = useTranslation();
+  const { recording } = payload;
+  const parts = [t('provimux.savings.outage.title')];
+  if (recording.pending_receipts > 0) {
+    parts.push(
+      t('provimux.savings.state.pending_receipts', {
+        count: recording.pending_receipts,
+        pending: formatCount(recording.pending_receipts, i18n.language),
+      })
+    );
+  }
+  if (recording.rejected_submissions > 0) {
+    parts.push(
+      t('provimux.savings.state.partial_rejected', {
+        count: recording.rejected_submissions,
+        rejected: formatCount(recording.rejected_submissions, i18n.language),
+      })
+    );
+  }
+  return (
+    <p className={shared.inlineError} role="alert">
+      {parts.join(' ')}
+    </p>
   );
 }
 
@@ -217,6 +331,7 @@ export function SavingsView({ data }: { data: ProvimuxSavingsResponse }) {
       <Basis data={data} />
       <Notices data={data} states={states} />
       <Headline data={data} states={states} />
+      {data.totals.receipts > 0 ? <ValuationsCard data={data} /> : null}
       <div className={styles.grid}>
         <AccessCard data={data} />
         <SubscriptionCard data={data} />
@@ -235,10 +350,9 @@ export function SavingsView({ data }: { data: ProvimuxSavingsResponse }) {
         <span>
           {t('provimux.savings.attempts')}{' '}
           {t(
-            ratesKey(
-              pricesByEntry(data) ? 'provimux.savings.note_entry' : 'provimux.savings.note',
-              data
-            )
+            isConditionalRates(data)
+              ? 'provimux.savings.note_conditional'
+              : ratesKey('provimux.savings.note_entry', data)
           )}
         </span>
       </p>
@@ -256,9 +370,12 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const source = priceSourceOf(data);
-  const fetched = timeMs(data.prices.openrouter.fetched_at);
   const generated = timeMs(data.prices.providers_dev?.generated_at ?? null);
-  const rates = isBaseRates(data) ? `, ${t('provimux.savings.basis.rates_base')}` : '';
+  const rates = isBaseRates(data)
+    ? `, ${t('provimux.savings.basis.rates_base')}`
+    : isConditionalRates(data)
+      ? `, ${t('provimux.savings.basis.rates_conditional')}`
+      : '';
   const prices =
     source === 'providers_dev'
       ? (generated !== null
@@ -266,11 +383,7 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
               date: formatDate(generated, lang),
             })
           : t('provimux.savings.basis.prices_providers_dev')) + rates
-      : source === 'openrouter' && fetched !== null
-        ? t('provimux.savings.basis.prices_openrouter', { date: formatDate(fetched, lang) }) + rates
-        : pricesByEntry(data)
-          ? t('provimux.savings.basis.prices_none_providers_dev')
-          : t('provimux.savings.basis.prices_none');
+      : t('provimux.savings.basis.prices_none_providers_dev');
   const range =
     data.range.from === data.range.to
       ? t('provimux.savings.basis.range_one', { day: formatDay(data.range.from, lang) })
@@ -287,14 +400,7 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
           {t('provimux.savings.basis.since', { day: formatDay(data.recording.since, lang) })}
         </span>
       ) : null}
-      <span data-price-source={source}>
-        {prices}
-        {usesProvimuxTable(data) && data.prices.provimux.updated
-          ? ` ${t('provimux.savings.basis.prices_table', {
-              date: formatDay(data.prices.provimux.updated, lang),
-            })}`
-          : null}
-      </span>
+      <span data-price-source={source}>{prices}</span>
     </p>
   );
 }
@@ -302,31 +408,56 @@ function Basis({ data }: { data: ProvimuxSavingsResponse }) {
 /* ---------- states ---------- */
 
 const WARNING_STATES: ReadonlySet<SavingsState> = new Set([
+  'integrity_error',
+  'partial_coverage',
   'not_persistent',
   'no_prices_held',
-  'no_price_list',
-  'no_price_list_local',
 ]);
 
 function Notices({ data, states }: { data: ProvimuxSavingsResponse; states: SavingsState[] }) {
   const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   // Unpriced models and a negative saving are said at the headline, where they change its meaning.
   const shown = states.filter((state) => state !== 'unpriced' && state !== 'negative_saving');
   if (shown.length === 0) return null;
-  const fetched = timeMs(data.prices.openrouter.fetched_at);
   const text = (state: SavingsState): string => {
     switch (state) {
       case 'nothing_in_period':
         return t('provimux.savings.state.nothing_in_period', {
-          day: formatDay(data.recording.since ?? data.today, i18n.language),
+          day: formatDay(data.recording.since ?? data.today, lang),
+        });
+      case 'partial_coverage': {
+        const { coverage_gap: gap, rejected_submissions: rejected } = data.recording;
+        if (gap && rejected > 0) {
+          return t('provimux.savings.state.partial_gap_rejected', {
+            count: rejected,
+            rejected: formatCount(rejected, lang),
+            from: formatDay(gap.from, lang),
+            to: formatDay(gap.to, lang),
+          });
+        }
+        if (gap) {
+          return t('provimux.savings.state.partial_gap', {
+            from: formatDay(gap.from, lang),
+            to: formatDay(gap.to, lang),
+          });
+        }
+        if (rejected > 0) {
+          return t('provimux.savings.state.partial_rejected', {
+            count: rejected,
+            rejected: formatCount(rejected, lang),
+          });
+        }
+        return t('provimux.savings.state.partial_coverage');
+      }
+      case 'pending_receipts':
+        return t('provimux.savings.state.pending_receipts', {
+          count: data.recording.pending_receipts,
+          pending: formatCount(data.recording.pending_receipts, lang),
         });
       case 'floating':
         return t('provimux.savings.state.floating', {
           count: data.totals.estimate.floating_requests,
-        });
-      case 'old_price_list':
-        return t('provimux.savings.state.old_price_list', {
-          date: fetched !== null ? formatDate(fetched, i18n.language) : '—',
         });
       case 'folded_days':
         return t('provimux.savings.state.folded_days', { count: data.recording.folded_days });
@@ -555,46 +686,25 @@ function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const models = unpricedModels(data);
   const { unpriced_requests: requests, unpriced_tokens: tokens } = data.totals.estimate;
-  // A gateway that prices by entry: a request is unpriced when no providers.dev entry gives it a price, days
-  // recorded before it (OpenRouter's prices, no longer used) among them; a model can be partly so.
-  const byEntry = pricesByEntry(data);
-  const reason = byEntry
-    ? t('provimux.savings.unpriced.reason_entry')
-    : data.prices.openrouter.fetched_at === null
-      ? t('provimux.savings.unpriced.reason_no_list')
-      : t('provimux.savings.unpriced.reason');
   return (
     <div className={styles.unpriced} role="note">
       <p className={styles.unpricedTitle}>
         <IconAlertTriangle size={14} />
         {t('provimux.savings.unpriced.title')}
       </p>
-      {byEntry ? (
-        <>
-          <p>
-            {t('provimux.savings.unpriced.text_entry', {
-              count: requests,
-              requests: formatCount(requests, i18n.language),
-              tokens: formatCompact(tokens, i18n.language),
-            })}
-          </p>
-          <p className={styles.unpricedWhy}>{t('provimux.savings.unpriced.why_entry')}</p>
-          {models.length > 0 ? <p>{t('provimux.savings.unpriced.models_entry')}</p> : null}
-        </>
-      ) : (
-        <p>
-          {t('provimux.savings.unpriced.text', {
-            count: requests,
-            requests: formatCount(requests, i18n.language),
-            tokens: formatCompact(tokens, i18n.language),
-            models: models.map((model) => model.model).join(', ') || '—',
-          })}
-        </p>
-      )}
+      <p>
+        {t('provimux.savings.unpriced.text_entry', {
+          count: requests,
+          requests: formatCount(requests, i18n.language),
+          tokens: formatCompact(tokens, i18n.language),
+        })}
+      </p>
+      <p className={styles.unpricedWhy}>{t('provimux.savings.unpriced.why_entry')}</p>
+      {models.length > 0 ? <p>{t('provimux.savings.unpriced.models_entry')}</p> : null}
       {models.length > 0 ? (
         <ul className={styles.unpricedList}>
           {models.map((model) => (
-            <li key={`${model.provider}/${model.model}`}>
+            <li key={model.row_id}>
               <ProviderPill provider={model.provider} host={hostOfProvider(model.provider)} />
               <code>{model.model}</code>
               <span
@@ -605,13 +715,142 @@ function UnpricedNote({ data }: { data: ProvimuxSavingsResponse }) {
                 {formatCompact(model.tokens, i18n.language)}
               </span>
               <span className={styles.muted}>
-                {byEntry ? <UnpricedReasons model={model} /> : reason}
+                <UnpricedReasons model={model} />
               </span>
             </li>
           ))}
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/* ---------- v2 receipt valuations (charged vs API-equivalent vs listed, unknown buckets, reported) ---------- */
+
+function ValuationBucket({
+  label,
+  hint,
+  total,
+  saved,
+  receipts,
+}: {
+  label: string;
+  hint: string;
+  total: ProvimuxSavingsCoveredAmount;
+  saved: ProvimuxSavingsCoveredAmount;
+  receipts: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const known = total.known_receipts > 0;
+  return (
+    <div className={styles.part}>
+      <dt>{label}</dt>
+      <dd>
+        <Money amount={total.usd} estimate valued={known} />
+        <span className={styles.partCount}>
+          {t('provimux.savings.valuations.coverage', {
+            known: formatCount(total.known_receipts, lang),
+            receipts: formatCount(receipts, lang),
+          })}
+        </span>
+        {saved.known_receipts > 0 ? (
+          <span className={styles.partText}>
+            {t('provimux.savings.valuations.caching_saved', {
+              amount: formatMoney(saved.usd, lang, t),
+            })}
+          </span>
+        ) : null}
+        <span className={styles.partText}>{hint}</span>
+      </dd>
+    </div>
+  );
+}
+
+function ValuationsCard({ data }: { data: ProvimuxSavingsResponse }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const { receipts, valuations, reported_cost: reported } = data.totals;
+  const unknowns = unknownReasonEntries(data.totals);
+  return (
+    <section className={`${shared.feature} ${styles.card}`} aria-labelledby="pmx-sv-valuations">
+      <h2 id="pmx-sv-valuations" className={shared.featureTitle}>
+        {t('provimux.savings.valuations.title')}
+      </h2>
+      <p className={shared.featureNote}>
+        {t('provimux.savings.valuations.lede', {
+          count: receipts,
+          receipts: formatCount(receipts, lang),
+        })}
+      </p>
+      <dl className={styles.parts}>
+        <ValuationBucket
+          label={t('provimux.savings.valuations.charged')}
+          hint={t('provimux.savings.valuations.charged_hint')}
+          total={valuations.charged.total}
+          saved={valuations.charged.saved_by_caching}
+          receipts={receipts}
+        />
+        <ValuationBucket
+          label={t('provimux.savings.valuations.reference')}
+          hint={t('provimux.savings.valuations.reference_hint')}
+          total={valuations.reference.total}
+          saved={valuations.reference.saved_by_caching}
+          receipts={receipts}
+        />
+        <ValuationBucket
+          label={t('provimux.savings.valuations.listed')}
+          hint={t('provimux.savings.valuations.listed_hint')}
+          total={valuations.listed.total}
+          saved={valuations.listed.saved_by_caching}
+          receipts={receipts}
+        />
+        <div className={styles.part}>
+          <dt>
+            {t('provimux.savings.valuations.reported')}{' '}
+            <span className={styles.reported}>{t('provimux.savings.reported')}</span>
+          </dt>
+          <dd>
+            {reported.requests > 0 ? (
+              <>
+                <Money amount={reported.usd} />
+                <span className={styles.partCount}>
+                  {t('provimux.savings.valuations.reported_requests', {
+                    count: reported.requests,
+                    requests: formatCount(reported.requests, lang),
+                  })}
+                </span>
+                {reported.byok_upstream_usd > 0 ? (
+                  <span className={styles.partText}>
+                    {t('provimux.savings.valuations.byok_upstream', {
+                      amount: formatMoney(reported.byok_upstream_usd, lang, t),
+                    })}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className={styles.muted}>{t('provimux.savings.valuations.reported_none')}</span>
+            )}
+            <span className={styles.partText}>
+              {t('provimux.savings.valuations.reported_hint')}
+            </span>
+          </dd>
+        </div>
+      </dl>
+      {unknowns.length > 0 ? (
+        <div className={styles.unknowns}>
+          <p className={styles.unknownsTitle}>{t('provimux.savings.valuations.unknowns_title')}</p>
+          <ul className={styles.unknownsList}>
+            {unknowns.map(([reason, count]) => (
+              <li key={reason}>
+                <span>{t(`provimux.savings.models.unpriced_reason.${reasonWordKey(reason)}`)}</span>
+                <b>{formatCount(count, lang)}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -971,14 +1210,12 @@ function priceWords(
   // `providers.dev` holds the key separator: its string is under providers_dev.
   const source = price.source === 'providers.dev' ? 'providers_dev' : price.source;
   return {
-    source: t(
-      `provimux.savings.models.source.${known(source, ['providers_dev', 'openrouter', 'provimux'])}`,
-      { source: price.source }
-    ),
-    match: t(
-      `provimux.savings.models.match.${known(price.match, ['entry', 'exact', 'variant', 'normalized', 'table'])}`,
-      { match: price.match }
-    ),
+    source: t(`provimux.savings.models.source.${known(source, ['providers_dev'])}`, {
+      source: price.source,
+    }),
+    match: t(`provimux.savings.models.match.${known(price.match, ['entry'])}`, {
+      match: price.match,
+    }),
     basis: t(
       `provimux.savings.models.basis.${known(price.basis, ['recorded', 'current', 'mixed'])}`,
       {
@@ -988,10 +1225,50 @@ function priceWords(
   };
 }
 
+function formatUnitRates(
+  rates: ProvimuxSavingsUnitRates,
+  lang: string,
+  none: string
+): string {
+  const base = [rates.input, rates.output, rates.cache_read].map(
+    (value) => formatPerMtok(value, lang) ?? none
+  );
+  const writes = Object.entries(rates.cache_write)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([ttl, value]) => {
+      const formatted = formatPerMtok(value, lang);
+      return formatted ? `${ttl}: ${formatted}` : null;
+    })
+    .filter((item): item is string => item !== null);
+  return [...base, ...(writes.length > 0 ? writes : [none])].join(' · ');
+}
+
+function regimeSummary(
+  regime: ProvimuxSavingsRegime,
+  t: (key: string, o?: Record<string, unknown>) => string
+): string {
+  const parts: string[] = [];
+  const knownBasis = ['included', 'per_use', 'listed', 'unknown'];
+  parts.push(
+    t(
+      `provimux.savings.models.regime_basis.${knownBasis.includes(regime.basis) ? regime.basis : 'other'}`,
+      { basis: regime.basis }
+    )
+  );
+  const mode = regime.billing_mode ?? regime.billing;
+  if (mode) parts.push(mode);
+  if (regime.snapshot?.dataset_version) parts.push(regime.snapshot.dataset_version);
+  if (regime.reference?.ref && regime.reference.status === 'known') {
+    parts.push(t('provimux.savings.models.regime_ref', { ref: regime.reference.ref }));
+  }
+  return parts.join(' · ');
+}
+
 function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   if (data.models.length === 0) return null;
+  const none = t('provimux.savings.models.rate_none');
   return (
     <Details
       title={t('provimux.savings.models.title')}
@@ -1010,23 +1287,31 @@ function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
           </thead>
           <tbody>
             {data.models.map((model) => {
+              const priced = modelIsPriced(model);
               const words = priceWords(model, t);
               const price = model.price;
-              const rates = price
+              const regime = model.regime;
+              const regimeRates = regime ? regimeDisplayRates(regime) : null;
+              const legacyRates = price
                 ? [
                     price.input_per_mtok,
                     price.output_per_mtok,
                     price.cache_read_per_mtok,
                     price.cache_write_per_mtok,
                     price.cache_write_1h_per_mtok,
-                  ].map(
-                    (value) => formatPerMtok(value, lang) ?? t('provimux.savings.models.rate_none')
-                  )
+                    ...(price.cache_write_30m_per_mtok !== null
+                      ? [price.cache_write_30m_per_mtok]
+                      : []),
+                    ...(price.cache_write_12h_per_mtok !== null
+                      ? [price.cache_write_12h_per_mtok]
+                      : []),
+                  ].map((value) => formatPerMtok(value, lang) ?? none)
                 : null;
               return (
                 <tr
-                  key={`${model.provider}/${model.model}`}
-                  data-unpriced={price ? undefined : 'true'}
+                  key={model.row_id}
+                  data-row-id={model.row_id}
+                  data-unpriced={priced ? undefined : 'true'}
                 >
                   <td data-label={t('provimux.savings.models.col_model')}>
                     <div className={styles.modelCell}>
@@ -1050,7 +1335,17 @@ function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
                     </span>
                   </td>
                   <td data-label={t('provimux.savings.models.col_price')}>
-                    {price && words ? (
+                    {regime ? (
+                      <div className={styles.priceCell}>
+                        {regime.entry ? <code>{regime.entry}</code> : null}
+                        <span className={styles.muted}>{regimeSummary(regime, t)}</span>
+                        {!priced && model.unpriced_reasons.length > 0 ? (
+                          <span className={styles.unpricedTag}>
+                            <UnpricedReasons model={model} />
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : price && words ? (
                       <div className={styles.priceCell}>
                         <code>{price.id}</code>
                         <span className={styles.muted}>
@@ -1061,23 +1356,37 @@ function ModelsDetails({ data }: { data: ProvimuxSavingsResponse }) {
                       <span
                         className={styles.unpricedTag}
                         title={
-                          model.model !== '~other' && pricesByEntry(data)
+                          model.model !== '~other'
                             ? t('provimux.savings.models.unpriced_entry_title')
                             : undefined
                         }
                       >
                         {model.model === '~other' ? (
                           t('provimux.savings.models.folded')
-                        ) : pricesByEntry(data) ? (
-                          <UnpricedReasons model={model} />
                         ) : (
-                          t('provimux.savings.models.unpriced')
+                          <UnpricedReasons model={model} />
                         )}
                       </span>
                     )}
                   </td>
                   <td data-label={t('provimux.savings.models.col_rates')}>
-                    {rates ? <span className={styles.rates}>{rates.join(' · ')}</span> : '—'}
+                    {regimeRates ? (
+                      <span className={styles.rates}>
+                        {formatUnitRates(regimeRates.rates, lang, none)}
+                        {regimeRates.fromReference ? (
+                          <>
+                            {' '}
+                            <span className={styles.estimate}>
+                              {t('provimux.savings.models.rate_reference')}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
+                    ) : legacyRates ? (
+                      <span className={styles.rates}>{legacyRates.join(' · ')}</span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                 </tr>
               );
@@ -1238,15 +1547,29 @@ function TokensDetails({ totals }: { totals: ProvimuxSavingsMetrics }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { input, output, unclassified } = totals.tokens;
-  const split = input.cache_write_5m > 0 || input.cache_write_1h > 0;
+  const split =
+    input.cache_write_5m > 0 ||
+    input.cache_write_1h > 0 ||
+    input.cache_write_30m > 0 ||
+    input.cache_write_12h > 0;
   const rows: Array<[string, number, boolean]> = [
     ['uncached', input.uncached, false],
     ['cache_read', input.cache_read, false],
     ['cache_write', input.cache_write, false],
     ...(split
       ? ([
-          ['cache_write_5m', input.cache_write_5m, true],
-          ['cache_write_1h', input.cache_write_1h, true],
+          ...(input.cache_write_5m > 0 || input.cache_write_1h > 0
+            ? [
+                ['cache_write_5m', input.cache_write_5m, true],
+                ['cache_write_1h', input.cache_write_1h, true],
+              ]
+            : []),
+          ...(input.cache_write_30m > 0
+            ? [['cache_write_30m', input.cache_write_30m, true]]
+            : []),
+          ...(input.cache_write_12h > 0
+            ? [['cache_write_12h', input.cache_write_12h, true]]
+            : []),
         ] as Array<[string, number, boolean]>)
       : []),
     ['output', output.total, false],

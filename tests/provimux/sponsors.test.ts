@@ -155,7 +155,8 @@ describe('seams', () => {
     const viaNav = [{ id: 'operate', items: [{ path: '/' }, { path: '/quick-start' }] }];
     provimuxNav(viaNav, {
       modelRoutes: { status: 'unsupported', message: null },
-      liveLists: { status: 'unsupported', message: null },
+      modelLists: { status: 'unsupported', message: null },
+      savings: { status: 'unsupported', message: null },
     });
     // Quick Start is gone; Accounts and Models, listed on every proxy, land in the only group there is.
     expect(viaNav[0].items.map((item) => (item as { path: string }).path)).toEqual([

@@ -55,16 +55,16 @@ import {
   switchState,
   usageSinceOf,
   usageStateOf,
-} from './namesSetting';
+} from './onlyVirtualModelsSetting';
 import {
   FALLBACK_READS_MS,
   appliedMatches,
   applyingOf,
   waitApplied,
   type PendingWrite,
-} from './namesApplied';
-import type { NamesWrite } from './OnlyMyNames';
-import { NamesRequestError, onlyMyNamesApi } from './onlyMyNamesApi';
+} from './ruleApplied';
+import type { VirtualModelsWrite } from './OnlyVirtualModels';
+import { SettingRequestError, onlyVirtualModelsApi } from './onlyVirtualModelsApi';
 import { tabOf } from './address';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
@@ -77,7 +77,8 @@ const fetchLists = (client: Parameters<typeof provimuxApi.modelLists>[0]) =>
   provimuxApi.modelLists(client);
 const fetchUsage = (client: Parameters<typeof provimuxApi.modelUsage>[0]) =>
   provimuxApi.modelUsage(client);
-const fetchNames = (client: Parameters<typeof provimuxApi.names>[0]) => provimuxApi.names(client);
+const fetchVirtualModels = (client: Parameters<typeof provimuxApi.virtualModels>[0]) =>
+  provimuxApi.virtualModels(client);
 
 /**
  * Models (design models-page.md): every name a client can send, with the routes that serve it in the order
@@ -145,11 +146,11 @@ export function ModelsPage() {
   const usage = useProvimuxResource('savings', fetchUsage, null, undefined, {
     headerRefresh: false,
   });
-  // "Serve only my names" (models-page.md 8): read like the routes, so refused names show within 30 s.
-  const names = useProvimuxResource('names', fetchNames, POLL_MS, undefined, {
+  // "Serve only virtual models": read like the routes, so refused models show within 30 s.
+  const virtualModels = useProvimuxResource('virtualModels', fetchVirtualModels, POLL_MS, undefined, {
     headerRefresh: false,
   });
-  const namesStatus = useProvimuxPresence((state) => state.names.status);
+  const virtualModelsStatus = useProvimuxPresence((state) => state.virtualModels.status);
   const routesStatus = useProvimuxPresence((state) => state.modelRoutes.status);
   const listsStatus = useProvimuxPresence((state) => state.modelLists.status);
   // OpenAI-compatible entries have exclusions of their own on a server with self-refreshing key lists.
@@ -157,7 +158,7 @@ export function ModelsPage() {
   const { refresh: refreshRoutes, load: loadRoutes } = routes;
   const { load: loadLists } = lists;
   const { load: loadUsage } = usage;
-  const { load: loadNames } = names;
+  const { load: loadVirtualModels } = virtualModels;
   /**
    * After a write of the configuration (models-page.md 8.1): the gateway answers it before its accounts have
    * registered again, and its names describe the rule it applies now. The page reads them again until their
@@ -175,23 +176,20 @@ export function ModelsPage() {
       const fallback = () => {
         setPending(null);
         fallbackTimers.current = FALLBACK_READS_MS.map((delay) =>
-          window.setTimeout(() => void Promise.all([loadRoutes(), loadNames()]), delay)
+          window.setTimeout(() => void Promise.all([loadRoutes(), loadVirtualModels()]), delay)
         );
       };
       if (!target) {
         fallback();
-        await Promise.all([loadRoutes(), loadNames()]);
+        await Promise.all([loadRoutes(), loadVirtualModels()]);
         return 'unsupported' as const;
       }
-      // "Applying…" only once a read says the write is not in force yet: the gateway commits a write within
-      // milliseconds of answering it, so the first read usually reflects it, and saying "it serves the names as
-      // before" until that read would be untrue for those milliseconds.
       let first = true;
       const started = Date.now();
       const outcome = await waitApplied({
         target,
         read: async () => {
-          const result = await loadNames();
+          const result = await loadVirtualModels();
           const marker =
             result === null
               ? undefined
@@ -210,7 +208,7 @@ export function ModelsPage() {
         },
         // The file as it is now, unless it is back at the tag the write was conditional on.
         current: async () => {
-          const now = await onlyMyNamesApi.configTag();
+          const now = await onlyVirtualModelsApi.configTag();
           return now !== null && now !== before ? now : null;
         },
         sleepUntil: (ms) =>
@@ -226,7 +224,7 @@ export function ModelsPage() {
       await loadRoutes();
       return outcome;
     },
-    [loadNames, loadRoutes]
+    [loadVirtualModels, loadRoutes]
   );
   useEffect(
     () => () => {
@@ -236,13 +234,13 @@ export function ModelsPage() {
     []
   );
   // Past the limit, the page's own 30 s reads still look: the line goes once an answer reflects the write.
-  const namesApplied = names.data?.applied ?? null;
+  const ruleApplied = virtualModels.data?.applied ?? null;
   useEffect(() => {
-    if (!pending?.late || !namesApplied || !appliedMatches(namesApplied, pending.target)) return;
+    if (!pending?.late || !ruleApplied || !appliedMatches(ruleApplied, pending.target)) return;
     setPending(null);
     void loadRoutes();
-  }, [loadRoutes, namesApplied, pending]);
-  const applying = applyingOf(namesApplied, pending);
+  }, [loadRoutes, ruleApplied, pending]);
+  const applying = applyingOf(ruleApplied, pending);
   /**
    * The configuration's tag a write left: the page's read after it when that moved (it may hold a later write from
    * elsewhere, which the gateway then applies instead), else the write's own answer.
@@ -299,7 +297,7 @@ export function ModelsPage() {
 
   /** Everything the page shows, read again; the configuration only after asking, when it has edits. */
   const refresh = useCallback(async () => {
-    const others = Promise.all([refreshRoutes(), loadLists(), loadUsage(), loadNames()]);
+    const others = Promise.all([refreshRoutes(), loadLists(), loadUsage(), loadVirtualModels()]);
     const current = pageRef.current;
     if (current.saving || current.reading) return void (await others);
     if (!isDirty(current)) return void (await Promise.all([read(), others]));
@@ -314,7 +312,7 @@ export function ModelsPage() {
       },
     });
     await others;
-  }, [loadLists, loadNames, loadUsage, read, refreshRoutes, showConfirmation, t]);
+  }, [loadLists, loadVirtualModels, loadUsage, read, refreshRoutes, showConfirmation, t]);
   useHeaderRefresh(refresh);
 
   // The list of edits not saved is the only copy of what was typed: leaving asks first, as with edits.
@@ -380,8 +378,8 @@ export function ModelsPage() {
     // free at once; the switch says while the gateway applies it.
     await read();
     if (outcome.confirmed.length) void settle(tagAfter(sent.base.etag, null), sent.base.etag);
-    else await Promise.all([loadRoutes(), loadNames()]);
-  }, [loadNames, loadRoutes, read, send, settle, showNotification, t, tagAfter]);
+    else await Promise.all([loadRoutes(), loadVirtualModels()]);
+  }, [loadVirtualModels, loadRoutes, read, send, settle, showNotification, t, tagAfter]);
 
   const edit = useCallback(
     (change: (current: AliasDraft) => AliasDraft) => send({ type: 'edited', change }),
@@ -445,12 +443,12 @@ export function ModelsPage() {
   );
 
   /**
-   * "Serve only my names" written whole, at once (models-page.md 8.5): with If-Match on the page's read, and only
-   * over a draft with no edits. The page then reads the configuration, the routes and the names again.
+   * "Serve only virtual models" written whole, at once: with If-Match on the page's read, and only
+   * over a draft with no edits. The page then reads the configuration, the routes and virtual models again.
    */
-  const namesOn = names.data !== null && switchState(names.data) === 'on';
-  const writeNames = useCallback(
-    async (write: NamesWrite): Promise<boolean> => {
+  const onlyVirtualOn = virtualModels.data !== null && switchState(virtualModels.data) === 'on';
+  const writeVirtualModels = useCallback(
+    async (write: VirtualModelsWrite): Promise<boolean> => {
       const before = pageRef.current;
       const base = before.draft?.base;
       if (!base) return false;
@@ -460,19 +458,23 @@ export function ModelsPage() {
       let written: string | null = null;
       let failure: string | null = null;
       try {
-        written = await onlyMyNamesApi.write(base, write.body);
+        written = await onlyVirtualModelsApi.write(base, write.body);
       } catch (error) {
-        const reason = error instanceof NamesRequestError ? error.reason : 'error';
+        const reason = error instanceof SettingRequestError ? error.reason : 'error';
         failure =
           reason === 'changed'
-            ? t('provimux.names.write_changed')
+            ? t('provimux.only_virtual_models.write_changed')
             : reason === 'no-tag'
-              ? t('provimux.names.blocked_no_tag')
+              ? t('provimux.only_virtual_models.blocked_no_tag')
               : reason === 'unreadable'
-                ? t('provimux.names.blocked_unreadable')
+                ? t('provimux.only_virtual_models.blocked_unreadable')
                 : reason === 'refused'
-                  ? t('provimux.names.write_refused', { message: getErrorMessage(error) })
-                  : t('provimux.names.write_failed', { message: getErrorMessage(error) });
+                  ? t('provimux.only_virtual_models.write_refused', {
+                      message: getErrorMessage(error),
+                    })
+                  : t('provimux.only_virtual_models.write_failed', {
+                      message: getErrorMessage(error),
+                    });
         showNotification(failure, reason === 'changed' ? 'warning' : 'error');
       } finally {
         send({ type: 'write-ended' });
@@ -481,7 +483,7 @@ export function ModelsPage() {
       await read();
       if (failure !== null) {
         setWriting(null);
-        await Promise.all([loadRoutes(), loadNames()]);
+        await Promise.all([loadRoutes(), loadVirtualModels()]);
         return false;
       }
       // The button stays busy until the gateway serves the change: its notification says it is done only then.
@@ -489,50 +491,82 @@ export function ModelsPage() {
       setWriting(null);
       if (outcome === 'cancelled') return true;
       if (outcome === 'late') {
-        showNotification(t('provimux.names.not_applied_notice'), 'warning');
+        showNotification(t('provimux.only_virtual_models.not_applied_notice'), 'warning');
         return true;
       }
       const [first] = write.names;
-      const on = write.kind === 'on' || (write.kind !== 'off' && namesOn);
+      const on = write.kind === 'on' || (write.kind !== 'off' && onlyVirtualOn);
       const message =
         write.kind === 'on'
-          ? t('provimux.names.turned_on')
+          ? t('provimux.only_virtual_models.turned_on')
           : write.kind === 'off'
-            ? t('provimux.names.turned_off')
+            ? t('provimux.only_virtual_models.turned_off')
             : write.kind === 'drop-ignored'
-              ? t('provimux.names.ignored_removed', { count: write.names.length })
+              ? t('provimux.only_virtual_models.ignored_removed', { count: write.names.length })
               : write.kind === 'unkeep'
-                ? t(on ? 'provimux.names.unkept_on' : 'provimux.names.unkept', { name: first })
+                ? t(
+                    on
+                      ? 'provimux.only_virtual_models.unkept_on'
+                      : 'provimux.only_virtual_models.unkept',
+                    { name: first }
+                  )
                 : write.names.length > 1
-                  ? t('provimux.names.kept_many', { count: write.names.length })
-                  : t(on ? 'provimux.names.kept_on' : 'provimux.names.kept', { name: first });
+                  ? t('provimux.only_virtual_models.kept_many', { count: write.names.length })
+                  : t(
+                      on
+                        ? 'provimux.only_virtual_models.kept_on'
+                        : 'provimux.only_virtual_models.kept',
+                      { name: first }
+                    );
       showNotification(message, 'success');
       return true;
     },
-    [loadNames, loadRoutes, namesOn, read, send, settle, showNotification, t, tagAfter]
+    [
+      loadVirtualModels,
+      loadRoutes,
+      onlyVirtualOn,
+      read,
+      send,
+      settle,
+      showNotification,
+      t,
+      tagAfter,
+    ]
   );
   const usageState = usageStateOf(usage.data, usage.error !== null && usage.data === null);
   const usageSince = usageSinceOf(usage.data);
   const boardNames = useMemo(
     (): BoardNames | undefined =>
-      namesStatus === 'unsupported'
+      virtualModelsStatus === 'unsupported'
         ? undefined
         : {
-            answer: names.data,
-            error: names.data === null ? names.error : null,
+            answer: virtualModels.data,
+            error: virtualModels.data === null ? virtualModels.error : null,
             usage: usageState,
             usageSince,
             applying,
-            write: writeNames,
+            write: writeVirtualModels,
             refreshUsage: () => void loadUsage(),
           },
-    [applying, loadUsage, names.data, names.error, namesStatus, usageSince, usageState, writeNames]
+    [
+      applying,
+      loadUsage,
+      virtualModels.data,
+      virtualModels.error,
+      virtualModelsStatus,
+      usageSince,
+      usageState,
+      writeVirtualModels,
+    ]
   );
-  // With the switch on, a save that takes a name's last alias away stops serving it: the bar says so.
+  // With the switch on, a save that takes a virtual model's last alias away stops serving it: the bar says so.
   const dropped = useMemo(() => {
-    if (!draft || !namesOn || !names.data) return [];
-    return droppedBySave(draft, setNamesOf(names.data, readSetting(draft.base.document), 'config'));
-  }, [draft, names.data, namesOn]);
+    if (!draft || !onlyVirtualOn || !virtualModels.data) return [];
+    return droppedBySave(
+      draft,
+      setNamesOf(virtualModels.data, readSetting(draft.base.document), 'config')
+    );
+  }, [draft, virtualModels.data, onlyVirtualOn]);
 
   const baseStatus = page.saving
     ? t('provimux.aliases.saving')
@@ -541,7 +575,7 @@ export function ModelsPage() {
       : t('provimux.aliases.unsaved', { count: Math.max(changes, 1) });
   const statusText =
     dropped.length && !page.saving && !blocked
-      ? `${baseStatus} · ${t('provimux.names.save_drops', {
+      ? `${baseStatus} · ${t('provimux.only_virtual_models.save_drops', {
           count: dropped.length,
           names: dropped.join(', '),
         })}`
@@ -656,9 +690,15 @@ function useModelDetails(
 ): Record<string, Record<string, ModelDetail>> {
   const [details, setDetails] = useState<Record<string, Record<string, ModelDetail>>>({});
   const asked = useRef(new Map<string, string>());
+  const lastRevision = useRef(apiClient.getConnectionRevision());
   const logins = useMemo(() => loginsToDetail(lists), [lists]);
   useEffect(() => {
     const revision = apiClient.getConnectionRevision();
+    if (revision !== lastRevision.current) {
+      lastRevision.current = revision;
+      asked.current.clear();
+      setDetails({});
+    }
     const isCurrent = () => revision === apiClient.getConnectionRevision();
     for (const { authIndex, version } of logins) {
       if (asked.current.get(authIndex) === version) continue;

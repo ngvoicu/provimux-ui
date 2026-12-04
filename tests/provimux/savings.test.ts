@@ -1,19 +1,17 @@
-// The Savings page (T-108): what it derives from the endpoint's answer, and what it must say and never claim.
-// Fixtures: the contract's example answers, Provimux main df85d515 (prices by the providers.dev entry that answered),
-// .github/provimux/design/savings/examples/{savings-month,savings-empty}.json, copied byte for byte.
-// savings-month-openrouter.json is the same month from Provimux main 08e59960, priced from OpenRouter's list: an
-// older gateway the console can still be pointed at.
+// The Savings page (v1 history + v2 receipts): what it derives from the endpoint's answer, and what it must say
+// and never claim. Fixtures: the contract's example answers copied byte for byte from
+// `.github/provimux/design/savings/examples/{savings-month,savings-empty,savings-unavailable}.json`.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
-import { readSavings } from '../../src/provimux/api/normalize';
+import { readSavings, readSavingsUnavailable } from '../../src/provimux/api/normalize';
 import type { ProvimuxSavingsResponse, ProvimuxSavingsRow } from '../../src/provimux/api/types';
 import { ProvimuxPageGate } from '../../src/provimux/components/ProvimuxPageGate';
 import { useProvimuxPresence } from '../../src/provimux/presence';
-import { SavingsView } from '../../src/provimux/pages/savings/SavingsPage';
+import { SavingsUnavailableView, SavingsView } from '../../src/provimux/pages/savings/SavingsPage';
 import { trendGeometry } from '../../src/provimux/pages/savings/trend';
 import { Sparkline } from '../../src/features/dashboard/components/Sparkline';
 import {
@@ -28,6 +26,7 @@ import {
   formatDay,
   formatRate,
   isBaseRates,
+  isConditionalRates,
   headlineOf,
   partValue,
   trendValues,
@@ -38,12 +37,23 @@ import {
   unpricedReasonsOf,
   zoneLabel,
 } from '../../src/provimux/pages/savings/logic';
+import { createMiniDom } from './support/miniDom';
 
 const raw = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/${name}.json`, 'utf8'));
 const month = readSavings(raw('savings-month'));
 const empty = readSavings(raw('savings-empty'));
-const monthOpenRouter = readSavings(raw('savings-month-openrouter'));
+/** A month fixture carrying explicit base rates and dated providers.dev metadata for v1-style tests. */
+const monthBase = () => {
+  const copy = structuredClone(month);
+  copy.prices.rates = 'base';
+  copy.prices.providers_dev = {
+    url: 'https://providers.dev',
+    dataset_version: '89105175cb0af1aa',
+    generated_at: '2026-11-20T04:20:11.000Z',
+  };
+  return copy;
+};
 /** A deep copy of an answer to change for one state. */
 const changed = (
   base: ProvimuxSavingsResponse,
@@ -95,10 +105,16 @@ describe('reading the answer', () => {
     expect(month.totals.estimate.saved_by_caching_usd).toBe(1429.74);
     expect(month.totals.estimate.unpriced_tokens).toBe(877500);
     expect(month.totals.reported_cost).toEqual({
+      charge_nanodollars: 22145526000,
       usd: 22.145526,
+      byok_upstream_nanodollars: 0,
       byok_upstream_usd: 0,
       requests: 208,
     });
+    expect(month.totals.receipts).toBe(0);
+    expect(month.totals.unknown_reasons).toEqual({});
+    expect(month.totals.tokens.input.cache_write_30m).toBe(0);
+    expect(month.totals.tokens.input.cache_write_12h).toBe(0);
     expect(month.breakdowns.map((b) => b.by)).toEqual([
       ['kind'],
       ['key'],
@@ -111,27 +127,38 @@ describe('reading the answer', () => {
       ['swe-2', null],
       ['claude-haiku-5-5', 'anthropic/claude-haiku-5-5'],
     ]);
+    // Every model row keeps the returned row_id verbatim.
+    expect(month.models[0].row_id).toBe(
+      '12e141a318f22c0c20c0c09a48c56980889ebedfd6dc07a639180ff5ad30709e'
+    );
     expect(month.models[0].price).toMatchObject({ source: 'providers.dev', match: 'entry' });
+    expect(month.prices.rates).toBe('conditional');
+    expect(isConditionalRates(month)).toBe(true);
     expect(month.prices.providers_dev).toEqual({
       url: 'https://providers.dev',
-      dataset_version: '89105175cb0af1aa',
-      generated_at: '2026-11-20T04:20:11.000Z',
+      dataset_version: null,
+      generated_at: null,
     });
-    // Kept, empty, for an older console: no price comes from it.
-    expect(month.prices.openrouter.fetched_at).toBeNull();
+    // Dead OpenRouter / Provimux-table placeholders are not decoded into the response model.
+    expect('openrouter' in month.prices).toBe(false);
+    expect('provimux' in month.prices).toBe(false);
     expect(month.models[1].price?.cache_write_1h_per_mtok).toBeNull();
     expect(month.recording).toEqual({
       since: '2026-11-18',
       persistent: true,
       saved_at: '2026-11-20T09:14:01.004Z',
       folded_days: 0,
+      pending_receipts: 0,
+      rejected_submissions: 0,
+      coverage_gap: null,
+      partial: false,
+      integrity_error: false,
     });
     expect(month.reported_cost_hosts).toEqual(['openrouter.ai']);
 
     expect(empty.totals.requests).toBe(0);
     expect(empty.totals.cache_hit_rate).toBeNull();
     expect(empty.recording.since).toBeNull();
-    expect(empty.prices.openrouter.fetched_at).toBeNull();
     expect(empty.prices.providers_dev).toEqual({
       url: 'https://providers.dev',
       dataset_version: null,
@@ -154,10 +181,12 @@ describe('reading the answer', () => {
     expect(read.models).toEqual([]);
     expect(read.reported_cost_hosts).toEqual([]);
     const bare = readSavings({});
-    // An answer without prices.providers_dev is from a gateway that priced from OpenRouter's list.
     expect(bare.prices.providers_dev).toBeNull();
-    expect(monthOpenRouter.prices.providers_dev).toBeNull();
     expect(bare.recording.since).toBeNull();
+    expect(bare.recording.pending_receipts).toBe(0);
+    expect(bare.recording.rejected_submissions).toBe(0);
+    expect(bare.recording.partial).toBe(false);
+    expect(bare.recording.integrity_error).toBe(false);
     expect(bare.totals.requests).toBe(0);
     expect(bare.breakdowns).toEqual([]);
   });
@@ -289,44 +318,32 @@ describe('states', () => {
       })
     ).toContain('nothing_in_period');
     expect(states((data) => (data.totals.estimate.floating_requests = 4))).toContain('floating');
-    // Prices by entry: "nothing can be valued" only when nothing at all can be: no dataset held and no request
-    // priced. With no dataset held and recorded days still priced, it is not said; the empty openrouter source says
-    // nothing.
+    // Prices by entry: "nothing can be valued" only when nothing at all can be: no dataset held,
+    // no priced/regime models, and no request priced.
     expect(
       states((data) => {
         data.prices.providers_dev!.dataset_version = null;
+        data.models = [];
         data.totals.estimate.priced_requests = 0;
       })
     ).toContain('no_prices_held');
     expect(states((data) => (data.prices.providers_dev!.dataset_version = null))).not.toContain(
       'no_prices_held'
     );
-    expect(savingsStates(month)).not.toContain('no_price_list');
-    expect(
-      states((data) => (data.prices.providers_dev!.generated_at = '2026-01-01T00:00:00.000Z'))
-    ).not.toContain('old_price_list');
-    // An older gateway, priced from OpenRouter's list.
-    const older = (change: (data: ProvimuxSavingsResponse) => void) =>
-      savingsStates(changed(monthOpenRouter, change));
-    expect(savingsStates(monthOpenRouter)).toEqual(['unpriced']);
-    expect(older((data) => (data.prices.openrouter.fetched_at = null))).toContain('no_price_list');
-    expect(
-      older((data) => {
-        data.prices.openrouter.fetched_at = null;
-        data.prices.openrouter.remote = false;
-      })
-    ).toContain('no_price_list_local');
-    expect(
-      older((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:07.000Z'))
-    ).toContain('old_price_list');
-    expect(
-      older((data) => (data.prices.openrouter.fetched_at = '2026-11-19T09:14:08.000Z'))
-    ).not.toContain('old_price_list');
     expect(states((data) => (data.totals.estimate.saved_by_caching_usd = -3.2))).toContain(
       'negative_saving'
     );
     expect(states((data) => (data.recording.persistent = false))).toContain('not_persistent');
     expect(states((data) => (data.recording.folded_days = 2))).toContain('folded_days');
+    expect(states((data) => (data.recording.integrity_error = true))).toContain('integrity_error');
+    expect(states((data) => (data.recording.partial = true))).toContain('partial_coverage');
+    expect(states((data) => (data.recording.rejected_submissions = 2))).toContain(
+      'partial_coverage'
+    );
+    expect(
+      states((data) => (data.recording.coverage_gap = { from: '2026-11-18', to: '2026-11-19' }))
+    ).toContain('partial_coverage');
+    expect(states((data) => (data.recording.pending_receipts = 5))).toContain('pending_receipts');
   });
 
   test('each state says what it means on the page', () => {
@@ -342,6 +359,7 @@ describe('states', () => {
     );
     const noneHeld = text((data) => {
       data.prices.providers_dev!.dataset_version = null;
+      data.models = [];
       data.totals.estimate.priced_requests = 0;
     });
     expect(noneHeld).toContain('No providers.dev prices held yet, so nothing can be valued');
@@ -350,20 +368,6 @@ describe('states', () => {
     );
     expect(noneHeld).toContain('Prices from providers.dev: none held yet');
     expect(noneHeld).not.toMatch(/No price list|OpenRouter's (public )?list of/);
-    const older = (change: (data: ProvimuxSavingsResponse) => void) =>
-      textOf(render(changed(monthOpenRouter, change)));
-    expect(older((data) => (data.prices.openrouter.fetched_at = null))).toContain(
-      'No price list yet, so nothing can be valued'
-    );
-    expect(
-      older((data) => {
-        data.prices.openrouter.fetched_at = null;
-        data.prices.openrouter.remote = false;
-      })
-    ).toContain('runs with --local-model');
-    expect(older((data) => (data.prices.openrouter.fetched_at = '2026-11-17T08:00:00Z'))).toContain(
-      `The price list is from ${moment('2026-11-17T08:00:00Z')}`
-    );
     // The month is partly priced (2,155 of 2,245): a negative amount is no verdict on the period (T-124, 3).
     expect(text((data) => (data.totals.estimate.saved_by_caching_usd = -3.2))).toContain(
       'For the 2,155 of 2,245 requests with a price, caching cost more than it was worth'
@@ -381,6 +385,19 @@ describe('states', () => {
     expect(text((data) => (data.recording.folded_days = 2))).toContain(
       'On 2 days the row limit was reached'
     );
+    expect(text((data) => (data.recording.integrity_error = true))).toContain(
+      'Storage integrity conflict: a receipt ID collided with different content.'
+    );
+    expect(
+      text((data) => {
+        data.recording.partial = true;
+        data.recording.rejected_submissions = 3;
+        data.recording.coverage_gap = { from: '2026-11-18', to: '2026-11-19' };
+      })
+    ).toContain('3 receipt submissions were declined at queue capacity');
+    expect(text((data) => (data.recording.pending_receipts = 12))).toContain(
+      '12 receipts are queued in memory waiting to flush to the local store.'
+    );
   });
 
   test('a negative saving shows as it is, with no copy line', () => {
@@ -394,11 +411,14 @@ describe('states', () => {
     expect(unpricedModels(month).map((model) => model.model)).toEqual(['swe-2']);
     const folded = changed(month, (data) =>
       data.models.push({
+        row_id: 'claude/~other',
         provider: 'claude',
         model: '~other',
         requests: 3,
         tokens: 9e9,
         price: null,
+        regime: null,
+        unpriced_reasons: [],
       })
     );
     expect(unpricedModels(folded).map((model) => model.model)).toEqual(['swe-2']);
@@ -415,8 +435,12 @@ describe('the copy line', () => {
     expect(copyAmount(100)).toBe('$100');
   });
 
-  test("the month fixture gives the owner's line (T-110: worth, not saved)", () => {
+  test("the month fixture gives the owner's line (worth, not saved)", () => {
     expect(copyLine(fullyPriced(month), en())).toEqual({
+      line: 'Prompt caching through Provimux was worth $1,429 this month at API list prices.',
+      block: null,
+    });
+    expect(copyLine(fullyPriced(monthBase()), en())).toEqual({
       line: 'Prompt caching through Provimux was worth $1,429 this month at base API list prices.',
       block: null,
     });
@@ -439,14 +463,14 @@ describe('the copy line', () => {
         en()
       ).line;
       expect(line).toBe(
-        `Prompt caching through Provimux was worth $1,429 ${phrase} at base API list prices.`
+        `Prompt caching through Provimux was worth $1,429 ${phrase} at API list prices.`
       );
     }
   });
 
   test('the line says API list prices, whichever list priced the models', () => {
     const table = changed(
-      fullyPriced(month),
+      fullyPriced(monthBase()),
       (data) => (data.models[4].price!.source = 'provimux')
     );
     expect(copyLine(table, en()).line).toBe(
@@ -513,20 +537,21 @@ describe('the words that keep it honest', () => {
     expect(amounts.length).toBeGreaterThan(4);
     for (const amount of amounts) expect(amount).toMatch(/estimate|reported/);
     expect(text).toMatch(/Worth of prompt caching estimate \$1,429\.74/);
-    expect(text).toContain('Valued at base API list prices');
+    expect(text).toContain('Valued at API list prices');
   });
 
   test('the price source and its date are there: providers.dev, by the entry that answered', () => {
     expect(text).toContain(
-      `Prices from providers.dev, by the entry that answered (data of ${moment(month.prices.providers_dev!.generated_at!)})`
+      'Prices from providers.dev, by the entry that answered, conditional rates captured per receipt'
     );
-    // The always-empty OpenRouter source is never read as "no price list".
     expect(text).not.toMatch(/No price list|OpenRouter's public list|Provimux's own table/);
-    expect(text).toContain("providers.dev's base list price of the entry that answered");
-    // An older gateway: OpenRouter's list, as before.
-    expect(textOf(render(monthOpenRouter))).toContain(
-      `Prices: OpenRouter's public list of ${moment(monthOpenRouter.prices.openrouter.fetched_at!)}`
+    expect(text).toContain('Receipts capture conditional providers.dev rates per pricing regime');
+    const dated = monthBase();
+    const datedText = textOf(render(dated));
+    expect(datedText).toContain(
+      `Prices from providers.dev, by the entry that answered (data of ${moment(dated.prices.providers_dev!.generated_at!)})`
     );
+    expect(datedText).toContain("providers.dev's base list price of the entry that answered");
     expect(text).toContain('Europe/Bucharest');
     expect(text).toContain(`${day('2026-11-01')} – ${day('2026-11-20')}`);
     expect(text).toContain(`recording since ${day('2026-11-18')}`);
@@ -535,20 +560,16 @@ describe('the words that keep it honest', () => {
   test('the unpriced requests are labelled near the headline, and swe-2 is named', () => {
     expect(text).toContain(`90 requests (${formatCompact(877_500, 'en')} tokens) are unpriced.`);
     expect(text).toContain(
-      'Days recorded before Provimux priced by entry were valued with OpenRouter'
+      'A request is unpriced when its answer named no providers.dev entry, no reading was held when it settled, or the entry publishes no complete price for the tokens it used.'
     );
     // Each unpriced model says why, from the gateway's own reason: swe-2's entry publishes no price for its tokens.
     expect(text).toMatch(
       /Models with no price at all, and why: .*swe-2 .* unpriced: the entry publishes no price for these tokens/
     );
-    expect(textOf(render(monthOpenRouter))).toContain(
-      `90 requests (${formatCompact(877_500, 'en')} tokens) are of models without a price: swe-2`
-    );
     expect(text).not.toMatch(/at least/i);
   });
 
-  test('days priced from OpenRouter before: unpriced, labelled, never hidden', () => {
-    // A model priced by its entry now, whose older days (OpenRouter's prices, no longer used) are not.
+  test('unpriced requests with no unpriced model row: still labelled, never hidden', () => {
     const older = changed(month, (data) => {
       data.models = data.models.filter((model) => model.price !== null);
       data.totals.estimate.unpriced_requests = 400;
@@ -559,7 +580,7 @@ describe('the words that keep it honest', () => {
     expect(shown).toContain(
       `400 requests (${formatCompact(120_000_000, 'en')} tokens) are unpriced.`
     );
-    expect(shown).toContain("valued with OpenRouter's list, which is no longer used");
+    expect(shown).toContain('A request is unpriced when its answer named no providers.dev entry');
     expect(shown).not.toContain('Models with no price at all');
     const one = changed(older, (data) => (data.totals.estimate.unpriced_requests = 1));
     expect(textOf(render(one))).toContain('request (');
@@ -736,33 +757,28 @@ describe('strings', () => {
       ],
       'provimux.savings.copy.block': ['nothing_priced', 'negative', 'under_cent'],
       'provimux.savings.copy.block_partial': ['negative', 'under_cent'],
-      'provimux.savings.models.source': ['providers_dev', 'openrouter', 'provimux', 'other'],
-      'provimux.savings.models.match': [
-        'entry',
-        'exact',
-        'variant',
-        'normalized',
-        'table',
-        'other',
-      ],
+      'provimux.savings.models.source': ['providers_dev', 'other'],
+      'provimux.savings.models.match': ['entry', 'other'],
       'provimux.savings.models.basis': ['recorded', 'current', 'mixed', 'other'],
+      'provimux.savings.models.regime_basis': ['included', 'per_use', 'listed', 'unknown', 'other'],
       'provimux.savings.tokens': [
         'uncached',
         'cache_read',
         'cache_write',
         'cache_write_5m',
         'cache_write_1h',
+        'cache_write_30m',
+        'cache_write_12h',
         'output',
         'reasoning',
         'unclassified',
       ],
       'provimux.savings.state': [
         'nothing_in_period',
+        'integrity_error',
+        'partial_coverage',
         'floating',
         'no_prices_held',
-        'no_price_list',
-        'no_price_list_local',
-        'old_price_list',
         'not_persistent',
         'folded_days',
       ],
@@ -821,18 +837,20 @@ describe('review T-112', () => {
       };
       data.models = [
         {
+          row_id: 'claude/claude-x',
           provider: 'claude',
           model: 'claude-x',
           requests: 1,
           tokens: 53000,
           price: null,
+          regime: null,
           unpriced_reasons: ['no_entry'],
         },
         structuredClone(month.models[0]),
       ];
     });
     expect(copyLine(partial, en()).line).toBe(
-      'Prompt caching through Provimux was worth $0.11 today at base API list prices, for the 1 of 2 requests with a price.'
+      'Prompt caching through Provimux was worth $0.11 today at API list prices, for the 1 of 2 requests with a price.'
     );
     const text = textOf(render(partial));
     expect(text).toContain('Only the 1 of 2 requests with a price are in this amount');
@@ -841,7 +859,7 @@ describe('review T-112', () => {
     expect(readFileSync('src/provimux/locales/en.json', 'utf8')).not.toMatch(/at least/i);
     // Once every request is priced, the line carries no qualifier.
     expect(copyLine(fullyPriced(partial), en()).line).toBe(
-      'Prompt caching through Provimux was worth $0.11 today at base API list prices.'
+      'Prompt caching through Provimux was worth $0.11 today at API list prices.'
     );
   });
 
@@ -917,31 +935,32 @@ describe('review T-112', () => {
   });
 
   test('10. base rates: the price source and the line say long-context tiers are not applied', () => {
-    const text = textOf(render(month));
+    const dated = monthBase();
+    const text = textOf(render(dated));
     expect(text).toContain('at base rates (long-context tiers not applied)');
     expect(text).toContain('Valued at base API list prices');
-    expect(copyLine(fullyPriced(month), en()).line).toContain('at base API list prices.');
+    expect(copyLine(fullyPriced(dated), en()).line).toContain('at base API list prices.');
     // Still one sentence.
-    expect((copyLine(month, en()).line ?? '').match(/\./g)?.length).toBe(1);
+    expect((copyLine(dated, en()).line ?? '').match(/\./g)?.length).toBe(1);
   });
 });
 
 // Task T-120: the backend's T-116 answers (provimux main 5adbfccc).
 describe('T-116 answers', () => {
-  test('1. "base rates" comes from prices.rates; absent or unknown says nothing about tiers', () => {
-    expect(month.prices.rates).toBe('base');
-    expect(empty.prices.rates).toBe('base');
-    expect(isBaseRates(month)).toBe(true);
-    const base = textOf(render(month));
+  test('1. "base rates" comes from prices.rates; absent or conditional says nothing about base tiers', () => {
+    const dated = monthBase();
+    expect(dated.prices.rates).toBe('base');
+    expect(month.prices.rates).toBe('conditional');
+    expect(empty.prices.rates).toBe('conditional');
+    expect(isBaseRates(dated)).toBe(true);
+    expect(isBaseRates(month)).toBe(false);
+    const base = textOf(render(dated));
     expect(base).toContain(
-      `Prices from providers.dev, by the entry that answered (data of ${moment(month.prices.providers_dev!.generated_at!)}), at base rates (long-context tiers not applied)`
+      `Prices from providers.dev, by the entry that answered (data of ${moment(dated.prices.providers_dev!.generated_at!)}), at base rates (long-context tiers not applied)`
     );
     expect(base).toContain('Valued at base API list prices');
     expect(base).toContain("Estimates are at providers.dev's base list price");
-    expect(textOf(render(monthOpenRouter))).toContain(
-      `Prices: OpenRouter's public list of ${moment(monthOpenRouter.prices.openrouter.fetched_at!)}, at base rates (long-context tiers not applied)`
-    );
-    expect(copyLine(fullyPriced(month), en()).line).toBe(
+    expect(copyLine(fullyPriced(dated), en()).line).toBe(
       'Prompt caching through Provimux was worth $1,429 this month at base API list prices.'
     );
 
@@ -1252,5 +1271,208 @@ describe('unpriced, and why', () => {
     );
     expect(savingsStates(recordedStillPriced)).not.toContain('no_prices_held');
     expect(textOf(render(recordedStillPriced))).not.toContain('nothing can be valued');
+  });
+});
+
+describe('Savings v2: regimes, row_id stability, valuations, and 503 outage', () => {
+  const ROW_ID_API = 'aaaa000000000000000000000000000000000000000000000000000000000001';
+  const ROW_ID_SUB = 'bbbb000000000000000000000000000000000000000000000000000000000002';
+
+  const twoRegimeRaw = (order: 'ab' | 'ba') => {
+    const base = raw('savings-month');
+    const rowApi = {
+      row_id: ROW_ID_API,
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+      requests: 120,
+      tokens: 12_000_000,
+      price: null,
+      regime: {
+        entry: 'anthropic/claude-opus-5-5',
+        billing: 'token',
+        billing_mode: 'api_key',
+        basis: 'per_use',
+        snapshot: {
+          dataset_version: 'ds-2026-12-01',
+          generated_at: '2026-12-01T00:00:00Z',
+          fetched_at: '2026-12-01T01:00:00Z',
+          source: 'providers.dev',
+        },
+        rates: {
+          input: 5,
+          output: 25,
+          cache_read: 0.5,
+          cache_write: { '5m': 6.25 },
+        },
+        reference: null,
+      },
+      unpriced_reasons: [],
+    };
+    const rowSub = {
+      row_id: ROW_ID_SUB,
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+      requests: 480,
+      tokens: 96_000_000,
+      price: null,
+      regime: {
+        entry: 'claude-subscription/claude-opus-5-5',
+        billing: 'subscription',
+        billing_mode: 'included',
+        basis: 'included',
+        snapshot: {
+          dataset_version: 'ds-2026-12-02',
+          generated_at: '2026-12-02T00:00:00Z',
+          fetched_at: '2026-12-02T01:00:00Z',
+          source: 'providers.dev',
+        },
+        rates: null,
+        reference: {
+          status: 'known',
+          ref: 'anthropic/claude-opus-5-5',
+          rates: {
+            input: 15,
+            output: 75,
+            cache_read: 1.5,
+            cache_write: { '1h': 30 },
+          },
+        },
+      },
+      unpriced_reasons: [],
+    };
+    base.models = order === 'ab' ? [rowApi, rowSub] : [rowSub, rowApi];
+    return base;
+  };
+
+  test('two regimes for the same provider/model keep independent rates and stable DOM row identities across reorder', () => {
+    const ab = readSavings(twoRegimeRaw('ab'));
+    const ba = readSavings(twoRegimeRaw('ba'));
+
+    // Normalizer preserves distinct row_id values verbatim even though provider and model match.
+    expect(ab.models.map((m) => [m.provider, m.model, m.row_id])).toEqual([
+      ['claude', 'claude-opus-5-5', ROW_ID_API],
+      ['claude', 'claude-opus-5-5', ROW_ID_SUB],
+    ]);
+    expect(ab.models[0].regime?.rates?.input).toBe(5);
+    expect(ab.models[1].regime?.reference?.rates?.input).toBe(15);
+
+    const dom = createMiniDom();
+    try {
+      dom.render(createElement(MemoryRouter, null, createElement(SavingsView, { data: ab })));
+      const beforeRows = dom.container.findAll(
+        (node) => node.tagName === 'TR' && node.getAttribute('data-row-id') !== null
+      );
+      expect(beforeRows).toHaveLength(2);
+      const [trApi, trSub] = beforeRows;
+      expect(trApi.getAttribute('data-row-id')).toBe(ROW_ID_API);
+      expect(trSub.getAttribute('data-row-id')).toBe(ROW_ID_SUB);
+      expect(trApi.textContent).toContain('anthropic/claude-opus-5-5');
+      expect(trApi.textContent).toContain('$5.00');
+      expect(trApi.textContent).toContain('5m: $6.25');
+      expect(trSub.textContent).toContain('claude-subscription/claude-opus-5-5');
+      expect(trSub.textContent).toContain('$15.00');
+      expect(trSub.textContent).toContain('1h: $30.00');
+      expect(trSub.textContent).toContain('API-equivalent');
+
+      // Reorder [API, SUB] -> [SUB, API]: React must move the exact same <tr> DOM instances.
+      dom.render(createElement(MemoryRouter, null, createElement(SavingsView, { data: ba })));
+      const afterRows = dom.container.findAll(
+        (node) => node.tagName === 'TR' && node.getAttribute('data-row-id') !== null
+      );
+      expect(afterRows).toHaveLength(2);
+      expect(afterRows[0]).toBe(trSub);
+      expect(afterRows[1]).toBe(trApi);
+      expect(afterRows[0].getAttribute('data-row-id')).toBe(ROW_ID_SUB);
+      expect(afterRows[1].getAttribute('data-row-id')).toBe(ROW_ID_API);
+      expect(afterRows[0].textContent).toContain('$15.00');
+      expect(afterRows[1].textContent).toContain('$5.00');
+    } finally {
+      dom.teardown();
+    }
+  });
+
+  test('v2 valuations card presents charged, API-equivalent reference, listed, independent reported charge (with BYOK), and unknown reasons', () => {
+    const v2 = changed(month, (data) => {
+      data.totals.receipts = 100;
+      data.totals.tokens.input.cache_write_30m = 500_000;
+      data.totals.tokens.input.cache_write_12h = 250_000;
+      data.totals.unknown_reasons = {
+        no_reading: 7,
+        ambiguous_token_breakdown: 3,
+      };
+      data.totals.valuations.charged.total = { usd: 14.25, known_receipts: 80 };
+      data.totals.valuations.charged.saved_by_caching = { usd: 9.5, known_receipts: 80 };
+      data.totals.valuations.reference.total = { usd: 62.4, known_receipts: 90 };
+      data.totals.valuations.reference.saved_by_caching = { usd: 41.2, known_receipts: 90 };
+      data.totals.valuations.listed.total = { usd: 76.65, known_receipts: 90 };
+      data.totals.valuations.listed.saved_by_caching = { usd: 50.7, known_receipts: 90 };
+      data.totals.reported_cost = {
+        charge_nanodollars: 13_800_000_000,
+        usd: 13.8,
+        byok_upstream_nanodollars: 4_200_000_000,
+        byok_upstream_usd: 4.2,
+        requests: 78,
+      };
+    });
+
+    const text = textOf(render(v2));
+    expect(text).toContain('Receipt valuations');
+    expect(text).toContain('Charged');
+    expect(text).toContain('$14.25');
+    expect(text).toContain('80 of 100 receipts');
+    expect(text).toContain('API-equivalent');
+    expect(text).toContain('$62.40');
+    expect(text).toContain('90 of 100 receipts');
+    expect(text).toContain('Listed');
+    expect(text).toContain('$76.65');
+    expect(text).toContain('Reported charge');
+    expect(text).toContain('$13.80');
+    expect(text).toContain('Includes $4.20 BYOK upstream charge');
+    expect(text).toContain('no providers.dev reading matched this entry 7');
+    expect(text).toContain('ambiguous token breakdown from upstream 3');
+    // 30m and 12h cache write rows appear when non-zero.
+    expect(text).toContain('of which 30 minute writes');
+    expect(text).toContain('of which 12 hour writes');
+  });
+
+  test('HTTP 503 outage payload decodes recording telemetry and renders the outage view', () => {
+    const body = raw('savings-unavailable');
+    const err503 = Object.assign(new Error('Request failed with status code 503'), {
+      status: 503,
+      data: body,
+    });
+    const payload = readSavingsUnavailable(err503);
+    expect(payload).toEqual({
+      error: 'savings store unavailable',
+      recording: {
+        since: null,
+        persistent: true,
+        saved_at: null,
+        folded_days: 0,
+        pending_receipts: 4096,
+        rejected_submissions: 1,
+        coverage_gap: { from: '2026-12-05', to: '2026-12-05' },
+        partial: true,
+        integrity_error: false,
+      },
+    });
+    // Non-503 errors or missing recording object are not decoded as outage payloads.
+    expect(readSavingsUnavailable({ status: 500, data: body })).toBeNull();
+    expect(readSavingsUnavailable({ status: 503, data: { error: 'busy' } })).toBeNull();
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(SavingsUnavailableView, { payload: payload!, onRetry: () => undefined })
+      )
+    );
+    const text = textOf(html);
+    expect(html).toContain('role="alert"');
+    expect(text).toContain('Savings store could not be read');
+    expect(text).toContain('4,096');
+    expect(text).toContain('1');
+    expect(text).toContain(day('2026-12-05'));
+    expect(text).toContain('Retry');
   });
 });

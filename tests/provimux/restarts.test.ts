@@ -889,7 +889,6 @@ describe('the sidebar', () => {
   test('Provimux by its version, or by an endpoint only Provimux has', () => {
     const probes = (status: PresenceEntry['status']) => ({
       modelRoutes: { status, message: null },
-      liveLists: { status, message: null },
       modelLists: { status, message: null },
       savings: { status, message: null },
     });

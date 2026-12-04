@@ -20,7 +20,7 @@ costs by model and client key.
 [Provimux](https://github.com/ngvoicu/provimux), one self-hosted, OpenAI-compatible endpoint for your AI API keys, with
 fallbacks, prompt caching, and cost estimates by model and client key. One page in your browser to
 manage your API keys (`apikey`), see on **Models** every model name you can send and which keys serve it, in the order
-they are tried, with the cooldown recorded, give models names of your own, see on **Savings** cost estimates by model and client
+they are tried, with the cooldown recorded, make virtual models (a name you set, with one or more provider models behind it), see on **Savings** cost estimates by model and client
 key and what prompt caching was worth, read the logs, and edit the config. It is built on the
 [CLI Proxy API Management Center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center) by router-for-me:
 every page of the original, in the providers.dev look, plus Provimux's own pages. Provimux downloads it by itself.
@@ -38,7 +38,7 @@ repository) &nbsp;·&nbsp; **[providers.dev](https://providers.dev)**
 - **[Provimux's own pages](#provimuxs-own-pages)**: **Accounts**, every API key (and any login) in one list, whether
   each works now and its priority, added, fixed, turned off or removed there; **Models**, every model name you can send,
   with the API keys (and any logins) that serve it in the order they are tried and the cooldowns Provimux recorded;
-  your own names (one model, or several under one name) made and saved there, and a switch to serve only them;
+  virtual models (one provider model, or several behind one name) made and saved there, and a switch to serve only them;
   **Savings**, cost estimates by provider, model and client key, and what prompt caching was worth;
   **Restarts**, what a stop or an upgrade does to the answers in flight and the conversations under way, and
   the two settings for it.
@@ -53,7 +53,7 @@ Then: [Use it](#use-it) · [Versions and releases](#versions-and-releases) · [B
 ### Provimux's own pages
 
 In the sidebar under Gateway, **Accounts** (in the place of AI Providers, Auth Files and OAuth Login), **Models** (it
-replaced Aliases, Model routes and Model lists, whose addresses lead to it), **Savings** and **Restarts**. The three
+replaced the older model-route and model-list pages, whose addresses lead to it), **Savings** and **Restarts**. The three
 pages Accounts replaced keep their addresses and stay one click away, at the end of Gateway under **Advanced
 settings**, with plain names: API keys (AI Providers), Subscriptions (Auth Files) and Ways to sign in (OAuth Login).
 
@@ -72,54 +72,55 @@ written only if the configuration is still the one the page read.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/models-desktop-dark.png">
-  <img alt="The Models page, on its Names tab, beside Excluded models (0). A card Serve only my names, switched off: Tools can ask only for the names under Your names. Every other model is refused. Off: all 41 names are served, 13 of them yours. Chips read 41 names, 13 of yours, 4 served by more than one account, 2 cooling down, 1 needs a look. Below a search field, the filter Any account, the views All, More than one account, Cooling down and Needs a look, and a New name button, the section Your names: opus, 1 account, 1840 requests in 30 days, served by a Claude subscription; claude-opus-5-5, 4 accounts, served in this order by a Claude subscription at priority 10, a Devin subscription at priority 5 that is cooling down, and a Claude API key and OpenRouter sharing priority 0; terra, served by a Codex subscription; sonnet, marked Needs a look, with a second route Provimux ignores because the login type already uses the name; haiku, served by a Claude API key." src="assets/models-desktop-light.png">
+  <img alt="The Models page, on its Names tab, beside Excluded models (0). A card Serve only virtual models, switched off: Tools can ask only for your virtual models. Every other model is refused. Off: all 41 names are served, 13 of them virtual models. Chips read 41 names, 13 virtual models, 4 served by more than one account, 2 cooling down, 1 needs a look. Below a search field, the filter Any account, the views All, More than one account, Cooling down and Needs a look, and a New virtual model button, the section Virtual models: opus, 1 account, 1840 requests in 30 days, served by a Claude subscription; claude-opus-5-5, 4 accounts, served in this order by a Claude subscription at priority 10, a Devin subscription at priority 5 that is cooling down, and a Claude API key and OpenRouter sharing priority 0; terra, served by a Codex subscription; sonnet, marked Needs a look, with a second route Provimux ignores because the login type already uses the name; haiku, served by a Claude API key." src="assets/models-desktop-light.png">
 </picture>
 
-**Models.** Every model name a client can send is a row: the models your keys (and any logins) serve under their own
-names, and the names you made, one model or several under one name. Your names come first, then the models used in the
-last 30 days, then the rest (folded). Under each name, the routes that serve it in the order Provimux tries them
-(among the routes that can take a new request, a higher priority first; routes that share one share the requests):
-the kind (API key in amber), the provider, the key's host, the model it sends upstream, its priority, and the cooldown
-Provimux recorded on it, counting down (a record, not a verdict on availability). Sizes (context, output) and
-reasoning levels are under a name's **Details**, each with where it comes from; a route says something about limits
-only when one is estimated ("limits estimated" for a limit no list states), with one line on why.
+**Models.** Every model name a client can send is a row: the provider models your keys (and any logins) serve under
+their own names, and your virtual models (one provider model, or several behind one name). Virtual models come first,
+then the models used in the last 30 days, then the rest (folded). Under each name, the routes that serve it in the
+order Provimux tries them (among the routes that can take a new request, a higher priority first; routes that share one
+share the requests): the kind (API key in amber), the provider, the key's host, the provider model it sends upstream,
+its priority, and the cooldown Provimux recorded on it, counting down (a record, not a verdict on availability). Sizes
+(context, output) and reasoning levels are under a name's **Details**, each with where it comes from; a route says
+something about limits only when one comes from the login's list or from defaults, with one line on why.
 
-**New name** makes a name and puts models under it; on a name, **Edit** renames it, adds or takes out models, or
-removes it. A row Provimux would ignore, or never use, says so in one sentence. A route of a model an API key learned
-from its service's list is marked "learned". A second tab, **Excluded models**, lists every model an account never
-serves, with every place that excludes it and whether anything still serves it; **Exclude a model** adds one, and
-says before writing what it will mean. An API key's priority is edited on its route (it applies to every model of the
-key). Everything is saved with one action, as configuration
-rows (`api-keys.<family>`, `oauth.model-alias`) written only if the file is still the one the page read. Below the list: the **live model lists** switch with a refresh request, and, when you have them,
-**OpenRouter**, the
+**New virtual model** creates a virtual model and puts provider models behind it; on a virtual model, **Edit** renames
+it, adds or removes models, or removes it. A row Provimux would ignore, or never use, says so in one sentence. A route
+of a model an API key learned from its service's list is marked "learned". A second tab, **Excluded models**, lists
+every model an account never serves, with every place that excludes it and whether anything still serves it; **Exclude
+a model** adds one, and says before writing what it will mean. An API key's priority is edited on its route (it applies
+to every model of the key). Everything is saved with one action, as configuration rows (`api-keys.<family>`,
+`oauth.model-alias`) written only if the file is still the one the page read. Below the list: the **live model lists**
+switch (showing providers.dev readings status) with a refresh request, and, when you have them, **OpenRouter**, the
 OpenAI-compatible entries on openrouter.ai that Provimux gives cache markers, a session header and OpenRouter's own
 limits (on AI Providers such an entry carries an "OpenRouter · Provimux" tag).
 
-**Serve only my names.** With Provimux v8.1.3-pmx.2 or newer, a switch at the top of Models: while it is on, tools can
-ask only for the names under Your names (the names you made, and models you keep under their own name), and every
+**Serve only virtual models.** With a supporting Provimux gateway, a switch at the top of Models: while it is on, tools
+can ask only for your virtual models (the names you set, and provider models you keep under their own name), and every
 other model is refused. Turning it on first opens a preview of what it changes ("28 names will stop being served. 5 of
-them were used in the last 30 days."): the names that stay served, the names your tools used in the last 30 days, most
-used first, each with its requests, who serves it and **Keep** (**Keep all** keeps every one), and the rest folded. The
-button says how many used names would be refused, and with no name of your own it waits until you keep one. **Keep**
-serves a model under its own name and **Stop keeping** takes it off again, each written at once
-(`models.only-my-names.keep`) only if the file is still the one the page read. Turning the switch off is one click.
+them were used in the last 30 days."): the virtual models that stay served, the models your tools used in the last 30
+days, most used first, each with its requests, who serves it and **Keep** (**Keep all** keeps every one), and the rest
+folded. The button says how many used names would be refused, and with no virtual model it waits until you keep one.
+**Keep** adds a model under its own name as a virtual model and **Stop keeping** takes it off again, each written at
+once (`models.only-virtual-models.keep`) only if the file is still the one the page read. Turning the switch off is one
+click.
 
-While it is on, the list has Your names, then **Your names under a prefix** (an account's prefix in front of one of
-your names, served as that name is), then **Not served**, every other name with who offers it and Keep. When tools
-asked for names that aren't served, a strip under the switch says which, how many times and when last, with Keep.
-Names are exact, as Provimux compares them: keeping `GPT-5.5` does not keep `gpt-5.5`, and the page shows them as two
-names; `opus(high)` is not a name of its own, and is served when `opus` is. Use is counted by the name a tool sent
-(before Provimux recorded names, by the model that answered, and the page says from when). On an older Provimux, and
-on CLIProxyAPI, the section is not shown. How Provimux applies the switch is in
-[its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#serve-only-my-names).
+While it is on, the list has **Virtual models**, then **Virtual models under a prefix** (an account's prefix in front
+of one of your virtual models, served as that one is), then **Not served**, every other model with who offers it and
+Keep. When tools asked for models that aren't served, a strip under the switch says which, how many times and when
+last, with Keep. Names are exact, as Provimux compares them: keeping `GPT-5.5` does not keep `gpt-5.5`, and the page
+shows them as two names; `opus(high)` is not a name of its own, and is served when `opus` is. Use is counted by the
+name a tool sent (before Provimux recorded names, by the model that answered, and the page says from when). On an older
+Provimux without `/virtual-models`, and on CLIProxyAPI, the switch is not shown. How Provimux applies the switch is in
+[its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#serve-only-virtual-models).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/models-only-my-names-dark.png">
-  <img alt="The preview of Serve only my names, the switch reading Not on yet. 28 names will stop being served. 5 of them were used in the last 30 days. Stay served: the 13 names claude-opus-5-5, codex, deepseek, glm, gpt-6.1-terra, grok, haiku, kimi, opus, qwen-coder, sonnet, swe and terra. Used in the last 30 days, with a Keep all 5 button: claude-haiku-5-5, 90 requests in 30 days, Claude subscription; gpt-6.1-codex, 75, Codex subscription; gemini-3-flash, 40, Gemini API key, paid per token; gpt-6.2-sol, 30, Codex subscription; swe-2-flash, 12, Devin subscription; each with Keep. Not used in 30 days: 23 names, folded. At the bottom: 5 names your tools used are not kept: a tool that asks for one will get an error, with Cancel and Turn on: 5 used names will be refused." src="assets/models-only-my-names-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/models-only-virtual-models-dark.png">
+  <img alt="The preview of Serve only virtual models, the switch reading Not on yet. 28 names will stop being served. 5 of them were used in the last 30 days. Stay served: the 13 virtual models claude-opus-5-5, codex, deepseek, glm, gpt-6.1-terra, grok, haiku, kimi, opus, qwen-coder, sonnet, swe and terra. Used in the last 30 days, with a Keep all 5 button: claude-haiku-5-5, 90 requests in 30 days, Claude subscription; gpt-6.1-codex, 75, Codex subscription; gemini-3-flash, 40, Gemini API key, paid per token; gpt-6.2-sol, 30, Codex subscription; swe-2-flash, 12, Devin subscription; each with Keep. Not used in 30 days: 23 names, folded. At the bottom: 5 names your tools used are not kept: a tool that asks for one will get an error, with Cancel and Turn on: 5 used names will be refused." src="assets/models-only-virtual-models-light.png">
 </picture>
 
-**Routing.** While the switch is on, the Routing page says under the model field that a name that isn't yours is
-refused before routing, and for the name you type whether it is served or refused, with a link to Models.
+**Routing.** While the switch is on, the Routing page says under the model field that a model that isn't a virtual
+model is refused before routing, and for the model you type whether it is served or refused, with a link to Models.
 
 **Back to the first account.** When a conversation fell back to a second key, with a shorter cache or a higher price,
 Provimux can try a higher-priority key again. On the Routing page, under Session affinity, you set after how long without a message
@@ -129,14 +130,15 @@ where to change it, and how many automatic returns the gateway attempted since i
 setting the card is one line: "Automatic return needs Provimux v8.1.7-pmx.5 or later." How Provimux decides is in
 [its README](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#a-conversation-that-fell-back-goes-back-by-itself).
 
-**Savings.** Cost estimates for your API keys, and what prompt caching was worth, for the period you pick (today, yesterday, 7
-or 30 days, this or last month, this year, all time). **What the API keys cost** gives the cost a provider reported
+**Savings.** Cost estimates for your API keys, receipt-backed valuations (charged, API-equivalent, listed, and
+provider-reported charges independently), and what prompt caching was worth, for the period you pick (today, yesterday,
+7 or 30 days, this or last month, this year, all time). **What the API keys cost** gives the cost a provider reported
 (OpenRouter's) apart from an estimate for the rest; below it, the same requests **per client key** (each person's key,
 shown by its last 4 characters), **per provider and host** (OpenRouter apart from each provider's own API), **per
-model** with the prices it was valued at, and **per day**, with the cache hit rate and the tokens behind it. Every
-estimate is at list prices of the day each request was recorded (OpenRouter's public list, and Provimux's own table for
-models it lacks), at base rates: long-context tiers are not applied, and a model without a price is named and left out
-of the amounts. **Copy the line** copies one sentence with what prompt caching was worth in the period. It reads
+model** with the pricing regime or list rates it was valued at, and **per day**, with the cache hit rate and the tokens
+behind it. Rates come from providers.dev readings captured per pricing regime alongside historical daily estimates;
+requests without a complete price stay counted and out of totals, and partial coverage or store outages are surfaced
+clearly. **Copy the line** copies one sentence with what prompt caching was worth in the period. It reads
 [Provimux's Savings endpoint](https://github.com/ngvoicu/provimux/blob/main/.github/README.md#savings-cost-estimates-by-model-and-client-key-and-what-prompt-caching-was-worth).
 
 **Restarts.** See what a stop, a restart or an upgrade will do before you do it: how long the gateway lets the answers

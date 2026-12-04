@@ -623,7 +623,7 @@ describe('the view', () => {
     const excluded = textOf(body('excluded'));
     expect(excluded).toContain('Every Claude subscription');
     expect(excluded).toContain('gpt-6-*');
-    expect(excluded).not.toContain('Your names');
+    expect(excluded).not.toContain('Virtual models');
   });
 
   test('routes read from a real answer: a model still served elsewhere is named', async () => {
