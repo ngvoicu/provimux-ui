@@ -530,7 +530,7 @@
       "keys_other": "{{count}} keys",
       "disabled": "disabled",
       "limits_line": "Show the {{count}} models OpenRouter serves ({{sample}})",
-      "limits_line_one": "Show the model OpenRouter serves ({{sample}})",
+      "limits_line_one": "Show the {{count}} model OpenRouter serves ({{sample}})",
       "limits_line_other": "Show the {{count}} models OpenRouter serves ({{sample}})",
       "tag": "OpenRouter · Provimux",
       "tag_title": "Provimux's OpenRouter support: prompt caching on, one upstream per conversation, OpenRouter's own limits. See its models on Models."
