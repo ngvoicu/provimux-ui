@@ -70,12 +70,12 @@ const candidate = (draft: ReturnType<typeof startDraft>, target: string, key: st
   candidatesFor(draft, ownerRoutes(), target).find((c) => c.key === key)!;
 
 describe('the list', () => {
-  test('every name the proxy serves: his names first, then the ones used in 30 days, then the rest', () => {
+  test('every name the proxy serves: virtual models first, then the ones used in 30 days, then the rest', () => {
     const items = ownerNames();
     const parts = sections(items);
     expect(items).toHaveLength(41);
-    // His names: the aliases of the configuration, most used first, then by name.
-    expect(keys(parts.yours)).toEqual([
+    // Virtual models: the aliases of the configuration, most used first, then by name.
+    expect(keys(parts.virtual)).toEqual([
       'opus',
       'claude-opus-5-5',
       'terra',
@@ -101,7 +101,7 @@ describe('the list', () => {
     expect(parts.rest).toHaveLength(23);
     expect(summarizeNames(items)).toMatchObject({
       names: 41,
-      yours: 13,
+      virtual: 13,
       several: 4,
       cooling: 2,
       problems: 1,
@@ -109,7 +109,7 @@ describe('the list', () => {
     expect(nameOf(items, 'opus').requests).toBe(1840);
   });
 
-  test('a pool: its routes in the order they are tried, what each sends, its priority and cooldown', () => {
+  test('a virtual model with several accounts: its routes in the order they are tried, what each sends, its priority and cooldown', () => {
     const opus = nameOf(ownerNames(), 'claude-opus-5-5');
     expect(
       opus.lines.map((l) => [l.rank, l.sharesRank, l.access, l.provider, l.upstream, l.priority])
@@ -128,7 +128,7 @@ describe('the list', () => {
     ]);
     expect(opus.lines[1].cooldown).toMatchObject({ reason: 'quota', http_status: 429 });
     expect(opus.lines.map((l) => l.list?.source ?? null)).toEqual(['live', 'live', null, null]);
-    expect(opus).toMatchObject({ own: true, accounts: 4, problems: [], edited: false });
+    expect(opus).toMatchObject({ virtual: true, accounts: 4, problems: [], edited: false });
   });
 
   test('a row Provimux ignores is a problem, in one plain sentence', async () => {
@@ -391,12 +391,12 @@ describe('editing', () => {
     draft = addToName(draft, candidate(draft, 'fast', 'login/codex\ngpt-6.1-codex-mini'), 'fast');
     draft = addToName(draft, candidate(draft, 'fast', 'claude/0/0\nclaude-haiku-5-5'), 'fast');
     const fast = nameOf(ownerNames(draft), 'fast');
-    expect(fast).toMatchObject({ own: true, fresh: true, edited: true, accounts: 2 });
+    expect(fast).toMatchObject({ virtual: true, fresh: true, edited: true, accounts: 2 });
     expect(fast.lines.map((l) => [l.state, l.rank, l.provider, l.upstream])).toEqual([
       ['new', 1, 'codex', 'gpt-6.1-codex-mini'],
       ['new', 2, 'claude', 'claude-haiku-5-5'],
     ]);
-    expect(sections(ownerNames(draft)).yours[0].key).toBe('fast');
+    expect(sections(ownerNames(draft)).virtual[0].key).toBe('fast');
     // The same writes as the Aliases page: the family and the login map, nothing else.
     expect(planWrites(draft).map((w) => w.path)).toEqual([
       '/config/api-keys/claude',
@@ -605,7 +605,6 @@ describe('addresses and the menu', () => {
     expect(modelsAddressFor('/provimux/model-routes', '?provider=openrouter')).toBe(
       '/provimux/models?provider=openrouter'
     );
-    expect(modelsAddressFor('/provimux/live-lists', '')).toBe('/provimux/models');
     expect(modelsAddressFor('/auth-files/oauth-model-alias', '?provider=claude')).toBe(
       '/provimux/models?channel=claude'
     );
@@ -619,18 +618,26 @@ describe('addresses and the menu', () => {
     );
   });
 
-  test('Models is the page, not behind an endpoint gate; the old paths are redirects that win', () => {
+  test('Models is the page, not behind an endpoint gate; the old paths are redirects that win; retired live-lists alias is gone', () => {
     const models = PROVIMUX_ROUTES.find((route) => route.path === '/provimux/models');
     expect(models?.element.type).toBe(ModelsPage);
     for (const path of [
       '/provimux/aliases',
       '/provimux/model-routes',
-      '/provimux/live-lists',
       '/auth-files/oauth-model-alias',
     ]) {
       const matched = matchRoutes([...PROVIMUX_ROUTES, { path, element: null }], path);
       expect(matched?.[0].route.element?.type).toBe(ModelsRedirect);
     }
+    expect(PROVIMUX_ROUTES.map((route) => route.path)).toEqual([
+      '/provimux/accounts',
+      '/provimux/models',
+      '/provimux/aliases',
+      '/provimux/model-routes',
+      '/auth-files/oauth-model-alias',
+      '/provimux/savings',
+      '/provimux/restarts',
+    ]);
     expect(PROVIMUX_PAGES.map((page) => [page.path, page.endpoint])).toEqual([
       ['/provimux/accounts', null],
       ['/provimux/models', null],
@@ -686,10 +693,10 @@ const pageWith = (state: AliasState): PageState =>
   pageStep(INITIAL_PAGE, { type: 'read-answered', state });
 
 describe('the page', () => {
-  test('his names, then the other models folded with their count, then the settings and the order note', async () => {
+  test('virtual models, then the other models folded with their count, then the settings and the order note', async () => {
     await i18n.changeLanguage('en');
     const text = textOf(renderBody(pageWith(ownerState())));
-    expect(text).toContain('Your names 13');
+    expect(text).toContain('Virtual models 13');
     expect(text).toContain('Show 28 other models');
     expect(text).toContain('Settings');
     expect(text).toContain('Devin: quota pause per model');
@@ -757,7 +764,7 @@ describe('the page', () => {
     expect(text).toContain('Under claude-opus-5-5');
     expect(text).toContain("in the key's list");
     expect(text).toContain('Add a model to claude-opus-5-5');
-    expect(text).toContain('Remove this name');
+    expect(text).toContain('Remove this virtual model');
     expect(text).toContain('Gemini API key');
     // The Claude subscription serves the name by itself: plain words, no "built in".
     expect(text).toContain("can't be taken out here");

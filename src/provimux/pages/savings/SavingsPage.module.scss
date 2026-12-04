@@ -80,6 +80,54 @@
   max-width: 72ch;
 }
 
+.outage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 72ch;
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.unknowns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.unknownsTitle {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.unknownsList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  b {
+    font-family: var(--pmx-font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+}
+
 /* ---------- small words ---------- */
 
 .estimate,

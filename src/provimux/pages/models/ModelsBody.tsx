@@ -50,7 +50,7 @@ export interface ModelsBodyProps {
   /** The load error's retry. */
   onRetry: () => void;
   onDismiss: (key: number) => void;
-  /** "Serve only my names"; absent where the gateway has no such setting. */
+  /** "Serve only virtual models"; absent where the gateway has no such setting. */
   names?: BoardNames;
   /**
    * The last draft the page held: drawn, locked, while the read after a save or a write runs, so the panel stays

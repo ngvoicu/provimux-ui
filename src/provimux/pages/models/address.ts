@@ -4,8 +4,7 @@ export const MODELS_PATH = '/provimux/models';
 
 /**
  * Where an old page's address leads on the Models page, its filter kept: Aliases (`?store`, `?family`,
- * `?channel`), the old login alias editor (`?provider=<login type>`), Model routes (`?provider=<id>`), and
- * Live model lists / Model lists (no filter).
+ * `?channel`), the old login alias editor (`?provider=<login type>`), and Model routes (`?provider=<id>`).
  */
 export function modelsAddressFor(pathname: string, search: string): string {
   const from = new URLSearchParams(search);

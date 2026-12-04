@@ -55,7 +55,7 @@ import {
 } from '../keyLists/keyLists';
 
 /**
- * A name on this page, as the gateway compares names (only-my-names.md 17.1 B): trimmed, nothing else. `GPT-5.5`
+ * A model name on this page, as the gateway compares names: trimmed, nothing else. `GPT-5.5`
  * and `gpt-5.5` are two names: the gateway lists, counts, serves and refuses them apart, so the page shows them
  * apart. The alias pages' collision check folds case (`aliasKey`): upstream resolves aliases without regard to it.
  */
@@ -149,13 +149,13 @@ export interface NameItem {
   /** As the proxy lists it, or as typed. */
   name: string;
   /**
-   * A name the owner set (only-my-names.md 2.2): an alias row of the configuration (in the read or the draft)
-   * gives it, `models.only-my-names.keep` lists it, or an alias in a login's own file gives it.
+   * A virtual model configured by the owner: an alias row of the configuration (in the read or the draft)
+   * gives it, or `models.only-virtual-models.keep` lists it.
    */
-  own: boolean;
+  virtual: boolean;
   /** An alias row of the configuration (in the read or the draft) gives it: it can be renamed and removed. */
   aliased: boolean;
-  /** `models.only-my-names.keep` lists it: kept under its own name. */
+  /** `models.only-virtual-models.keep` lists it: kept under its own name. */
   kept: boolean;
   lines: RouteLine[];
   /**
@@ -211,19 +211,18 @@ export interface CatalogInput {
 }
 
 /**
- * Names that are his without an alias row of the configuration (only-my-names.md 2.2), by `nameKey`: kept under
- * their own name (`keep` of the page's read), or given by an alias in a login's own file (the gateway's answer).
+ * Virtual models configured without an alias row, by `nameKey`: models kept under their own name
+ * (`models.only-virtual-models.keep`).
  */
 export interface SetNames {
   kept: ReadonlySet<string>;
-  loginFile: ReadonlySet<string>;
-  /** Each name as written, for a kept name no account offers (it has no route to take a spelling from). */
+  /** Each name as written, for a kept model no account offers (it has no route to take a spelling from). */
   spelled: ReadonlyMap<string, string>;
 }
 
 /**
- * 30 days of requests per name. With `requested_models` (only-my-names round 2), the names tools sent: an alias's
- * requests under the alias, a prefixed name with its prefix; the days before its `from` (recorded before the
+ * 30 days of requests per name. With `requested_models`, the names tools sent: a virtual model's
+ * requests under its name, a prefixed name with its prefix; the days before its `from` (recorded before the
  * gateway kept names) count by the model that answered, as all of them did before. Without it, the rows by model.
  */
 export function usageByName(answer: ProvimuxModelUsage | null): Record<string, number> | null {
@@ -275,7 +274,7 @@ export const loginsToDetail = (lists: ProvimuxModelListsResponse | null) =>
     .filter((login) => login.auth_index && !login.disabled)
     .map((login) => ({
       authIndex: login.auth_index!,
-      version: `${login.auth_index}|${login.live.fetched_at ?? ''}|${login.registered_models ?? ''}`,
+      version: `${login.auth_index}|${login.source}|${login.live.fetched_at ?? ''}|${login.registered_models ?? ''}|${lists?.readings.state ?? ''}|${lists?.readings.dataset_version ?? ''}`,
     }));
 
 /** The served names in the shape the name check of the data layer takes (aliases-page.md 4.4). */
@@ -650,7 +649,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
     return {
       key,
       name: found.name,
-      own: aliased || kept || (input.setNames?.loginFile.has(key) ?? false),
+      virtual: aliased || kept,
       aliased,
       kept,
       lines,
@@ -752,23 +751,23 @@ function pendingLine(
 
 // --- sections, filter, summary ----------------------------------------------------------------------
 
-export type Section = 'yours' | 'used' | 'rest';
+export type Section = 'virtual' | 'used' | 'rest';
 
 /**
- * Where a name stands: the owner's own names first (pools and short names), then the models used in the
- * last 30 days, then every other model. A name with an edit not saved counts as his while it lasts.
+ * Where a name stands: virtual models first, then provider models used in the last 30 days, then every other
+ * model. A virtual model with an edit not saved counts as virtual while it lasts.
  */
 export const sectionOf = (item: NameItem): Section =>
-  item.own || item.fresh ? 'yours' : (item.requests ?? 0) > 0 ? 'used' : 'rest';
+  item.virtual || item.fresh ? 'virtual' : (item.requests ?? 0) > 0 ? 'used' : 'rest';
 
 const byRequestsThenName = (a: NameItem, b: NameItem) =>
   (b.requests ?? 0) - (a.requests ?? 0) || a.name.localeCompare(b.name);
 
-/** The names of each section, in their order: unsaved names first among his, then by use, then by name. */
+/** The names of each section, in their order: unsaved virtual models first, then by use, then by name. */
 export function sections(items: readonly NameItem[]): Record<Section, NameItem[]> {
-  const out: Record<Section, NameItem[]> = { yours: [], used: [], rest: [] };
+  const out: Record<Section, NameItem[]> = { virtual: [], used: [], rest: [] };
   for (const item of items) out[sectionOf(item)].push(item);
-  out.yours.sort((a, b) => Number(b.fresh) - Number(a.fresh) || byRequestsThenName(a, b));
+  out.virtual.sort((a, b) => Number(b.fresh) - Number(a.fresh) || byRequestsThenName(a, b));
   out.used.sort(byRequestsThenName);
   out.rest.sort((a, b) => a.name.localeCompare(b.name));
   return out;
@@ -905,7 +904,7 @@ export function matches(
 
 export interface NamesSummary {
   names: number;
-  yours: number;
+  virtual: number;
   /** Names Provimux can send to more than one account. */
   several: number;
   cooling: number;
@@ -919,7 +918,7 @@ export interface NamesSummary {
 export function summarizeNames(items: readonly NameItem[]): NamesSummary {
   return {
     names: items.length,
-    yours: items.filter((item) => sectionOf(item) === 'yours').length,
+    virtual: items.filter((item) => sectionOf(item) === 'virtual').length,
     several: items.filter((item) => item.accounts > 1).length,
     cooling: items.filter(coolingNow).length,
     problems: items.filter((item) => item.problems.length > 0).length,

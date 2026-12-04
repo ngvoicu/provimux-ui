@@ -160,7 +160,7 @@ describe('1, 2. Refresh lists now: one request, its answer, nothing followed', (
     const answer = deferred<{ observed_at: string | null }>();
     let captured: { load?: () => Promise<unknown> } = {};
     function Probe() {
-      captured = useProvimuxResource('liveLists', () => answer.promise, null) as {
+      captured = useProvimuxResource('modelLists', () => answer.promise, null) as {
         load?: () => Promise<unknown>;
       };
       return null;

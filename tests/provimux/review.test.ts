@@ -44,19 +44,19 @@ afterEach(() => {
 
 // Server rendering reads a zustand store's initial state: give it the values under test for one render.
 function withPresence<T>(
-  state: { modelRoutes: PresenceStatus; liveLists: PresenceStatus },
+  state: { modelRoutes: PresenceStatus; modelLists: PresenceStatus },
   render: () => T
 ): T {
   const initial = useProvimuxPresence.getInitialState();
   const saved = {
     key: initial.key,
     modelRoutes: initial.modelRoutes,
-    liveLists: initial.liveLists,
+    modelLists: initial.modelLists,
   };
   Object.assign(initial, {
     key: 'k',
     modelRoutes: { status: state.modelRoutes, message: null },
-    liveLists: { status: state.liveLists, message: null },
+    modelLists: { status: state.modelLists, message: null },
   });
   try {
     return render();
@@ -140,7 +140,7 @@ describe('4. Refresh on Model routes reads the Devin switch again', () => {
       "useProvimuxResource('modelRoutes', fetchRoutes, POLL_MS, devin.read, {"
     );
     expect(page).toContain(
-      'const others = Promise.all([refreshRoutes(), loadLists(), loadUsage(), loadNames()]);'
+      'const others = Promise.all([refreshRoutes(), loadLists(), loadUsage(), loadVirtualModels()]);'
     );
     expect(page).toContain('onClick={() => void refresh()}');
     expect(page).toContain('useHeaderRefresh(refresh);');
@@ -229,8 +229,8 @@ describe('7. unknown values stay unknown', () => {
 });
 
 describe('8. the OpenRouter tag only where Model routes exists', () => {
-  test('a server with live lists but no model routes (404): no tag; a temporary error keeps it (T-79)', () => {
-    const tag = (state: { modelRoutes: PresenceStatus; liveLists: PresenceStatus }) =>
+  test('a server with model lists but no model routes (404): no tag; a temporary error keeps it (T-79)', () => {
+    const tag = (state: { modelRoutes: PresenceStatus; modelLists: PresenceStatus }) =>
       withPresence(state, () =>
         renderToStaticMarkup(
           createElement(
@@ -240,11 +240,11 @@ describe('8. the OpenRouter tag only where Model routes exists', () => {
           )
         )
       );
-    expect(tag({ modelRoutes: 'unsupported', liveLists: 'ready' })).toBe('');
-    expect(tag({ modelRoutes: 'error', liveLists: 'ready' })).toContain(
+    expect(tag({ modelRoutes: 'unsupported', modelLists: 'ready' })).toBe('');
+    expect(tag({ modelRoutes: 'error', modelLists: 'ready' })).toContain(
       'href="/provimux/models?provider=openrouter"'
     );
-    expect(tag({ modelRoutes: 'ready', liveLists: 'unsupported' })).toContain(
+    expect(tag({ modelRoutes: 'ready', modelLists: 'unsupported' })).toContain(
       'href="/provimux/models?provider=openrouter"'
     );
   });

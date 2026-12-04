@@ -85,8 +85,8 @@ export interface ProvimuxModel {
 export interface ProvimuxModelRoutesResponse {
   observed_at: Timestamp | null;
   models: ProvimuxModel[];
-  /** Which rule of models.only-my-names the answer reflects; null from a gateway without the marker. */
-  applied?: ProvimuxNamesApplied | null;
+  /** Which rule of models.only-virtual-models the answer reflects; null from a gateway without the marker. */
+  applied?: ProvimuxRuleApplied | null;
 }
 
 export interface ProvimuxLiveListFailure {
@@ -96,34 +96,11 @@ export interface ProvimuxLiveListFailure {
   http_status: number | null;
 }
 
-export interface ProvimuxLiveListLogin {
-  auth_index: string | null;
-  provider: string;
-  login: ProvimuxLogin;
-  disabled: boolean;
-  source: 'live' | 'catalog' | (string & {});
-  fetching: boolean;
-  fetched_at: Timestamp | null;
-  /** Model ids the provider returned. */
-  listed_models: number | null;
-  /** Models the login serves now. */
-  registered_models: number | null;
-  last_failure: ProvimuxLiveListFailure | null;
-}
-
-export interface ProvimuxLiveListsResponse {
-  observed_at: Timestamp | null;
-  /** models.live-lists */
-  enabled: boolean | null;
-  providers: string[];
-  logins: ProvimuxLiveListLogin[];
-}
-
 /*
  * Model lists: GET /v8/management/provimux/model-lists. Contract: Provimux
  * `.github/provimux/design/pui13/openapi.yaml` (ModelListsResponse) and `design/model-lists.md` section 5.5. Per
- * login, which source decides its models (its vendor's live list, the published list, the built-in list or none).
- * A Provimux without it answers 404, and the console shows the older live-lists page instead.
+ * login, which source decides its models (its vendor's live list, the published list, the built-in list or none),
+ * plus the held providers.dev `readings` snapshot status and config API keys.
  */
 
 /** Which source decides a login's models now; another value is unknown to this console. */
@@ -187,19 +164,21 @@ export interface ProvimuxModelListLogin {
   models: ProvimuxModelListModel[] | null;
 }
 
+export interface ProvimuxModelListsReadingsStatus {
+  /** held, none or off; another value is unknown. */
+  state: string;
+  dataset_version: string | null;
+  generated_at: Timestamp | null;
+  fetched_at: Timestamp | null;
+  from_cache: boolean;
+  last_failure: ProvimuxLiveListFailure | null;
+}
+
 export interface ProvimuxModelListsResponse {
   observed_at: Timestamp | null;
   options: { live_lists: boolean | null; published_lists: boolean | null };
   built_in: { dataset_version: string | null; generated_at: Timestamp | null };
-  published: {
-    /** held, none or off; another value is unknown. */
-    state: string;
-    dataset_version: string | null;
-    generated_at: Timestamp | null;
-    fetched_at: Timestamp | null;
-    from_cache: boolean;
-    last_failure: ProvimuxLiveListFailure | null;
-  };
+  readings: ProvimuxModelListsReadingsStatus;
   login_types: string[];
   logins: ProvimuxModelListLogin[];
   /**
@@ -263,6 +242,87 @@ export type ProvimuxDay = string;
 export type ProvimuxSavingsPeriod =
   'today' | 'yesterday' | '7d' | '30d' | 'month' | 'last_month' | 'year' | 'all';
 
+export interface ProvimuxSavingsCoveredAmount {
+  /** Sum of known receipt amounts in US dollars. Cache savings can be negative. */
+  usd: number;
+  known_receipts: number;
+}
+
+export interface ProvimuxSavingsValuation {
+  input: ProvimuxSavingsCoveredAmount;
+  output: ProvimuxSavingsCoveredAmount;
+  read: ProvimuxSavingsCoveredAmount;
+  write: ProvimuxSavingsCoveredAmount;
+  total: ProvimuxSavingsCoveredAmount;
+  without_cache: ProvimuxSavingsCoveredAmount;
+  saved_by_caching: ProvimuxSavingsCoveredAmount;
+}
+
+export interface ProvimuxSavingsValuations {
+  listed: ProvimuxSavingsValuation;
+  charged: ProvimuxSavingsValuation;
+  reference: ProvimuxSavingsValuation;
+}
+
+export interface ProvimuxSavingsUnitRates {
+  input: number | null;
+  output: number | null;
+  cache_read: number | null;
+  cache_write: Record<string, number | null>;
+}
+
+export interface ProvimuxSavingsSnapshot {
+  contract_version: number | null;
+  dataset_version: string | null;
+  generated_at: Timestamp | null;
+}
+
+export interface ProvimuxSavingsReference {
+  ref: string | null;
+  status: 'known' | 'unknown' | (string & {});
+  reason: string | null;
+  rates: ProvimuxSavingsUnitRates | null;
+}
+
+export interface ProvimuxSavingsStamp {
+  source: string | null;
+  date: string | null;
+}
+
+export interface ProvimuxSavingsRegime {
+  entry: string;
+  snapshot: ProvimuxSavingsSnapshot | null;
+  billing: string | null;
+  billing_mode: string | null;
+  basis: string;
+  reference: ProvimuxSavingsReference | null;
+  rates: ProvimuxSavingsUnitRates | null;
+  stamp: ProvimuxSavingsStamp | null;
+}
+
+export interface ProvimuxSavingsCoverageGap {
+  from: ProvimuxDay;
+  to: ProvimuxDay;
+}
+
+export interface ProvimuxSavingsRecording {
+  since: ProvimuxDay | null;
+  persistent: boolean;
+  saved_at: Timestamp | null;
+  folded_days: number;
+  pending_receipts: number;
+  rejected_submissions: number;
+  coverage_gap: ProvimuxSavingsCoverageGap | null;
+  partial: boolean;
+  integrity_error: boolean;
+}
+
+/** HTTP 503 payload when a configured local Bolt store cannot be read. */
+export interface ProvimuxSavingsUnavailablePayload {
+  error: string;
+  recording: ProvimuxSavingsRecording;
+}
+
 export interface ProvimuxSavingsMetrics {
   requests: number;
   failures: number;
@@ -273,6 +333,8 @@ export interface ProvimuxSavingsMetrics {
       cache_write: number;
       cache_write_5m: number;
       cache_write_1h: number;
+      cache_write_30m: number;
+      cache_write_12h: number;
       total: number;
     };
     output: { total: number; reasoning: number };
@@ -280,6 +342,12 @@ export interface ProvimuxSavingsMetrics {
   };
   /** 0..1; null when there are no input tokens. */
   cache_hit_rate: number | null;
+  /** V2 receipts represented in these metrics. */
+  receipts: number;
+  /** V2 receipt counts per reason a routing fact, rate or monetary result is missing. */
+  unknown_reasons: Record<string, number>;
+  /** V2 per-component monetary valuations with known-receipt coverage. */
+  valuations: ProvimuxSavingsValuations;
   /** Estimates at list prices. Amounts can be negative. */
   estimate: {
     cost_usd: number;
@@ -291,8 +359,14 @@ export interface ProvimuxSavingsMetrics {
     /** Priced with today's list because their day recorded no price. */
     floating_requests: number;
   };
-  /** Charges an upstream reported; not an estimate. */
-  reported_cost: { usd: number; byok_upstream_usd: number; requests: number };
+  /** Charges an upstream reported; not an estimate. Integral nanodollars preserved verbatim. */
+  reported_cost: {
+    charge_nanodollars: number;
+    usd: number;
+    byok_upstream_nanodollars: number;
+    byok_upstream_usd: number;
+    requests: number;
+  };
 }
 
 export interface ProvimuxSavingsKey {
@@ -328,12 +402,14 @@ export interface ProvimuxSavingsBreakdown {
 }
 
 export interface ProvimuxSavingsPrice {
-  /** `providers.dev` since prices come by entry; `openrouter` or `provimux` from an older gateway. */
-  source: 'providers.dev' | 'openrouter' | 'provimux' | (string & {});
+  /** `providers.dev` for entry-priced v1 rows; another string is shown as other. */
+  source: 'providers.dev' | (string & {});
   /** The entry the price was taken from, e.g. claude-subscription/claude-opus-5-5. */
   id: string;
-  /** `entry`: the entry the row's answers named. An older gateway: exact, variant, normalized or table. */
-  match: 'entry' | 'exact' | 'variant' | 'normalized' | 'table' | (string & {});
+  /** Optional price period timestamp for v1 rows whose price changed within the range. */
+  period?: string | null;
+  /** `entry`: the entry the row's answers named. */
+  match: 'entry' | (string & {});
   basis: 'recorded' | 'current' | 'mixed' | (string & {});
   /** US dollars per million tokens. */
   input_per_mtok: number;
@@ -341,18 +417,24 @@ export interface ProvimuxSavingsPrice {
   cache_read_per_mtok: number | null;
   cache_write_per_mtok: number | null;
   cache_write_1h_per_mtok: number | null;
+  cache_write_30m_per_mtok: number | null;
+  cache_write_12h_per_mtok: number | null;
 }
 
 export interface ProvimuxSavingsModel {
+  /** Stable opaque ID of the model-price group and its recorded pricing regime. */
+  row_id: string;
+  /** Recorded v2 pricing regime; null on legacy v1 rows. */
+  regime: ProvimuxSavingsRegime | null;
   provider: string;
   model: string;
   requests: number;
   tokens: number;
-  /** null = unpriced. */
+  /** Legacy v1 price projection; null on v2 rows (whose regime is in `regime`) and unpriced rows. */
   price: ProvimuxSavingsPrice | null;
   /**
-   * Why requests of the model have no price, sorted: `no_entry`, `no_price`, `prices_not_held`; an unknown value is
-   * kept as it is. Empty when every request is priced, and from a gateway that does not say.
+   * Why requests of the model have no price, sorted; an unknown value is kept as it is.
+   * Empty when every request is priced, and from a gateway that does not say.
    */
   unpriced_reasons: string[];
 }
@@ -364,30 +446,20 @@ export interface ProvimuxSavingsResponse {
   utc_offset_seconds: number;
   today: ProvimuxDay;
   range: { period: string | null; from: ProvimuxDay; to: ProvimuxDay };
-  recording: {
-    since: ProvimuxDay | null;
-    persistent: boolean;
-    saved_at: Timestamp | null;
-    folded_days: number;
-  };
+  recording: ProvimuxSavingsRecording;
   prices: {
     currency: 'USD' | (string & {});
-    /** Which rates the estimates use: `base` = each model's base list rate, long-context tiers not applied
-     * (T-116). null when the server does not say: the page then says nothing about tiers. */
-    rates: 'base' | (string & {}) | null;
+    /** `base` (v1 base list rates) or `conditional` (v2 rates captured per receipt); null if omitted. */
+    rates: 'base' | 'conditional' | (string & {}) | null;
     /**
-     * The providers.dev dataset whose summaries price the rows, by the entry each row's answers named;
-     * `dataset_version` null when Provimux holds none. null: a gateway from before prices came by entry, which
-     * priced from OpenRouter's list (`openrouter`).
+     * The providers.dev dataset whose readings price the rows; `dataset_version` is null when
+     * no single catalog covers the range (per-group v2 snapshots appear under `models[].regime`).
      */
     providers_dev: {
       url: string;
       dataset_version: string | null;
       generated_at: Timestamp | null;
     } | null;
-    /** Always empty from a gateway that prices by entry. */
-    openrouter: { url: string; fetched_at: Timestamp | null; models: number; remote: boolean };
-    provimux: { updated: ProvimuxDay | null; models: number };
   };
   totals: ProvimuxSavingsMetrics;
   /** In the order of the request's `group` values. */
@@ -396,8 +468,8 @@ export interface ProvimuxSavingsResponse {
   models_truncated: boolean;
   reported_cost_hosts: string[];
   /**
-   * Requests by the name the client sent (`include=requested_models`, only-my-names round 2): an alias under the
-   * alias, a prefixed name with its prefix, lower case. null when not asked for, or from a gateway without it.
+   * Requests by the name the client sent (`include=requested_models`): an alias under the alias,
+   * a prefixed name with its prefix. null when not asked for, or from a gateway without it.
    */
   requested_models: ProvimuxRequestedModels | null;
 }
@@ -419,10 +491,10 @@ export interface ProvimuxRequestedModels {
   truncated: boolean;
 }
 
-// --- GET /provimux/names (models.only-my-names; design only-my-names.md, section 6) ---------------------------
+// --- GET /provimux/virtual-models (models.only-virtual-models) ----------------------------------------------
 
-/** One account that offers a name, identified as a route of /provimux/model-routes is. */
-export interface ProvimuxNameAccount {
+/** One account that offers a model name, identified as a route of /provimux/model-routes is. */
+export interface ProvimuxVirtualModelAccount {
   auth_index: string | null;
   provider: string;
   /** "oauth" = a subscription login, "apikey" = an API key. */
@@ -433,38 +505,36 @@ export interface ProvimuxNameAccount {
   login: ProvimuxLogin;
 }
 
-/** Who made a name the owner's: an alias row, the `keep` list, or an alias in a login's own file. */
-export type ProvimuxNameSetBy = 'alias' | 'keep' | 'login-file' | (string & {});
+/** What made a name a virtual model: an alias row or `models.only-virtual-models.keep`. */
+export type ProvimuxVirtualModelSetBy = 'alias' | 'keep' | (string & {});
 
-export interface ProvimuxOwnName {
+export interface ProvimuxVirtualModel {
   /** As written where it was set, trimmed; compared exactly (`GPT-5.5` and `gpt-5.5` are two names). */
   name: string;
-  /** `login-file` is no longer given (only-my-names.md 17.1 A); still read from an older gateway. */
-  set_by: ProvimuxNameSetBy[];
+  set_by: ProvimuxVirtualModelSetBy[];
   /** Enabled accounts that register it now; 0 when nothing answers it. */
   accounts: number;
   /**
-   * The ids served through the name that are not the name itself: under an account's prefix ("team-a/opus"), or
-   * with a thinking suffix an account registers as an id ("opus(high)"). Empty from a gateway without it.
+   * The ids served through the virtual model that are not its bare name: under an account's prefix
+   * ("team-a/opus"), or with a thinking suffix an account registers as an id ("opus(high)").
    */
   copies: Array<{ id: string; accounts: number }>;
 }
 
 /**
- * Which rule of models.only-my-names the gateway serves now. A write's answer reflects it once `config_etag` is
- * the write's ETag and `applying` is false.
+ * Which rule of models.only-virtual-models the gateway serves now. A write's answer reflects it once
+ * `config_etag` matches the write's ETag.
  */
-export interface ProvimuxNamesApplied {
+export interface ProvimuxRuleApplied {
   generation: number;
   config_etag: string | null;
-  applying: boolean;
 }
 
-export interface ProvimuxOtherName {
+export interface ProvimuxOtherModel {
   /** As a client sends it, namespace and prefix included. */
   name: string;
   /** Highest priority first. */
-  accounts: ProvimuxNameAccount[];
+  accounts: ProvimuxVirtualModelAccount[];
 }
 
 export interface ProvimuxRefusedName {
@@ -473,9 +543,9 @@ export interface ProvimuxRefusedName {
   last_at: Timestamp;
 }
 
-export interface ProvimuxNamesResponse {
+export interface ProvimuxVirtualModelsResponse {
   observed_at: Timestamp | null;
-  only_my_names: {
+  only_virtual_models: {
     enabled: boolean;
     /** false: the gateway does not decide names itself (Home); nothing is held back. */
     applies: boolean;
@@ -486,13 +556,13 @@ export interface ProvimuxNamesResponse {
    * The rule the answer describes: the one applied now, which after a write stays the one before it until every
    * account has registered again. null from a gateway without the marker.
    */
-  applied: ProvimuxNamesApplied | null;
-  /** Every name the owner set. Sorted by name. */
-  names: ProvimuxOwnName[];
+  applied: ProvimuxRuleApplied | null;
+  /** Every virtual model configured by the owner. Sorted by name. */
+  virtual_models: ProvimuxVirtualModel[];
   /** `keep` entries the gateway ignores: a pattern, empty, or `auto` (`reserved`). The value as written. */
   keep_ignored: Array<{ value: string; reason: 'pattern' | 'empty' | 'reserved' | (string & {}) }>;
-  /** Every other name an enabled account offers: held back while the switch is on, served otherwise. */
-  others: ProvimuxOtherName[];
+  /** Every other model an enabled account offers: held back while the switch is on, served otherwise. */
+  others: ProvimuxOtherModel[];
   /** Requests refused because the name is held back; null while the switch is off or does not apply. */
   refused: {
     since: Timestamp | null;

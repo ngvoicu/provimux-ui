@@ -67,9 +67,9 @@ describe('F-4 the editor', () => {
     );
     expect(aliasInputs.length).toBe(3);
     for (const input of aliasInputs) expect(input).toContain('type="hidden"');
-    expect(html).toContain('1 alias');
+    expect(html).toContain('1 virtual model');
     expect(html).toContain('href="/provimux/models?family=claude"');
-    expect(html).toContain('Set names on the Models page');
+    expect(html).toContain('Set virtual models on the Models page');
     expect(html).toMatch(/→<\/span>opus</);
     // A row without an alias, or with its own name, shows no alias text.
     expect(html).not.toMatch(/→<\/span>claude-sonnet-5</);
@@ -99,12 +99,12 @@ describe('F-4 the editor', () => {
     expect(html).not.toContain('type="hidden"');
     expect(html).toMatch(/<input[^>]*type="text"[^>]*value="opus"/);
     expect(html).not.toContain('/provimux/models');
-    expect(html).not.toContain('Set names on the Models page');
+    expect(html).not.toContain('Set virtual models on the Models page');
   });
 
-  test('no aliases: "No aliases"; the link carries the family, none for a brand that is no family', async () => {
+  test('no virtual models: "No virtual models"; the link carries the family, none for a brand that is no family', async () => {
     await i18n.changeLanguage('en');
-    expect(editor([{ name: 'm', alias: '' }])).toContain('No aliases');
+    expect(editor([{ name: 'm', alias: '' }])).toContain('No virtual models');
     expect(familyOfBrand('openaiCompatibility')).toBe('openai-compatibility');
     expect(familyOfBrand('vertex')).toBe('vertex');
     expect(familyOfBrand('apikeyFun')).toBeNull();

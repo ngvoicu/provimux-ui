@@ -50,8 +50,8 @@ export function applyBody(doc: Doc, path: string, body: unknown): Doc {
     next.oauth = { ...((next.oauth as Doc) ?? {}), 'excluded-models': structuredClone(body) };
     return next;
   }
-  if (path === '/config/models/only-my-names') {
-    next.models = { ...((next.models as Doc) ?? {}), 'only-my-names': structuredClone(body) };
+  if (path === '/config/models/only-virtual-models') {
+    next.models = { ...((next.models as Doc) ?? {}), 'only-virtual-models': structuredClone(body) };
     return next;
   }
   throw new Error(`fakeProxy: unexpected PUT ${path}`);

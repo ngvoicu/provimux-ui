@@ -1,16 +1,15 @@
 {
   "observed_at": "2026-11-24T14:00:00.000Z",
-  "only_my_names": {
+  "only_virtual_models": {
     "enabled": false,
     "applies": true,
     "not_applied": null
   },
   "applied": {
     "generation": 7,
-    "config_etag": "\"owner-1\"",
-    "applying": false
+    "config_etag": "\"owner-1\""
   },
-  "names": [
+  "virtual_models": [
     {
       "name": "claude-opus-5-5",
       "set_by": [

@@ -19,12 +19,12 @@ import { describeServerVersion } from './version';
  */
 
 /** The endpoints probed at login: each decides whether a page is listed. */
-export type ProbedEndpoint = 'modelRoutes' | 'liveLists' | 'modelLists' | 'savings';
+export type ProbedEndpoint = 'modelRoutes' | 'modelLists' | 'savings';
 /**
- * Every endpoint a page reports on. `names` (only-my-names.md 6) is a part of Models, not a page: it is never
- * probed; the Models page learns of it from its own load and hides the switch on a 404.
+ * Every endpoint a page reports on. `virtualModels` is a part of Models and Routing, not a page: it is never
+ * probed; Models and Routing learn of it from their own loads and hide the switch/notes cleanly on a 404.
  */
-export type ProvimuxEndpoint = ProbedEndpoint | 'names';
+export type ProvimuxEndpoint = ProbedEndpoint | 'virtualModels';
 /** What a sidebar item waits for: an endpoint, or `provimux`, the server being Provimux at all. */
 export type NavGate = ProvimuxEndpoint | 'provimux';
 export type PresenceStatus = 'unknown' | 'probing' | 'ready' | 'unsupported' | 'error';
@@ -39,12 +39,10 @@ interface PresenceState {
   /** The connection the entries belong to; null when logged out. */
   key: string | null;
   modelRoutes: PresenceEntry;
-  liveLists: PresenceEntry;
-  /** The successor of liveLists (model-lists.md 5.5); a server without it keeps the live-lists page. */
   modelLists: PresenceEntry;
   savings: PresenceEntry;
-  /** Models' "Serve only my names"; known from the page's own load only. */
-  names: PresenceEntry;
+  /** Models' "Serve only virtual models"; known from the page's own load only. */
+  virtualModels: PresenceEntry;
   /** Probes every endpoint for a connection, unless they were already probed for it. */
   probe: (key: string) => Promise<void>;
   /** A page's own load: success shows the page, a 404 hides it, anything else shows the error. */
@@ -68,7 +66,6 @@ export function presenceOf(outcome: { error?: unknown }): PresenceEntry {
 
 const PROBES: Record<ProbedEndpoint, (client: typeof apiClient) => Promise<unknown>> = {
   modelRoutes: (client) => provimuxApi.probeModelRoutes(client),
-  liveLists: (client) => provimuxApi.liveLists(client),
   modelLists: (client) => provimuxApi.modelLists(client),
   savings: (client) => provimuxApi.probeSavings(client),
 };
@@ -76,20 +73,18 @@ const PROBES: Record<ProbedEndpoint, (client: typeof apiClient) => Promise<unkno
 export const useProvimuxPresence = create<PresenceState>((set, get) => ({
   key: null,
   modelRoutes: UNKNOWN,
-  liveLists: UNKNOWN,
   modelLists: UNKNOWN,
   savings: UNKNOWN,
-  names: UNKNOWN,
+  virtualModels: UNKNOWN,
 
   probe: async (key) => {
     if (get().key === key) return;
     set({
       key,
       modelRoutes: PROBING,
-      liveLists: PROBING,
       modelLists: PROBING,
       savings: PROBING,
-      names: UNKNOWN,
+      virtualModels: UNKNOWN,
     });
     const client = apiClient.captureConnection(() => get().key === key);
     await Promise.all(
@@ -121,10 +116,9 @@ export const useProvimuxPresence = create<PresenceState>((set, get) => ({
     set({
       key: null,
       modelRoutes: UNKNOWN,
-      liveLists: UNKNOWN,
       modelLists: UNKNOWN,
       savings: UNKNOWN,
-      names: UNKNOWN,
+      virtualModels: UNKNOWN,
     }),
 }));
 
@@ -135,7 +129,6 @@ export const isListed = (entry: PresenceEntry): boolean =>
 /** The server has Provimux's console endpoints (one answered 200). */
 export const isProvimuxServer = (state: Pick<PresenceState, ProbedEndpoint>): boolean =>
   state.modelRoutes.status === 'ready' ||
-  state.liveLists.status === 'ready' ||
   state.modelLists.status === 'ready' ||
   state.savings.status === 'ready';
 
@@ -165,7 +158,6 @@ export function useProvimuxPages(): Record<ProbedEndpoint | 'provimux', Presence
   const apiBase = useAuthStore((state) => state.apiBase);
   const serverVersion = useAuthStore((state) => state.serverVersion);
   const modelRoutes = useProvimuxPresence((state) => state.modelRoutes);
-  const liveLists = useProvimuxPresence((state) => state.liveLists);
   const modelLists = useProvimuxPresence((state) => state.modelLists);
   const savings = useProvimuxPresence((state) => state.savings);
   // Also when the entries were reset under a live connection: probe again rather than stay hidden.
@@ -181,6 +173,6 @@ export function useProvimuxPages(): Record<ProbedEndpoint | 'provimux', Presence
     void presence.probe(key);
   }, [connectionStatus, apiBase, serverVersion, probedKey]);
 
-  const probes = { modelRoutes, liveLists, modelLists, savings };
+  const probes = { modelRoutes, modelLists, savings };
   return { ...probes, provimux: provimuxEntry(serverVersion, probes) };
 }

@@ -5,10 +5,13 @@ import type {
   ProvimuxSavingsMetrics,
   ProvimuxSavingsModel,
   ProvimuxSavingsPeriod,
+  ProvimuxSavingsRegime,
   ProvimuxSavingsResponse,
   ProvimuxSavingsRow,
+  ProvimuxSavingsUnitRates,
+  ProvimuxSavingsValuation,
+  ProvimuxSavingsValuations,
 } from '../../api/types';
-import { timeMs } from '../time';
 
 /**
  * What the Savings page derives from one answer, as pure functions (design: Provimux
@@ -49,6 +52,32 @@ export type SavingsAccess = 'oauth' | 'apikey' | 'other';
 export const accessOfKind = (kind: string | undefined): SavingsAccess =>
   kind === 'oauth' ? 'oauth' : kind === 'apikey' ? 'apikey' : 'other';
 
+const ZERO_VALUATION = (): ProvimuxSavingsValuation => ({
+  input: { usd: 0, known_receipts: 0 },
+  output: { usd: 0, known_receipts: 0 },
+  read: { usd: 0, known_receipts: 0 },
+  write: { usd: 0, known_receipts: 0 },
+  total: { usd: 0, known_receipts: 0 },
+  without_cache: { usd: 0, known_receipts: 0 },
+  saved_by_caching: { usd: 0, known_receipts: 0 },
+});
+
+const ZERO_VALUATIONS = (): ProvimuxSavingsValuations => ({
+  listed: ZERO_VALUATION(),
+  charged: ZERO_VALUATION(),
+  reference: ZERO_VALUATION(),
+});
+
+const VALUATION_FIELDS: readonly (keyof ProvimuxSavingsValuation)[] = [
+  'input',
+  'output',
+  'read',
+  'write',
+  'total',
+  'without_cache',
+  'saved_by_caching',
+];
+
 const ZERO_METRICS = (): ProvimuxSavingsMetrics => ({
   requests: 0,
   failures: 0,
@@ -59,12 +88,17 @@ const ZERO_METRICS = (): ProvimuxSavingsMetrics => ({
       cache_write: 0,
       cache_write_5m: 0,
       cache_write_1h: 0,
+      cache_write_30m: 0,
+      cache_write_12h: 0,
       total: 0,
     },
     output: { total: 0, reasoning: 0 },
     unclassified: 0,
   },
   cache_hit_rate: null,
+  receipts: 0,
+  unknown_reasons: {},
+  valuations: ZERO_VALUATIONS(),
   estimate: {
     cost_usd: 0,
     cost_without_cache_usd: 0,
@@ -74,7 +108,13 @@ const ZERO_METRICS = (): ProvimuxSavingsMetrics => ({
     unpriced_tokens: 0,
     floating_requests: 0,
   },
-  reported_cost: { usd: 0, byok_upstream_usd: 0, requests: 0 },
+  reported_cost: {
+    charge_nanodollars: 0,
+    usd: 0,
+    byok_upstream_nanodollars: 0,
+    byok_upstream_usd: 0,
+    requests: 0,
+  },
 });
 
 /** Sums of the counters and amounts of rows (the hit rate is recomputed from the sums). */
@@ -89,14 +129,29 @@ function sumMetrics(rows: readonly ProvimuxSavingsMetrics[]): ProvimuxSavingsMet
     input.cache_write += row.tokens.input.cache_write;
     input.cache_write_5m += row.tokens.input.cache_write_5m;
     input.cache_write_1h += row.tokens.input.cache_write_1h;
+    input.cache_write_30m += row.tokens.input.cache_write_30m;
+    input.cache_write_12h += row.tokens.input.cache_write_12h;
     input.total += row.tokens.input.total;
     sum.tokens.output.total += row.tokens.output.total;
     sum.tokens.output.reasoning += row.tokens.output.reasoning;
     sum.tokens.unclassified += row.tokens.unclassified;
+    sum.receipts += row.receipts;
+    for (const [reason, count] of Object.entries(row.unknown_reasons)) {
+      sum.unknown_reasons[reason] = (sum.unknown_reasons[reason] ?? 0) + count;
+    }
+    for (const bucket of ['listed', 'charged', 'reference'] as const) {
+      for (const field of VALUATION_FIELDS) {
+        sum.valuations[bucket][field].usd += row.valuations[bucket][field].usd;
+        sum.valuations[bucket][field].known_receipts +=
+          row.valuations[bucket][field].known_receipts;
+      }
+    }
     for (const key of Object.keys(sum.estimate) as Array<keyof typeof sum.estimate>) {
       sum.estimate[key] += row.estimate[key];
     }
+    sum.reported_cost.charge_nanodollars += row.reported_cost.charge_nanodollars;
     sum.reported_cost.usd += row.reported_cost.usd;
+    sum.reported_cost.byok_upstream_nanodollars += row.reported_cost.byok_upstream_nanodollars;
     sum.reported_cost.byok_upstream_usd += row.reported_cost.byok_upstream_usd;
     sum.reported_cost.requests += row.reported_cost.requests;
   }
@@ -245,12 +300,12 @@ export const hitRateOf = (metrics: ProvimuxSavingsMetrics): number | null =>
 export type SavingsState =
   | 'nothing_recorded'
   | 'nothing_in_period'
+  | 'integrity_error'
+  | 'partial_coverage'
+  | 'pending_receipts'
   | 'unpriced'
   | 'floating'
   | 'no_prices_held'
-  | 'no_price_list'
-  | 'no_price_list_local'
-  | 'old_price_list'
   | 'negative_saving'
   | 'not_persistent'
   | 'folded_days';
@@ -258,50 +313,54 @@ export type SavingsState =
 const DAY_MS = 86_400_000;
 
 /**
- * Where the prices come from. `providers_dev`: providers.dev, by the entry each row's answers named (the gateway
- * since prices come by entry; `prices.openrouter` is then always empty and says nothing). `openrouter`: OpenRouter's
- * public list, from a gateway that predates `prices.providers_dev`. `none`: no prices held or downloaded yet.
+ * Where the prices come from: `providers_dev` (readings snapshot on `prices.providers_dev` or per-regime
+ * snapshots / recorded v1 entries), or `none` when no prices are held yet.
  */
-export type PriceSource = 'providers_dev' | 'openrouter' | 'none';
+export type PriceSource = 'providers_dev' | 'none';
 
-export function priceSourceOf(data: Pick<ProvimuxSavingsResponse, 'prices'>): PriceSource {
+export function priceSourceOf(
+  data: Pick<ProvimuxSavingsResponse, 'prices' | 'models'>
+): PriceSource {
   const providersDev = data.prices.providers_dev;
-  if (providersDev !== null)
-    return providersDev.dataset_version !== null ? 'providers_dev' : 'none';
-  return data.prices.openrouter.fetched_at !== null ? 'openrouter' : 'none';
+  if (providersDev?.dataset_version) return 'providers_dev';
+  if (
+    data.models.some(
+      (model) => model.regime?.snapshot != null || model.price?.source === 'providers.dev'
+    )
+  ) {
+    return 'providers_dev';
+  }
+  return 'none';
 }
 
 /** The answer comes from a gateway that prices by entry, whatever it holds now. */
 export const pricesByEntry = (data: Pick<ProvimuxSavingsResponse, 'prices'>): boolean =>
   data.prices.providers_dev !== null;
 
-/** OpenRouter's list (an older gateway) is more than a day older than the answer. */
-export function isOldPriceList(data: ProvimuxSavingsResponse): boolean {
-  if (pricesByEntry(data)) return false;
-  const fetched = timeMs(data.prices.openrouter.fetched_at);
-  const observed = timeMs(data.observed_at);
-  return fetched !== null && observed !== null && observed - fetched > DAY_MS;
-}
-
 /** Every state of the answer the page has something to say about, in the order it says it. */
 export function savingsStates(data: ProvimuxSavingsResponse): SavingsState[] {
+  const recordingStates: SavingsState[] = [];
+  if (data.recording.integrity_error) recordingStates.push('integrity_error');
+  if (
+    data.recording.partial ||
+    data.recording.coverage_gap !== null ||
+    data.recording.rejected_submissions > 0
+  ) {
+    recordingStates.push('partial_coverage');
+  }
+  if (data.recording.pending_receipts > 0) recordingStates.push('pending_receipts');
+
   if (data.recording.since === null) {
-    const states: SavingsState[] = ['nothing_recorded'];
+    const states: SavingsState[] = ['nothing_recorded', ...recordingStates];
     if (!data.recording.persistent) states.push('not_persistent');
     return states;
   }
-  const states: SavingsState[] = [];
+  const states: SavingsState[] = [...recordingStates];
   const { totals } = data;
   if (totals.requests === 0) states.push('nothing_in_period');
-  if (pricesByEntry(data)) {
-    // Only when nothing at all can be valued: no dataset held and no request priced (a day keeps the prices it was
-    // valued with, so a recorded day can still be valued without one).
-    if (priceSourceOf(data) === 'none' && totals.estimate.priced_requests === 0)
-      states.push('no_prices_held');
-  } else if (data.prices.openrouter.fetched_at === null) {
-    states.push(data.prices.openrouter.remote ? 'no_price_list' : 'no_price_list_local');
-  } else if (isOldPriceList(data)) {
-    states.push('old_price_list');
+  // Only when nothing at all can be valued: no dataset held and no request priced.
+  if (priceSourceOf(data) === 'none' && totals.estimate.priced_requests === 0) {
+    states.push('no_prices_held');
   }
   if (totals.estimate.unpriced_requests > 0) states.push('unpriced');
   if (totals.estimate.floating_requests > 0) states.push('floating');
@@ -311,31 +370,100 @@ export function savingsStates(data: ProvimuxSavingsResponse): SavingsState[] {
   return states;
 }
 
-/** Models without a price, most tokens first. `~other` is the folded rows, not a model, and is left out. */
+/** Whether a unit-rates block holds at least one numeric rate. */
+export function unitRatesPresent(rates: ProvimuxSavingsUnitRates | null | undefined): boolean {
+  if (!rates) return false;
+  return (
+    rates.input !== null ||
+    rates.output !== null ||
+    rates.cache_read !== null ||
+    Object.values(rates.cache_write).some((value) => value !== null)
+  );
+}
+
+/** Whether a model row has either a legacy v1 price or a v2 regime with known rates. */
+export function modelIsPriced(model: ProvimuxSavingsModel): boolean {
+  if (model.price !== null) return true;
+  if (!model.regime) return false;
+  return (
+    unitRatesPresent(model.regime.rates) || unitRatesPresent(model.regime.reference?.rates)
+  );
+}
+
+/** Models without a price or known regime rates, most tokens first. `~other` is left out. */
 export function unpricedModels(data: ProvimuxSavingsResponse): ProvimuxSavingsModel[] {
   return data.models
-    .filter((model) => model.price === null && model.model !== '~other')
+    .filter((model) => !modelIsPriced(model) && model.model !== '~other')
     .sort((a, b) => b.tokens - a.tokens);
 }
 
-/** The reasons a model is unpriced, as words keys: each known reason, an unknown one as `unknown`, once. */
-export type UnpricedReason = 'no_entry' | 'no_price' | 'prices_not_held' | 'unknown';
+/** The reasons a model or receipt is unpriced/unknown, as known words keys or `unknown`. */
+export type UnpricedReason =
+  | 'no_entry'
+  | 'no_price'
+  | 'prices_not_held'
+  | 'no_reading'
+  | 'no_complete_listed_price'
+  | 'ambiguous_token_breakdown'
+  | 'unknown_write_partition'
+  | 'unclassified_text_partition'
+  | 'unknown_billing_mode'
+  | 'unknown_reference'
+  | 'unknown';
+
+const KNOWN_REASONS: ReadonlySet<string> = new Set<UnpricedReason>([
+  'no_entry',
+  'no_price',
+  'prices_not_held',
+  'no_reading',
+  'no_complete_listed_price',
+  'ambiguous_token_breakdown',
+  'unknown_write_partition',
+  'unclassified_text_partition',
+  'unknown_billing_mode',
+  'unknown_reference',
+]);
+
+export function reasonWordKey(reason: string): UnpricedReason {
+  return KNOWN_REASONS.has(reason) ? (reason as UnpricedReason) : 'unknown';
+}
 
 export function unpricedReasonsOf(
   model: Pick<ProvimuxSavingsModel, 'unpriced_reasons'>
 ): UnpricedReason[] {
-  const known: UnpricedReason[] = ['no_entry', 'no_price', 'prices_not_held'];
   const out: UnpricedReason[] = [];
   for (const reason of model.unpriced_reasons ?? []) {
-    const word = (known as string[]).includes(reason) ? (reason as UnpricedReason) : 'unknown';
+    const word = reasonWordKey(reason);
     if (!out.includes(word)) out.push(word);
   }
   return out;
 }
 
-/** A model of the range is valued from Provimux's own table (an older gateway only). */
-export const usesProvimuxTable = (data: ProvimuxSavingsResponse): boolean =>
-  data.models.some((model) => model.price?.source === 'provimux');
+/** Non-zero unknown reason counts on v2 receipts, highest count first then alphabetical. */
+export function unknownReasonEntries(
+  metrics: Pick<ProvimuxSavingsMetrics, 'unknown_reasons'>
+): Array<[string, number]> {
+  return Object.entries(metrics.unknown_reasons)
+    .filter(([, count]) => count > 0)
+    .sort(([aKey, aCount], [bKey, bCount]) => bCount - aCount || aKey.localeCompare(bKey));
+}
+
+/** The displayable rates of a v2 regime: direct rates first, else API-equivalent reference rates. */
+export function regimeDisplayRates(
+  regime: ProvimuxSavingsRegime
+): { rates: ProvimuxSavingsUnitRates; fromReference: boolean } | null {
+  if (unitRatesPresent(regime.rates) && regime.rates) {
+    return { rates: regime.rates, fromReference: false };
+  }
+  if (unitRatesPresent(regime.reference?.rates) && regime.reference?.rates) {
+    return { rates: regime.reference.rates, fromReference: true };
+  }
+  return null;
+}
+
+/** Whether the answer says rates are conditional (captured per receipt in Savings v2). */
+export const isConditionalRates = (data: Pick<ProvimuxSavingsResponse, 'prices'>): boolean =>
+  data.prices.rates === 'conditional';
 
 /** The server's zone: its name, or its offset when the name is `Local` (or missing). */
 export function zoneLabel(data: Pick<ProvimuxSavingsResponse, 'timezone' | 'utc_offset_seconds'>) {

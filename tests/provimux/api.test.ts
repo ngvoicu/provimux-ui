@@ -1,11 +1,10 @@
 // Provimux's console endpoints (PUI-15/16): the API clients and how answers are read.
-// Fixtures: the contract's example responses, Provimux main 8b943f74,
-// .github/provimux/design/pui13/examples/{model-routes,live-lists}.json, copied verbatim.
+// Fixtures: the contract's example responses copied verbatim.
 import { describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { apiClient } from '../../src/services/api/client';
 import { PROVIMUX_PATHS, errorStatus, provimuxApi } from '../../src/provimux/api/provimuxApi';
-import { readLiveLists, readModelRoutes } from '../../src/provimux/api/normalize';
+import { readModelRoutes, readVirtualModels } from '../../src/provimux/api/normalize';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/${name}.json`, 'utf8'));
@@ -61,15 +60,22 @@ describe('API clients', () => {
     }
   });
 
-  test('live lists, the refresh and the switch use the paths upstream and Provimux define', async () => {
-    const get = spyOn(apiClient, 'get').mockResolvedValue(fixture('live-lists'));
+  test('virtual models, the refresh and the switches use the paths upstream and Provimux define', async () => {
+    const get = spyOn(apiClient, 'get').mockResolvedValue(
+      fixture('models/gateway-virtual-models')
+    );
     const post = spyOn(apiClient, 'post').mockResolvedValue({ changed_providers: null });
     const put = spyOn(apiClient, 'put').mockResolvedValue({ status: 'ok' });
     try {
-      const lists = await provimuxApi.liveLists();
-      expect(get).toHaveBeenLastCalledWith('/provimux/live-lists');
-      expect(lists.enabled).toBe(true);
-      expect(lists.logins).toHaveLength(5);
+      const vm = await provimuxApi.virtualModels();
+      expect(get).toHaveBeenLastCalledWith('/provimux/virtual-models');
+      expect(PROVIMUX_PATHS.virtualModels).toBe('/provimux/virtual-models');
+      expect(vm.only_virtual_models.enabled).toBe(true);
+      expect(vm.virtual_models).toHaveLength(3);
+      expect(vm.applied).toEqual({
+        generation: 7,
+        config_etag: '"3f1c0e5d9a6b47c2a1f0e8d7c6b5a4938271605f4e3d2c1b0a99887766554433"',
+      });
 
       await provimuxApi.refreshModels();
       expect(post).toHaveBeenCalledWith('/models/refresh');
@@ -82,6 +88,10 @@ describe('API clients', () => {
         '/config/oauth/providers/devin/model-level-cooling',
         true
       );
+
+      // The retired live-lists GET is gone from the client.
+      expect('liveLists' in PROVIMUX_PATHS).toBe(false);
+      expect('liveLists' in provimuxApi).toBe(false);
     } finally {
       get.mockRestore();
       post.mockRestore();
@@ -211,32 +221,47 @@ describe('reading answers (05-console-contract.md, section 4)', () => {
     expect(second.priority).toBeNull();
   });
 
-  test('the example live lists', () => {
-    const answer = readLiveLists(fixture('live-lists'));
-    expect(answer.providers).toEqual(['claude', 'codex', 'meta']);
-    const grace = answer.logins[1];
-    expect(grace).toMatchObject({ source: 'live', fetching: false, listed_models: 11 });
-    expect(grace.last_failure).toEqual({
-      at: '2026-11-19T18:02:20.207Z',
-      category: 'http_status',
-      http_status: 529,
+  test('the example virtual-models answer', () => {
+    const answer = readVirtualModels(fixture('models/gateway-virtual-models'));
+    expect(answer.observed_at).toBe('2026-11-25T10:04:11.482Z');
+    expect(answer.only_virtual_models).toEqual({
+      enabled: true,
+      applies: true,
+      not_applied: null,
     });
-    expect(answer.logins[4]).toMatchObject({ provider: 'meta', fetching: true, fetched_at: null });
-    expect(answer.logins[3].disabled).toBe(true);
+    expect(answer.applied).toEqual({
+      generation: 7,
+      config_etag: '"3f1c0e5d9a6b47c2a1f0e8d7c6b5a4938271605f4e3d2c1b0a99887766554433"',
+    });
+    expect(answer.virtual_models.map((item) => [item.name, item.set_by, item.accounts])).toEqual([
+      ['claude-opus-5-5', ['keep'], 3],
+      ['opus', ['alias'], 2],
+      ['work-fast', ['keep'], 1],
+    ]);
+    expect(answer.virtual_models[1].copies).toEqual([
+      { id: 'opus(high)', accounts: 1 },
+      { id: 'team-a/opus', accounts: 1 },
+    ]);
+    expect(answer.keep_ignored).toEqual([{ value: 'claude-*', reason: 'pattern' }]);
+    expect(answer.others[0].accounts).toHaveLength(2);
+    expect(answer.refused.names[0]).toMatchObject({ name: 'claude-opus-4-6', requests: 14 });
   });
 
-  test('a live-lists answer from a newer or broken server degrades to unknowns', () => {
-    const answer = readLiveLists({
-      logins: [{ provider: 'claude', source: 'mirror', last_failure: { category: 'network' } }],
+  test('a virtual-models answer from a newer or broken server degrades to unknowns', () => {
+    const answer = readVirtualModels({
+      virtual_models: [{ name: 'opus', set_by: ['alias', 'future'] }],
     });
-    expect(answer.enabled).toBeNull();
     expect(answer.observed_at).toBeNull();
-    expect(answer.logins[0]).toMatchObject({
-      source: 'mirror',
-      disabled: false,
-      fetching: false,
-      registered_models: null,
-      last_failure: null,
+    expect(answer.only_virtual_models).toEqual({
+      enabled: false,
+      applies: true,
+      not_applied: null,
     });
+    expect(answer.applied).toBeNull();
+    expect(answer.virtual_models).toEqual([
+      { name: 'opus', set_by: ['alias', 'future'], accounts: 0, copies: [] },
+    ]);
+    expect(answer.others).toEqual([]);
+    expect(answer.refused).toBeNull();
   });
 });

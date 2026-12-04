@@ -42,7 +42,6 @@ export function RestartsPage() {
   const serverVersion = useAuthStore((state) => state.serverVersion);
   const probes = {
     modelRoutes: useProvimuxPresence((state) => state.modelRoutes),
-    liveLists: useProvimuxPresence((state) => state.liveLists),
     modelLists: useProvimuxPresence((state) => state.modelLists),
     savings: useProvimuxPresence((state) => state.savings),
   };

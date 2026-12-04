@@ -1,8 +1,6 @@
 import type {
   ProvimuxLimits,
   ProvimuxLiveListFailure,
-  ProvimuxLiveListLogin,
-  ProvimuxLiveListsResponse,
   ProvimuxLogin,
   ProvimuxModel,
   ProvimuxModelListKey,
@@ -13,23 +11,34 @@ import type {
   ProvimuxModelListsResponse,
   ProvimuxModelRoute,
   ProvimuxModelRoutesResponse,
-  ProvimuxNameAccount,
-  ProvimuxNamesApplied,
-  ProvimuxNamesResponse,
+  ProvimuxOtherModel,
   ProvimuxRequestedModels,
-  ProvimuxOtherName,
-  ProvimuxOwnName,
   ProvimuxReasoning,
   ProvimuxRefusedName,
   ProvimuxRecordedCooldown,
+  ProvimuxRuleApplied,
+  ProvimuxVirtualModel,
+  ProvimuxVirtualModelAccount,
+  ProvimuxVirtualModelsResponse,
   ProvimuxSavingsBreakdown,
+  ProvimuxSavingsCoverageGap,
+  ProvimuxSavingsCoveredAmount,
   ProvimuxSavingsDimension,
   ProvimuxSavingsKey,
   ProvimuxSavingsMetrics,
   ProvimuxSavingsModel,
   ProvimuxSavingsPrice,
+  ProvimuxSavingsRecording,
+  ProvimuxSavingsReference,
+  ProvimuxSavingsRegime,
   ProvimuxSavingsResponse,
   ProvimuxSavingsRow,
+  ProvimuxSavingsSnapshot,
+  ProvimuxSavingsStamp,
+  ProvimuxSavingsUnavailablePayload,
+  ProvimuxSavingsUnitRates,
+  ProvimuxSavingsValuation,
+  ProvimuxSavingsValuations,
 } from './types';
 
 /**
@@ -136,7 +145,7 @@ export const readModelRoutes = (value: unknown): ProvimuxModelRoutesResponse => 
   return {
     observed_at: time(rec.observed_at),
     models: list(rec.models, readModel),
-    applied: readNamesApplied(rec.applied),
+    applied: readRuleApplied(rec.applied),
   };
 };
 
@@ -145,32 +154,6 @@ export const readFailure = (value: unknown): ProvimuxLiveListFailure | null => {
   const at = time(value.at);
   if (at === null) return null;
   return { at, category: str(value.category) ?? 'other', http_status: num(value.http_status) };
-};
-
-export const readLiveLogin = (value: unknown): ProvimuxLiveListLogin | null => {
-  if (!isRec(value)) return null;
-  return {
-    auth_index: str(value.auth_index),
-    provider: str(value.provider) ?? 'unknown',
-    login: readLogin(value.login),
-    disabled: value.disabled === true,
-    source: str(value.source) ?? 'unknown',
-    fetching: value.fetching === true,
-    fetched_at: time(value.fetched_at),
-    listed_models: num(value.listed_models),
-    registered_models: num(value.registered_models),
-    last_failure: readFailure(value.last_failure),
-  };
-};
-
-export const readLiveLists = (value: unknown): ProvimuxLiveListsResponse => {
-  const rec = isRec(value) ? value : {};
-  return {
-    observed_at: time(rec.observed_at),
-    enabled: bool(rec.enabled),
-    providers: list(rec.providers, str),
-    logins: list(rec.logins, readLiveLogin),
-  };
 };
 
 /*
@@ -235,7 +218,7 @@ export const readModelLists = (value: unknown): ProvimuxModelListsResponse => {
   const rec = isRec(value) ? value : {};
   const options = isRec(rec.options) ? rec.options : {};
   const builtIn = isRec(rec.built_in) ? rec.built_in : {};
-  const published = isRec(rec.published) ? rec.published : {};
+  const readings = isRec(rec.readings) ? rec.readings : {};
   return {
     observed_at: time(rec.observed_at),
     options: {
@@ -246,13 +229,13 @@ export const readModelLists = (value: unknown): ProvimuxModelListsResponse => {
       dataset_version: str(builtIn.dataset_version),
       generated_at: time(builtIn.generated_at),
     },
-    published: {
-      state: str(published.state) ?? 'unknown',
-      dataset_version: str(published.dataset_version),
-      generated_at: time(published.generated_at),
-      fetched_at: time(published.fetched_at),
-      from_cache: published.from_cache === true,
-      last_failure: readFailure(published.last_failure),
+    readings: {
+      state: str(readings.state) ?? 'unknown',
+      dataset_version: str(readings.dataset_version),
+      generated_at: time(readings.generated_at),
+      fetched_at: time(readings.fetched_at),
+      from_cache: readings.from_cache === true,
+      last_failure: readFailure(readings.last_failure),
     },
     login_types: list(rec.login_types, str),
     logins: list(rec.logins, readModelListLogin),
@@ -313,6 +296,46 @@ const day = (value: unknown): string | null => {
   return text !== null && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
 };
 
+const readCoveredAmount = (value: unknown): ProvimuxSavingsCoveredAmount => {
+  const rec = isRec(value) ? value : {};
+  return {
+    usd: zero(rec.usd),
+    known_receipts: zero(rec.known_receipts),
+  };
+};
+
+const readValuation = (value: unknown): ProvimuxSavingsValuation => {
+  const rec = isRec(value) ? value : {};
+  return {
+    input: readCoveredAmount(rec.input),
+    output: readCoveredAmount(rec.output),
+    read: readCoveredAmount(rec.read),
+    write: readCoveredAmount(rec.write),
+    total: readCoveredAmount(rec.total),
+    without_cache: readCoveredAmount(rec.without_cache),
+    saved_by_caching: readCoveredAmount(rec.saved_by_caching),
+  };
+};
+
+const readValuations = (value: unknown): ProvimuxSavingsValuations => {
+  const rec = isRec(value) ? value : {};
+  return {
+    listed: readValuation(rec.listed),
+    charged: readValuation(rec.charged),
+    reference: readValuation(rec.reference),
+  };
+};
+
+const readUnknownReasons = (value: unknown): Record<string, number> => {
+  if (!isRec(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [reason, count] of Object.entries(value)) {
+    const n = num(count);
+    if (reason !== '' && n !== null && n > 0) out[reason] = n;
+  }
+  return out;
+};
+
 export const readSavingsMetrics = (value: unknown): ProvimuxSavingsMetrics => {
   const rec = isRec(value) ? value : {};
   const tokens = isRec(rec.tokens) ? rec.tokens : {};
@@ -333,12 +356,17 @@ export const readSavingsMetrics = (value: unknown): ProvimuxSavingsMetrics => {
         cache_write: cacheWrite,
         cache_write_5m: zero(input.cache_write_5m),
         cache_write_1h: zero(input.cache_write_1h),
+        cache_write_30m: zero(input.cache_write_30m),
+        cache_write_12h: zero(input.cache_write_12h),
         total: num(input.total) ?? uncached + cacheRead + cacheWrite,
       },
       output: { total: zero(output.total), reasoning: zero(output.reasoning) },
       unclassified: zero(tokens.unclassified),
     },
     cache_hit_rate: num(rec.cache_hit_rate),
+    receipts: zero(rec.receipts),
+    unknown_reasons: readUnknownReasons(rec.unknown_reasons),
+    valuations: readValuations(rec.valuations),
     estimate: {
       cost_usd: zero(estimate.cost_usd),
       cost_without_cache_usd: zero(estimate.cost_without_cache_usd),
@@ -349,7 +377,9 @@ export const readSavingsMetrics = (value: unknown): ProvimuxSavingsMetrics => {
       floating_requests: zero(estimate.floating_requests),
     },
     reported_cost: {
+      charge_nanodollars: zero(reported.charge_nanodollars),
       usd: zero(reported.usd),
+      byok_upstream_nanodollars: zero(reported.byok_upstream_nanodollars),
       byok_upstream_usd: zero(reported.byok_upstream_usd),
       requests: zero(reported.requests),
     },
@@ -395,14 +425,108 @@ export const readSavingsBreakdown = (value: unknown): ProvimuxSavingsBreakdown |
   return { by, rows: list(value.rows, readSavingsRow), truncated: value.truncated === true };
 };
 
+const readSavingsUnitRates = (value: unknown): ProvimuxSavingsUnitRates | null => {
+  if (!isRec(value)) return null;
+  const cacheWrite: Record<string, number | null> = {};
+  if (isRec(value.cache_write)) {
+    for (const [ttl, rate] of Object.entries(value.cache_write)) {
+      if (ttl !== '') cacheWrite[ttl] = num(rate);
+    }
+  }
+  return {
+    input: num(value.input),
+    output: num(value.output),
+    cache_read: num(value.cache_read),
+    cache_write: cacheWrite,
+  };
+};
+
+const readSavingsSnapshot = (value: unknown): ProvimuxSavingsSnapshot | null => {
+  if (!isRec(value)) return null;
+  return {
+    contract_version: num(value.contract_version),
+    dataset_version: str(value.dataset_version),
+    generated_at: time(value.generated_at),
+  };
+};
+
+const readSavingsReference = (value: unknown): ProvimuxSavingsReference | null => {
+  if (!isRec(value)) return null;
+  return {
+    ref: str(value.ref),
+    status: str(value.status) ?? 'unknown',
+    reason: str(value.reason),
+    rates: readSavingsUnitRates(value.rates),
+  };
+};
+
+const readSavingsStamp = (value: unknown): ProvimuxSavingsStamp | null => {
+  if (!isRec(value)) return null;
+  return {
+    source: str(value.source),
+    date: str(value.date),
+  };
+};
+
+export const readSavingsRegime = (value: unknown): ProvimuxSavingsRegime | null => {
+  if (!isRec(value)) return null;
+  return {
+    entry: str(value.entry) ?? '',
+    snapshot: readSavingsSnapshot(value.snapshot),
+    billing: str(value.billing),
+    billing_mode: str(value.billing_mode),
+    basis: str(value.basis) ?? 'unknown',
+    reference: readSavingsReference(value.reference),
+    rates: readSavingsUnitRates(value.rates),
+    stamp: readSavingsStamp(value.stamp),
+  };
+};
+
+const readCoverageGap = (value: unknown): ProvimuxSavingsCoverageGap | null => {
+  if (!isRec(value)) return null;
+  const from = day(value.from);
+  const to = day(value.to);
+  if (from === null || to === null) return null;
+  return { from, to };
+};
+
+export const readSavingsRecording = (value: unknown): ProvimuxSavingsRecording => {
+  const rec = isRec(value) ? value : {};
+  return {
+    since: day(rec.since),
+    persistent: rec.persistent === true,
+    saved_at: time(rec.saved_at),
+    folded_days: zero(rec.folded_days),
+    pending_receipts: zero(rec.pending_receipts),
+    rejected_submissions: zero(rec.rejected_submissions),
+    coverage_gap: readCoverageGap(rec.coverage_gap),
+    partial: rec.partial === true,
+    integrity_error: rec.integrity_error === true,
+  };
+};
+
+/** Decodes an HTTP 503 `{ error, recording }` Savings store outage payload, or returns null. */
+export const readSavingsUnavailable = (error: unknown): ProvimuxSavingsUnavailablePayload | null => {
+  if (!isRec(error)) return null;
+  const status = num(error.status);
+  const body = status === 503 ? error.data : isRec(error.recording) ? error : null;
+  if (!isRec(body) || !isRec(body.recording)) return null;
+  return {
+    error: str(body.error) ?? 'savings store unreachable',
+    recording: readSavingsRecording(body.recording),
+  };
+};
+
 export const readSavingsPrice = (value: unknown): ProvimuxSavingsPrice | null => {
   if (!isRec(value)) return null;
   const input = num(value.input_per_mtok);
   const output = num(value.output_per_mtok);
   if (input === null || output === null) return null;
+  const period = str(value.period);
   return {
     source: str(value.source) ?? 'unknown',
     id: str(value.id) ?? '',
+    ...(period !== null ? { period } : {}),
     match: str(value.match) ?? 'unknown',
     basis: str(value.basis) ?? 'unknown',
     input_per_mtok: input,
@@ -410,6 +534,8 @@ export const readSavingsPrice = (value: unknown): ProvimuxSavingsPrice | null =>
     cache_read_per_mtok: num(value.cache_read_per_mtok),
     cache_write_per_mtok: num(value.cache_write_per_mtok),
     cache_write_1h_per_mtok: num(value.cache_write_1h_per_mtok),
+    cache_write_30m_per_mtok: num(value.cache_write_30m_per_mtok),
+    cache_write_12h_per_mtok: num(value.cache_write_12h_per_mtok),
   };
 };
 
@@ -417,8 +543,11 @@ export const readSavingsModel = (value: unknown): ProvimuxSavingsModel | null =>
   if (!isRec(value)) return null;
   const model = str(value.model);
   if (model === null) return null;
+  const provider = str(value.provider) ?? 'unknown';
   return {
-    provider: str(value.provider) ?? 'unknown',
+    row_id: str(value.row_id) ?? `${provider}/${model}`,
+    regime: readSavingsRegime(value.regime),
+    provider,
     model,
     requests: zero(value.requests),
     tokens: zero(value.tokens),
@@ -434,11 +563,8 @@ export const readSavingsModel = (value: unknown): ProvimuxSavingsModel | null =>
 export const readSavings = (value: unknown): ProvimuxSavingsResponse => {
   const rec = isRec(value) ? value : {};
   const range = isRec(rec.range) ? rec.range : {};
-  const recording = isRec(rec.recording) ? rec.recording : {};
   const prices = isRec(rec.prices) ? rec.prices : {};
-  const openrouter = isRec(prices.openrouter) ? prices.openrouter : {};
   const providersDev = isRec(prices.providers_dev) ? prices.providers_dev : null;
-  const table = isRec(prices.provimux) ? prices.provimux : {};
   const today = day(rec.today) ?? '';
   return {
     observed_at: time(rec.observed_at),
@@ -450,12 +576,7 @@ export const readSavings = (value: unknown): ProvimuxSavingsResponse => {
       from: day(range.from) ?? today,
       to: day(range.to) ?? today,
     },
-    recording: {
-      since: day(recording.since),
-      persistent: recording.persistent === true,
-      saved_at: time(recording.saved_at),
-      folded_days: zero(recording.folded_days),
-    },
+    recording: readSavingsRecording(rec.recording),
     prices: {
       currency: str(prices.currency) ?? 'USD',
       rates: str(prices.rates),
@@ -466,13 +587,6 @@ export const readSavings = (value: unknown): ProvimuxSavingsResponse => {
             generated_at: time(providersDev.generated_at),
           }
         : null,
-      openrouter: {
-        url: str(openrouter.url) ?? '',
-        fetched_at: time(openrouter.fetched_at),
-        models: zero(openrouter.models),
-        remote: openrouter.remote !== false,
-      },
-      provimux: { updated: day(table.updated), models: zero(table.models) },
     },
     totals: readSavingsMetrics(rec.totals),
     breakdowns: list(rec.breakdowns, readSavingsBreakdown),
@@ -497,9 +611,9 @@ export const readRequestedModels = (value: unknown): ProvimuxRequestedModels | n
   };
 };
 
-// --- GET /provimux/names ------------------------------------------------------------------------------------
+// --- GET /provimux/virtual-models ---------------------------------------------------------------------------
 
-export const readNameAccount = (value: unknown): ProvimuxNameAccount | null => {
+export const readVirtualModelAccount = (value: unknown): ProvimuxVirtualModelAccount | null => {
   if (!isRec(value)) return null;
   return {
     auth_index: str(value.auth_index),
@@ -511,7 +625,7 @@ export const readNameAccount = (value: unknown): ProvimuxNameAccount | null => {
   };
 };
 
-const readOwnName = (value: unknown): ProvimuxOwnName | null => {
+const readVirtualModel = (value: unknown): ProvimuxVirtualModel | null => {
   if (!isRec(value)) return null;
   const name = str(value.name);
   if (name === null) return null;
@@ -528,25 +642,24 @@ const readOwnName = (value: unknown): ProvimuxOwnName | null => {
 };
 
 /**
- * The only-my-names marker. Without one (a gateway older than it), null: the page then cannot tell an answer from
- * before a write and reads again on its own clock. A generation that is not a number makes it unreadable too.
+ * The rule-applied marker. Without one (a gateway older than it), null: the page then cannot tell an answer
+ * from before a write and reads again on its own clock. A generation that is not a number makes it unreadable too.
  */
-export const readNamesApplied = (value: unknown): ProvimuxNamesApplied | null => {
+export const readRuleApplied = (value: unknown): ProvimuxRuleApplied | null => {
   if (!isRec(value)) return null;
   const generation = num(value.generation);
   if (generation === null) return null;
   return {
     generation,
     config_etag: str(value.config_etag),
-    applying: value.applying === true,
   };
 };
 
-const readOtherName = (value: unknown): ProvimuxOtherName | null => {
+const readOtherModel = (value: unknown): ProvimuxOtherModel | null => {
   if (!isRec(value)) return null;
   const name = str(value.name);
   if (name === null) return null;
-  return { name, accounts: list(value.accounts, readNameAccount) };
+  return { name, accounts: list(value.accounts, readVirtualModelAccount) };
 };
 
 const readRefusedName = (value: unknown): ProvimuxRefusedName | null => {
@@ -558,27 +671,27 @@ const readRefusedName = (value: unknown): ProvimuxRefusedName | null => {
 };
 
 /**
- * The names and the state of models.only-my-names. A state the console cannot read is taken as off; an unknown
- * reason for not applying is kept as it came (the page then treats the switch as not applying).
+ * Virtual models and the state of models.only-virtual-models. A state the console cannot read is taken as off;
+ * an unknown reason for not applying is kept as it came (the page then treats the switch as not applying).
  */
-export const readNames = (value: unknown): ProvimuxNamesResponse => {
+export const readVirtualModels = (value: unknown): ProvimuxVirtualModelsResponse => {
   const rec = isRec(value) ? value : {};
-  const state = isRec(rec.only_my_names) ? rec.only_my_names : {};
+  const state = isRec(rec.only_virtual_models) ? rec.only_virtual_models : {};
   const refused = isRec(rec.refused) ? rec.refused : null;
   return {
     observed_at: time(rec.observed_at),
-    only_my_names: {
+    only_virtual_models: {
       enabled: state.enabled === true,
       applies: state.applies !== false,
       not_applied: state.applies === false ? (str(state.not_applied) ?? 'unknown') : null,
     },
-    applied: readNamesApplied(rec.applied),
-    names: list(rec.names, readOwnName),
+    applied: readRuleApplied(rec.applied),
+    virtual_models: list(rec.virtual_models, readVirtualModel),
     keep_ignored: list(rec.keep_ignored, (item) => {
       if (!isRec(item) || typeof item.value !== 'string') return null;
       return { value: item.value, reason: str(item.reason) ?? 'unknown' };
     }),
-    others: list(rec.others, readOtherName),
+    others: list(rec.others, readOtherModel),
     refused: refused
       ? {
           since: time(refused.since),
