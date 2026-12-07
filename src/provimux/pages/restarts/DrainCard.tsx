@@ -56,7 +56,8 @@ const drainOf = (snapshot: Snapshot) =>
 /**
  * `server.restart-drain-seconds`, as `GET /provimux/restart-drain` reports it: the wait the running gateway uses, what
  * the file says, the default and the bounds. A control only where that path answers: the switch turns the wait off (0)
- * or back to the default (the key removed); the slider sets a number, saved with its own button.
+ * or back to the default (the key removed); the slider sets a number, saved with its own button. The card states the
+ * wait first; what the wait does not cover is folded under that statement.
  */
 export function DrainCard(props: DrainCardProps) {
   const { drain, writable, kind, version, busy, message, onWrite } = props;
@@ -266,9 +267,22 @@ export function DrainCard(props: DrainCardProps) {
         {fileKnown ? <Provenance set={state.set} /> : null}
       </div>
 
-      <p className={shared.featureText}>
-        {on ? t('provimux.restarts.drain_on_text') : t('provimux.restarts.drain_off_text')}
-      </p>
+      <div className={styles.statement}>
+        <p className={shared.featureText}>
+          {on ? t('provimux.restarts.drain_on_text') : t('provimux.restarts.drain_off_text')}
+        </p>
+        <details className={styles.disclosure}>
+          <summary>{t('provimux.restarts.drain_details_label')}</summary>
+          {on ? (
+            <ul>
+              <li>{t('provimux.restarts.drain_limits')}</li>
+              <li>{t('provimux.restarts.service_note')}</li>
+            </ul>
+          ) : (
+            <p>{t('provimux.restarts.service_note')}</p>
+          )}
+        </details>
+      </div>
       {!state.set && fileKnown ? (
         <p className={shared.featureNote}>{t('provimux.restarts.drain_default_note')}</p>
       ) : null}
@@ -357,10 +371,6 @@ export function DrainCard(props: DrainCardProps) {
       ) : null}
 
       <CardStatus message={message} />
-
-      <div className={styles.footnotes}>
-        <p>{t('provimux.restarts.service_note')}</p>
-      </div>
     </section>
   );
 }

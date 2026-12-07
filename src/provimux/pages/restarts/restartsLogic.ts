@@ -19,9 +19,8 @@ export interface Release {
 }
 
 /**
- * The first Provimux release with both state paths: the console shows and changes the two settings from it. Being
- * prepared under this number; change it here if the release gets another one (null makes the page say "a newer
- * Provimux").
+ * The first Provimux release with both state paths: the console shows and changes the two settings from it (null would
+ * make the page say "a newer Provimux").
  */
 export const STATE_SINCE: Release | null = { base: [8, 1, 7], pmx: 4, label: '8.1.7-pmx.4' };
 

@@ -24,6 +24,12 @@ const CONVERSATION_KEYS = {
   unread: 'step_back_unread',
 } as const;
 
+/** A step's conditions, on a second line under its statement. */
+const CONVERSATION_NOTES: Partial<Record<keyof typeof CONVERSATION_KEYS, string>> = {
+  kept: 'step_back_kept_note',
+  'in-use': 'step_back_in_use_note',
+};
+
 /**
  * The page's answer first: the next restart in three steps, each saying only what the page could read. A step is
  * green only on the gateway's word; what it does not report, or what could not be read, is said as such, never green.
@@ -45,7 +51,15 @@ export function NextRestart({ drain, persist }: NextRestartProps) {
             ? t('provimux.common.loading')
             : t('provimux.restarts.step_answers_unread');
 
-  const steps: Array<{ key: string; title: string; text: string; tone: Tone; meter?: boolean }> = [
+  const backNote = persist.kind === 'loading' ? undefined : CONVERSATION_NOTES[conversations];
+  const steps: Array<{
+    key: string;
+    title: string;
+    text: string;
+    note?: string;
+    tone: Tone;
+    meter?: boolean;
+  }> = [
     {
       key: 'stop',
       title: t('provimux.restarts.step_stop'),
@@ -66,6 +80,7 @@ export function NextRestart({ drain, persist }: NextRestartProps) {
         persist.kind === 'loading'
           ? t('provimux.common.loading')
           : t(`provimux.restarts.${CONVERSATION_KEYS[conversations]}`),
+      note: backNote ? t(`provimux.restarts.${backNote}`) : undefined,
       tone: STEP_TONES[conversations],
     },
   ];
@@ -104,6 +119,7 @@ export function NextRestart({ drain, persist }: NextRestartProps) {
                 </span>
               ) : null}
               <p className={styles.stepText}>{step.text}</p>
+              {step.note ? <p className={styles.stepNote}>{step.note}</p> : null}
             </div>
           </li>
         ))}
