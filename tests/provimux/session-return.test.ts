@@ -216,7 +216,9 @@ describe('Save time', () => {
     gw.setRouting({ 'request-retry': 2 });
     const outcome = await saveTime('8', drawn, gw.io);
     expect(gw.file()).toEqual({ 'cold-after': '6m' });
-    expect(outcome.line.text).toContain('The configuration file changed since this page read it');
+    expect(outcome.line.text).toContain(
+      'Nothing was written: the configuration file changed since this page read it'
+    );
     expect(outcome.landed).toBe(false);
   });
 
