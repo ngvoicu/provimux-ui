@@ -376,11 +376,13 @@ describe('the drain card shows only what GET /provimux/restart-drain reports', (
     expect(text(drainCard(drainOf(DRAIN.ten)))).toContain('Up to 10 seconds');
     const clamped = text(drainCard(drainOf(DRAIN.clamped)));
     expect(clamped).toContain('Up to 30 seconds');
-    expect(clamped).toContain('The configuration file says 45; the gateway uses 30');
+    expect(clamped).toContain(
+      'The gateway uses 30, the nearest value it takes (0 to 30); the configuration file says 45.'
+    );
     const long = text(drainCard(drainOf(DRAIN.shutdown60)));
     expect(long).toContain('Up to 30 seconds');
     expect(long).toContain(
-      'The gateway ends a stop after at most 30 seconds, so it waits 30 seconds at most.'
+      'The gateway waits 30 seconds at most: it ends any stop within 30 seconds.'
     );
     // The slider's "default" mark stands at the default the path reports (28), not at a fixed 25.
     const card28 = drainCard(drainOf(DRAIN.shutdown28));
@@ -397,10 +399,10 @@ describe('the drain card shows only what GET /provimux/restart-drain reports', (
     for (const refused of [DRAIN.quoted, DRAIN.float]) {
       const card = text(drainCard(drainOf(refused)));
       expect(card).toContain(
-        `The configuration file says ${refused.written}, which the gateway refuses.`
+        `The configuration file holds a value the gateway refuses: ${refused.written}. Save a value here to replace it.`
       );
       expect(card).toContain(
-        'While the file holds it, the gateway keeps its last valid wait, shown above, and a restart with this file fails to start.'
+        'Until then the gateway keeps its last valid wait, shown above, and a restart with this file fails to start.'
       );
       expect(card).not.toContain('until it restarts');
       expect(card).toContain('Up to 10 seconds');
@@ -429,8 +431,12 @@ describe('the drain card shows only what GET /provimux/restart-drain reports', (
     expect(tag).not.toContain('type="checkbox"');
     expect(tag).not.toContain('type="range"');
     const words = text(tag);
-    expect(words).toContain('This Provimux (8.1.7-⁠pmx.3) has this setting but does not report it');
-    expect(words).toContain('set server.restart-drain-seconds in its configuration file');
+    expect(words).toContain(
+      "Set server.restart-drain-seconds in the gateway's configuration file."
+    );
+    expect(words).toContain(
+      'This Provimux (8.1.7-⁠pmx.3) has the setting but does not report it, so the console cannot show or change it.'
+    );
     expect(words).toContain('The console shows and changes it from Provimux 8.1.7-\u2060pmx.4.');
     expect(words).not.toMatch(/\d+ seconds?/);
     expect(text(drainCard({ kind: 'absent' }, '8.1.7-pmx.2'))).toContain(
@@ -440,7 +446,7 @@ describe('the drain card shows only what GET /provimux/restart-drain reports', (
       'is not Provimux'
     );
     expect(text(drainCard({ kind: 'absent' }, 'dev'))).toContain(
-      'This gateway does not report this setting'
+      'The console cannot show or change this setting: the gateway does not report it.'
     );
   });
 
@@ -507,14 +513,18 @@ describe('conversations: the card and the summary say what the state reports, ne
     expect(inEffect).toBe('Saved. The gateway reports it in effect.');
     const card = text(persistCard(persistOf(UNSET_ON)));
     expect(card).toContain(
-      'At the next start, conversations that send their own session id go back to the account they were on, if the gateway still recognises it'
+      'After a restart, conversations go back to the account they were on, so the provider can read their prompt cache again.'
+    );
+    // Every condition of that statement is still on the page, folded under it.
+    expect(card).toContain(
+      'a conversation that sends its own session id goes back to its account if the gateway still recognises that account and the binding has not expired'
     );
     expect(card).toContain(
-      'so the provider can read their prompt cache again, if it still holds it'
+      'The provider can then read its prompt cache again, if it still holds it.'
     );
     expect(card).not.toContain('usually');
     expect(card).toContain(
-      'for the conversations and accounts it can recognise; the counts below say how many were left out'
+      'for the conversations and accounts the gateway can recognise. The counts below say how many were left out.'
     );
     expect(card).toContain(
       'Not restored: a conversation without its own session id on a gateway with client keys'
@@ -541,14 +551,19 @@ describe('conversations: the card and the summary say what the state reports, ne
       )
     );
     expect(summary).toContain(
-      'The page cannot tell: this gateway does not report what it keeps across a restart.'
+      'Unknown: this gateway does not report what it keeps across a restart.'
     );
     expect(summary).toContain('This gateway does not report how long it waits.');
     expect(summary).not.toContain('Session affinity');
     const busy = text(
       html(createElement(NextRestart, { drain: drainOf(DRAIN.ten), persist: inUse }))
     );
-    expect(busy).toContain("Another Provimux on the same store holds the snapshot's lock");
+    expect(busy).toContain(
+      "This gateway cannot save right now: another Provimux on the same store holds the snapshot's lock."
+    );
+    expect(busy).toContain(
+      'At its start it still restores what is valid, from a snapshot it can authenticate.'
+    );
     expect(busy).not.toContain('routing picks');
     // A file the gateway could not remove after the switch was turned off: the card says so.
     const leftover = normalizePersist({
@@ -582,7 +597,7 @@ describe('conversations: the card and the summary say what the state reports, ne
         html(createElement(NextRestart, { drain: snapshot.drain, persist: snapshot.persist }))
       );
       expect(summary).toContain(
-        'The page cannot tell: this gateway does not report what it keeps across a restart.'
+        'Unknown: this gateway does not report what it keeps across a restart.'
       );
       expect(summary).not.toContain('Session affinity');
       expect(summary).not.toContain('routing picks');
@@ -608,8 +623,97 @@ describe('conversations: the card and the summary say what the state reports, ne
     const counted = normalizePersist({ ...UNSET_ON, left_out_no_account_identity: 3 })!;
     expect(counted.leftOutNoIdentity).toBe(3);
     expect(text(persistCard({ kind: 'ready', state: counted }))).toContain(
-      '3 left out: their accounts have no identity the gateway can recognise after a restart.'
+      '3 left out: their accounts cannot be recognised after a restart.'
     );
+  });
+
+  test('plain words: the statement comes first, and its conditions stay on the page under it', async () => {
+    await i18n.changeLanguage('en');
+    /** The words of each disclosure in a card, by its summary. */
+    const folded = (markup: string) =>
+      new Map(
+        [...markup.matchAll(/<details[^>]*><summary>([^<]*)<\/summary>(.*?)<\/details>/g)].map(
+          ([, summary, body]) => [text(summary), text(body)] as const
+        )
+      );
+    // The summary: one plain sentence, then the four conditions on a second line of their own.
+    const kept = html(
+      createElement(NextRestart, { drain: drainOf(DRAIN.unset), persist: persistOf(UNSET_ON) })
+    );
+    const statement =
+      'Conversations go back to the account they were on, so the provider can read their prompt cache again.';
+    const conditions =
+      "Needs a conversation's own session id, an account the gateway still recognises, a binding that has not expired, and a cache the provider still holds.";
+    expect(text(kept)).toContain(`${statement} ${conditions}`);
+    expect(kept.replace(/&#x27;/g, "'")).toMatch(
+      new RegExp(`<p[^>]*>${statement}</p><p[^>]*>${conditions}</p>`)
+    );
+    // A step without conditions gets no second line.
+    const notKept = persistOf({
+      ...UNSET_ON,
+      setting: false,
+      set: true,
+      in_effect: false,
+      reason: 'switch-off',
+    });
+    expect(conversationsStep(notKept)).toBe('not-kept');
+    const lines = (markup: string) => [...markup.matchAll(/<p[ >]/g)].length;
+    expect(
+      lines(html(createElement(NextRestart, { drain: drainOf(DRAIN.unset), persist: notKept })))
+    ).toBe(lines(kept) - 1);
+
+    // Let answers finish: what the wait does not cover is folded under the statement, with a name of its own.
+    const drainOn = drainCard(drainOf(DRAIN.unset));
+    expect(text(drainOn)).toContain(
+      'When it stops, the gateway waits up to this long for HTTP answers in flight to finish. The wait ends as soon as they are done.'
+    );
+    const limits = folded(drainOn).get('Limits of the wait');
+    expect(limits).toContain(
+      'Not waited for: answers over a Responses WebSocket connection or through the AI Studio relay.'
+    );
+    expect(limits).toContain('The program that stops the gateway must allow this long too.');
+    expect(limits).toContain("Homebrew's service allows 40 seconds (Homebrew 6.0.13 or newer).");
+    expect(limits).toContain(
+      'Docker allows 10 seconds unless given more: docker stop -t 40, or stop_grace_period: 40s in Compose.'
+    );
+    // Turned off, nothing is waited for: the service's own limit is still there to read before turning it on.
+    const offLimits = folded(drainCard(drainOf(DRAIN.zero))).get('Limits of the wait');
+    expect(offLimits).toContain('The program that stops the gateway must allow this long too.');
+    expect(offLimits).not.toContain('Not waited for');
+
+    // Keep conversations: what is saved, what comes back and what does not, folded under the statement.
+    const persistOn = persistCard(persistOf(UNSET_ON));
+    const comesBack = folded(persistOn).get('What comes back, and what does not');
+    expect(comesBack).toContain('Saved: which account each conversation is on');
+    expect(comesBack).toContain('At the next start, a conversation that sends its own session id');
+    expect(comesBack).toContain(
+      'Not restored: a conversation without its own session id on a gateway with client keys, and accounts the gateway cannot recognise after a restart, such as a Kimi login, an AI Studio connection or a login a plugin made.'
+    );
+    expect(folded(persistOn).has('Where it is kept')).toBe(true);
+    // Not in effect, the card makes no such statement, so there is nothing to fold.
+    const blocked = persistCard(
+      persistOf({ ...UNSET_ON, in_effect: false, reason: 'kv-store-off' })
+    );
+    expect(folded(blocked).has('What comes back, and what does not')).toBe(false);
+    expect(text(blocked)).toContain(
+      "The gateway cannot save conversations' accounts: its local storage is turned off (server.kv-store.disabled)."
+    );
+
+    // Each disclosure is a native one (keyboard and screen reader for free) and is named in every language.
+    const names = new Set<string>();
+    for (const language of ['en', 'ko', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW']) {
+      await i18n.changeLanguage(language);
+      for (const markup of [drainCard(drainOf(DRAIN.unset)), persistCard(persistOf(UNSET_ON))]) {
+        for (const [summary, body] of folded(markup)) {
+          expect(summary.trim()).not.toBe('');
+          expect(summary).not.toContain('provimux.restarts.');
+          expect(body).not.toContain('provimux.restarts.');
+          names.add(`${language}: ${summary}`);
+        }
+      }
+    }
+    expect(names.size).toBe(7 * 3);
+    await i18n.changeLanguage('en');
   });
 
   test('every control names a description that is on the page', async () => {

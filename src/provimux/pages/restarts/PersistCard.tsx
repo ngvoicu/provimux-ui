@@ -52,7 +52,8 @@ const checkPersist =
  * `routing.session-affinity-persist`, read from its state path only (the config path answers 404 when the file does
  * not set it, and unset is on). Off writes `false`; on removes the key, its default. The card says what the gateway
  * reports, never more: in effect means conversations that send their own session id are put back on their account
- * when that account is still recognised and the binding has not expired.
+ * when that account is still recognised and the binding has not expired. The card says the plain statement first and
+ * keeps every one of those conditions on the page, folded under it.
  */
 export function PersistCard(props: PersistCardProps) {
   const { persist, writable, kind, version, busy, message, onWrite } = props;
@@ -168,10 +169,17 @@ export function PersistCard(props: PersistCardProps) {
       </div>
 
       {state.inEffect ? (
-        <>
+        <div className={styles.statement}>
           <p className={shared.featureText}>{t('provimux.restarts.persist_on_text')}</p>
-          <p className={shared.featureNote}>{t('provimux.restarts.persist_limits')}</p>
-        </>
+          <details className={styles.disclosure}>
+            <summary>{t('provimux.restarts.persist_details_label')}</summary>
+            <ul>
+              <li>{t('provimux.restarts.persist_details_scope')}</li>
+              <li>{t('provimux.restarts.persist_details_restore')}</li>
+              <li>{t('provimux.restarts.persist_limits')}</li>
+            </ul>
+          </details>
+        </div>
       ) : !state.setting ? (
         <>
           <p className={shared.featureText}>{t('provimux.restarts.persist_off_text')}</p>
@@ -264,7 +272,7 @@ export function PersistCard(props: PersistCardProps) {
       <CardStatus message={message} />
 
       {state.snapshot ? (
-        <details className={styles.files}>
+        <details className={`${styles.disclosure} ${styles.files}`}>
           <summary>{t('provimux.restarts.files_label')}</summary>
           <code>{t('provimux.restarts.files_snapshot', { path: state.snapshot })}</code>
           {state.key ? <code>{t('provimux.restarts.files_key', { path: state.key })}</code> : null}
