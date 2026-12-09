@@ -11,7 +11,11 @@ import {
   IconTimer,
   IconX,
 } from '@/components/ui/icons';
-import type { ProvimuxModelRoutesResponse, ProvimuxRecordedCooldown } from '../../api/types';
+import type {
+  ProvimuxModelRoutesResponse,
+  ProvimuxOtherModel,
+  ProvimuxRecordedCooldown,
+} from '../../api/types';
 import { IconExcluded, IconLiveLists } from '../../components/ProvimuxIcons';
 import type { Exclusion } from '../excluded/exclusions';
 import { placeInline } from '../excluded/labels';
@@ -41,6 +45,8 @@ export interface NameCardProps {
   draft: AliasDraft;
   entries: readonly AliasEntry[];
   routes: ProvimuxModelRoutesResponse | null;
+  /** Registered models from `/provimux/virtual-models` `others` (includes held-back login models). */
+  others?: readonly ProvimuxOtherModel[] | null;
   /** The proxy reports its routes: lines carry an order and a "not served now". */
   routesKnown: boolean;
   offsetMs: number;
@@ -270,6 +276,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
           draft={props.draft}
           entries={props.entries}
           routes={props.routes}
+          others={props.others}
           edit={props.edit}
           onRenamed={props.onRenamed}
           onClose={props.onToggle}

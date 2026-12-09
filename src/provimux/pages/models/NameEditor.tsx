@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { IconInfo, IconLock, IconPlus, IconSearch, IconX } from '@/components/ui/icons';
-import type { ProvimuxModelRoutesResponse } from '../../api/types';
+import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/types';
 import { changeRow, draftEntries, removeRow } from '../aliases/draft';
 import type { AliasDraft, AliasEntry, AliasRow } from '../aliases/types';
 import {
@@ -58,6 +58,7 @@ function SourceLine({ entry, upstream }: { entry: AliasEntry | undefined; upstre
 function ModelPicker({
   draft,
   routes,
+  others,
   name,
   exclude,
   onPick,
@@ -65,6 +66,8 @@ function ModelPicker({
 }: {
   draft: AliasDraft;
   routes: ProvimuxModelRoutesResponse | null;
+  /** Registered models from `/provimux/virtual-models` `others` (includes held-back login models). */
+  others?: readonly ProvimuxOtherModel[] | null;
   /** The name the models go under (decides what is already under it). */
   name: string;
   exclude: ReadonlySet<string>;
@@ -80,10 +83,10 @@ function ModelPicker({
   // is offered last, with why.
   const candidates = useMemo(
     () =>
-      candidatesFor(draft, routes, nameKey(name)).filter(
+      candidatesFor(draft, routes, nameKey(name), others).filter(
         (c) => !exclude.has(c.key) && c.blocked !== 'in-name'
       ),
-    [draft, routes, name, exclude]
+    [draft, routes, name, others, exclude]
   );
   const listless = useMemo(() => listlessKeys(draft), [draft]);
   const words = query.trim() ? query.toLowerCase().split(/\s+/).filter(Boolean) : null;
@@ -301,6 +304,7 @@ export function NameEditor({
   draft,
   entries,
   routes,
+  others,
   edit,
   onRenamed,
   onClose,
@@ -309,6 +313,8 @@ export function NameEditor({
   draft: AliasDraft;
   entries: readonly AliasEntry[];
   routes: ProvimuxModelRoutesResponse | null;
+  /** Registered models from `/provimux/virtual-models` `others` (includes held-back login models). */
+  others?: readonly ProvimuxOtherModel[] | null;
   edit: Edit;
   onRenamed: (to: string) => void;
   onClose: () => void;
@@ -393,6 +399,7 @@ export function NameEditor({
         <ModelPicker
           draft={draft}
           routes={routes}
+          others={others}
           name={item.name}
           exclude={new Set()}
           onPick={(candidate) => edit((d) => addToName(d, candidate, item.name))}
@@ -427,6 +434,7 @@ export function NameEditor({
 export function NameComposer({
   draft,
   routes,
+  others,
   seed,
   existing,
   onCancel,
@@ -434,6 +442,8 @@ export function NameComposer({
 }: {
   draft: AliasDraft;
   routes: ProvimuxModelRoutesResponse | null;
+  /** Registered models from `/provimux/virtual-models` `others` (includes held-back login models). */
+  others?: readonly ProvimuxOtherModel[] | null;
   /** The names on the page (`nameKey`): a name typed that is among them takes the models in. */
   existing: ReadonlySet<string>;
   /** A candidate's key to start with ("Name it" on a model). */
@@ -447,7 +457,10 @@ export function NameComposer({
   const [picked, setPicked] = useState<string[]>(seed ? [seed] : []);
   const entries = useMemo(() => new Map(draftEntries(draft).map((e) => [e.id, e])), [draft]);
   const key = nameKey(name);
-  const all = useMemo(() => candidatesFor(draft, routes, key), [draft, routes, key]);
+  const all = useMemo(
+    () => candidatesFor(draft, routes, key, others),
+    [draft, routes, key, others]
+  );
   const byKey = new Map(all.map((candidate) => [candidate.key, candidate]));
   const chosen = picked.map((k) => byKey.get(k)).filter((c): c is Candidate => c !== undefined);
   const blocked = chosen.filter((candidate) => candidate.blocked);
@@ -532,6 +545,7 @@ export function NameComposer({
         <ModelPicker
           draft={draft}
           routes={routes}
+          others={others}
           name={name}
           exclude={new Set(picked)}
           requireName={false}

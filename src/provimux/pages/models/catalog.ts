@@ -18,6 +18,7 @@ import type {
   ProvimuxModelListsResponse,
   ProvimuxModelRoute,
   ProvimuxModelRoutesResponse,
+  ProvimuxOtherModel,
   ProvimuxRecordedCooldown,
   ProvimuxModelUsage,
 } from '../../api/types';
@@ -948,14 +949,16 @@ const loginLocked = (draft: AliasDraft, entry: LoginEntry) =>
   entry.unread || loginMapUnread(draft.base);
 
 /**
- * What can go under a name: every model each login type serves (from the routes), and every model each
- * API key lists, minus the login types' own aliases. A key without a model list offers nothing (its first
+ * What can go under a name: every model each login type serves (from the routes) plus held-back
+ * subscription models from `/provimux/virtual-models` (`others`), and every model each API key
+ * lists, minus the login types' own aliases. A key without a model list offers nothing (its first
  * alias would replace its built-in list); a key turned off neither.
  */
 export function candidatesFor(
   draft: AliasDraft,
   routes: ProvimuxModelRoutesResponse | null,
-  targetKey: string
+  targetKey: string,
+  others?: readonly ProvimuxOtherModel[] | null
 ): Candidate[] {
   const entries = draftEntries(draft);
   const out: Candidate[] = [];
@@ -1002,6 +1005,15 @@ export function candidatesFor(
             route.kind === 'oauth' && normalizeOAuthProviderKey(route.provider) === entry.channel
         );
         if (served && !aliases.has(nameKey(model.id))) models.add(model.id);
+      }
+      for (const other of others ?? []) {
+        if (!other.name.trim()) continue;
+        const offered = other.accounts.some(
+          (account) =>
+            account.kind === 'oauth' &&
+            normalizeOAuthProviderKey(account.provider) === entry.channel
+        );
+        if (offered && !aliases.has(nameKey(other.name))) models.add(other.name);
       }
       for (const row of draft.rows) {
         if (row.entryId === entry.id && row.upstream.trim()) models.add(row.upstream.trim());
