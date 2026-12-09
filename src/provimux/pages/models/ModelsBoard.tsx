@@ -146,6 +146,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const { details } = props;
   // "Serve only virtual models": which models the gateway counts as virtual (alias rows + keep), and the rest.
   const namesAnswer = props.names?.answer ?? null;
+  const candidateOthers = namesAnswer?.others ?? null;
   const setting = useMemo(() => readSetting(draft.base.document), [draft.base.document]);
   const setNames = useMemo(
     () => (namesAnswer ? setNamesOf(namesAnswer, setting) : undefined),
@@ -407,7 +408,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
 
   /** The model "Name it" starts the composer with: the name's first route that has a source here. */
   const seedOf = (named: NameItem): string | null =>
-    candidatesFor(draft, routes, '').find((candidate) =>
+    candidatesFor(draft, routes, '', candidateOthers).find((candidate) =>
       named.lines.some(
         (line) =>
           line.entryId === candidate.entryId && line.upstream === candidate.upstream && !line.off
@@ -424,6 +425,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       draft={draft}
       entries={entries}
       routes={routes}
+      others={candidateOthers}
       routesKnown={routesKnown === true}
       offsetMs={props.routesOffsetMs}
       locked={locked}
@@ -638,6 +640,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           <NameComposer
             draft={draft}
             routes={routes}
+            others={candidateOthers}
             seed={composing.seed}
             existing={new Set(items.map((item) => item.key))}
             onCancel={() => setComposing(null)}

@@ -2,13 +2,15 @@
 // order they are tried, built from the configuration's draft and Provimux's endpoints; the edits it makes, all
 // through the Aliases data layer; its redirects, its menu item and its settings cards.
 import { afterAll, describe, expect, test } from 'bun:test';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, matchRoutes } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
-import { readModelLists, readModelRoutes } from '@/provimux/api/normalize';
+import { readModelLists, readModelRoutes, readVirtualModels } from '@/provimux/api/normalize';
+import type { ProvimuxOtherModel, ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
 import { buildNames } from '@/provimux/pages/models/catalog';
 import { startDraft } from '@/provimux/pages/aliases/draft';
 import {
@@ -20,7 +22,7 @@ import {
 import { planCommit, planWrites } from '@/provimux/pages/aliases/plan';
 import { setKeyPriority, storedPriority } from '@/provimux/pages/aliases/priority';
 import { familyGroups, readAliasState } from '@/provimux/pages/aliases/rows';
-import type { AliasState, KeyEntry } from '@/provimux/pages/aliases/types';
+import type { AliasDraft, AliasState, KeyEntry } from '@/provimux/pages/aliases/types';
 import {
   EMPTY_MODELS_FILTER,
   addToName,
@@ -38,6 +40,7 @@ import {
   type Candidate,
   type ModelsFilter,
 } from '@/provimux/pages/models/catalog';
+import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import { ModelsPage } from '@/provimux/pages/models/ModelsPage';
 import { modelsAddressFor } from '@/provimux/pages/models/address';
@@ -48,6 +51,7 @@ import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling'
 import { PROVIMUX_PAGES } from '@/provimux/nav';
 import { PROVIMUX_ROUTES } from '@/provimux/routes';
 import { buildModelRulesPath } from '@/features/authFiles/modelRules/useModelRulesRoute';
+import { createMiniDom, type FakeNode } from './support/miniDom';
 import {
   OWNER_NOW,
   nameOf,
@@ -458,6 +462,143 @@ describe('editing', () => {
     expect(listlessKeys(draft).map((entry) => entry.id)).toEqual(['gemini/0/0']);
   });
 
+  test('held-back subscription models from virtual-models others stay pickable when routes omit them', () => {
+    const emptyLogin = { name: null, email: null, label: null };
+    const account = (provider: string, kind: ProvimuxOtherModel['accounts'][number]['kind']) => ({
+      auth_index: `idx-${provider}-${kind ?? 'null'}`,
+      provider,
+      kind,
+      priority: 10,
+      host: null,
+      login: emptyLogin,
+    });
+    const emptyRoutes = { ...ownerRoutes(), models: [] };
+
+    // Credentials-only login channels with empty routes.models and no prior alias rows.
+    const baseDoc = structuredClone(ownerFixture('config')) as Record<string, unknown>;
+    baseDoc.oauth = { 'model-alias': {} };
+    const credsOnly = startDraft({
+      ...readAliasState(baseDoc, [{ type: 'codex' }, { type: 'antigravity' }]),
+      etag: '"c1"',
+    });
+    const others: ProvimuxOtherModel[] = [
+      { name: 'gpt-6.2-sol', accounts: [account('Codex', 'oauth')] },
+      { name: 'ag-preview', accounts: [account('anti_gravity', 'oauth')] },
+      { name: '', accounts: [account('codex', 'oauth')] },
+      { name: '   ', accounts: [account('codex', 'oauth')] },
+    ];
+    const fromEmpty = candidatesFor(credsOnly, emptyRoutes, 'sol', others);
+    expect(fromEmpty.filter((c) => c.store === 'login').map((c) => [c.key, c.blocked])).toEqual([
+      ['login/antigravity\nag-preview', null],
+      ['login/codex\ngpt-6.2-sol', null],
+    ]);
+    const solCandidate = fromEmpty.find((c) => c.key === 'login/codex\ngpt-6.2-sol')!;
+    const mapped = addToName(credsOnly, solCandidate, 'sol');
+    const loginWrite = planWrites(mapped).find((w) => w.path === '/config/oauth/model-alias');
+    expect((loginWrite?.body as Record<string, unknown[]>)?.codex).toEqual([
+      { name: 'gpt-6.2-sol', alias: 'sol', fork: true },
+    ]);
+
+    // Deduplicates across routes.models, others (including duplicates in others), and draft.rows.
+    const draft = startDraft(ownerState());
+    const routes = ownerRoutes();
+    const mixedOthers: ProvimuxOtherModel[] = [
+      { name: 'gpt-6.2-sol', accounts: [account('codex', 'oauth')] },
+      { name: 'gpt-6.2-sol', accounts: [account('codex', 'oauth')] },
+      { name: 'gpt-6.1-codex', accounts: [account('codex', 'oauth')] },
+      { name: 'claude-opus-5-5', accounts: [account('claude', 'oauth')] },
+      { name: 'claude-opus-4-5', accounts: [account('claude', 'oauth')] },
+      { name: 'opus', accounts: [account('claude', 'oauth')] },
+      { name: ' opus ', accounts: [account('claude', 'oauth')] },
+      // Non-oauth accounts are ignored inside the login branch; listless API keys stay excluded.
+      { name: 'gemini-only-key', accounts: [account('gemini', 'apikey')] },
+      { name: 'codex-only-key', accounts: [account('codex', 'apikey')] },
+      { name: 'codex-plugin-model', accounts: [account('codex', 'plugin')] },
+      { name: 'codex-null-kind', accounts: [account('codex', null)] },
+    ];
+    const withOverlap = candidatesFor(draft, routes, 'sol', mixedOthers);
+    const solMatches = withOverlap.filter((c) => c.key === 'login/codex\ngpt-6.2-sol');
+    const draftMatches = withOverlap.filter((c) => c.key === 'login/claude\nclaude-opus-5-5');
+    expect(solMatches).toHaveLength(1);
+    expect(draftMatches).toHaveLength(1);
+    const keysOnly = withOverlap.map((c) => c.key);
+    expect(keysOnly).not.toContain('login/claude\nopus');
+    expect(keysOnly).not.toContain('login/claude\n opus ');
+    expect(keysOnly).not.toContain('login/codex\ncodex-only-key');
+    expect(keysOnly).not.toContain('login/codex\ncodex-plugin-model');
+    expect(keysOnly).not.toContain('login/codex\ncodex-null-kind');
+    expect(keysOnly.some((key) => key.startsWith('gemini/'))).toBe(false);
+
+    // Non-oauth accounts are ignored inside the login branch; listless and disabled API keys stay excluded.
+    const disabledDoc = structuredClone(ownerFixture('config')) as {
+      'api-keys': { claude: Array<{ keys: Array<Record<string, unknown>> }> };
+    };
+    disabledDoc['api-keys'].claude[0].keys[0]['excluded-models'] = ['*'];
+    const disabledDraft = startDraft({
+      ...readAliasState(
+        disabledDoc,
+        normalizeAuthFilesResponse(ownerFixture('credentials') as AuthFilesResponse).files
+      ),
+      etag: '"d1"',
+    });
+    expect(
+      candidatesFor(disabledDraft, emptyRoutes, 'sol', [
+        { name: 'claude-opus-5-5', accounts: [account('claude', 'apikey')] },
+      ]).some((c) => c.entryId === 'claude/0/0')
+    ).toBe(false);
+
+    // Blocked statuses match routes.models (own-name, in-name, taken — case-insensitive for login own-name/taken).
+    const forOpus = Object.fromEntries(
+      candidatesFor(draft, emptyRoutes, 'OPUS', mixedOthers).map((c) => [c.key, c.blocked])
+    );
+    expect(forOpus['login/claude\nclaude-opus-4-5']).toBe('taken');
+    expect(forOpus['login/codex\ngpt-6.2-sol']).toBeNull();
+    const forExactOpus = Object.fromEntries(
+      candidatesFor(draft, emptyRoutes, 'opus', mixedOthers).map((c) => [c.key, c.blocked])
+    );
+    expect(forExactOpus['login/claude\nclaude-opus-5-5']).toBe('in-name');
+    const forOwnName = Object.fromEntries(
+      candidatesFor(draft, emptyRoutes, 'GPT-6.2-SOL', mixedOthers).map((c) => [c.key, c.blocked])
+    );
+    expect(forOwnName['login/codex\ngpt-6.2-sol']).toBe('own-name');
+
+    // Locked login channels and unreadable oauth.model-alias map still emit no login candidates.
+    const unreadChannelDoc = structuredClone(ownerFixture('config')) as {
+      oauth: Record<string, Record<string, unknown>>;
+    };
+    unreadChannelDoc.oauth['model-alias'].codex = 'not-a-list';
+    const unreadChannel = startDraft({
+      ...readAliasState(
+        unreadChannelDoc,
+        normalizeAuthFilesResponse(ownerFixture('credentials') as AuthFilesResponse).files
+      ),
+      etag: '"u1"',
+    });
+    expect(
+      candidatesFor(unreadChannel, emptyRoutes, 'sol', others).some(
+        (c) => c.entryId === 'login/codex'
+      )
+    ).toBe(false);
+
+    const unreadMapDoc = structuredClone(ownerFixture('config')) as Record<string, unknown>;
+    unreadMapDoc.oauth = { 'model-alias': 'not-a-map' };
+    const unreadMap = startDraft({
+      ...readAliasState(
+        unreadMapDoc,
+        normalizeAuthFilesResponse(ownerFixture('credentials') as AuthFilesResponse).files
+      ),
+      etag: '"u2"',
+    });
+    expect(
+      candidatesFor(unreadMap, emptyRoutes, 'sol', others).some((c) => c.store === 'login')
+    ).toBe(false);
+
+    // Omitting others, passing null, or passing [] leaves output unchanged.
+    const baseline = candidatesFor(draft, routes, 'sol');
+    expect(candidatesFor(draft, routes, 'sol', null)).toEqual(baseline);
+    expect(candidatesFor(draft, routes, 'sol', [])).toEqual(baseline);
+  });
+
   test('a key’s model under its own name is not taken out here: that is its list, on AI Providers', () => {
     const draft = startDraft(ownerState());
     const opus = nameOf(ownerNames(draft), 'claude-opus-5-5');
@@ -768,6 +909,195 @@ describe('the page', () => {
     expect(text).toContain('Gemini API key');
     // The Claude subscription serves the name by itself: plain words, no "built in".
     expect(text).toContain("can't be taken out here");
+  });
+
+  test('ModelsBoard threads virtual-models others into both NameComposer and NameEditor when only-virtual-models is on', async () => {
+    await i18n.changeLanguage('en');
+    const dom = createMiniDom();
+    const docWithIds = dom.document as unknown as {
+      getElementById: (id: string) => FakeNode | null;
+      createElement: (tag: string) => FakeNode;
+    };
+    const origCreateElement = dom.document.createElement.bind(dom.document);
+    docWithIds.createElement = (tag: string) => {
+      const node = origCreateElement(tag) as FakeNode & {
+        focus?: () => void;
+        scrollIntoView?: () => void;
+      };
+      node.focus = noop;
+      node.scrollIntoView = noop;
+      return node;
+    };
+    docWithIds.getElementById = (id: string) =>
+      dom.container.findAll((node) => node.getAttribute('id') === id)[0] ?? null;
+
+    const reactProps = (node: FakeNode): Record<string, unknown> => {
+      const key = Object.keys(node).find((k) => k.startsWith('__reactProps$'));
+      if (!key) throw new Error(`missing React props on <${node.tagName}>`);
+      return (node as unknown as Record<string, Record<string, unknown>>)[key];
+    };
+    const fire = async (fn: () => void) =>
+      dom.actAsync(() => {
+        flushSync(fn);
+      });
+
+    const rawAnswer = structuredClone(ownerFixture('virtual-models')) as {
+      only_virtual_models: { enabled: boolean };
+      others: ProvimuxOtherModel[];
+    };
+    rawAnswer.only_virtual_models.enabled = true;
+    const answer = readVirtualModels(rawAnswer);
+    const virtualSet = new Set(answer.virtual_models.map((item) => item.name));
+    const gatedRoutes = {
+      ...ownerRoutes(),
+      models: ownerRoutes().models.filter((model) => virtualSet.has(model.id)),
+    };
+    expect(gatedRoutes.models.some((model) => model.id === 'gpt-6.2-sol')).toBe(false);
+
+    let latestDraft: AliasDraft = startDraft(ownerState());
+    function Harness({ vm }: { vm: ProvimuxVirtualModelsResponse }) {
+      const [draft, setDraft] = useState(latestDraft);
+      latestDraft = draft;
+      const names: BoardNames = {
+        answer: vm,
+        error: null,
+        usage: 'known',
+        write: async () => true,
+      };
+      return createElement(
+        MemoryRouter,
+        null,
+        createElement(ModelsBoard, {
+          draft,
+          locked: false,
+          busy: false,
+          routes: gatedRoutes,
+          routesKnown: true,
+          routesError: null,
+          routesOffsetMs: 0,
+          lists: ownerLists(),
+          usage: null,
+          nowMs: OWNER_NOW,
+          filter: EMPTY_MODELS_FILTER,
+          onFilter: noop,
+          edit: (change) => setDraft(change),
+          devin: devin({ enabled: 1, disabled: 0 }),
+          onRoutesChanged: noop,
+          names,
+        })
+      );
+    }
+
+    try {
+      dom.render(createElement(Harness, { vm: answer }));
+
+      // 1. NameComposer ("New virtual model"): pick held-back OAuth model gpt-6.2-sol under "sol".
+      const newButton = dom.container.findAll(
+        (node) => node.tagName === 'BUTTON' && node.textContent.includes('New virtual model')
+      )[0];
+      expect(newButton).toBeDefined();
+      await fire(() => (reactProps(newButton).onClick as () => void)());
+
+      const composer = dom.container.findAll(
+        (node) => node.tagName === 'FORM' && node.getAttribute('aria-label') === 'New virtual model'
+      )[0];
+      expect(composer).toBeDefined();
+      const nameInput = composer.findAll(
+        (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') !== 'Search models'
+      )[0];
+      await fire(() =>
+        (reactProps(nameInput).onChange as (event: { target: { value: string } }) => void)({
+          target: { value: 'sol' },
+        })
+      );
+      const addSol = composer.findAll(
+        (node) =>
+          node.tagName === 'BUTTON' &&
+          node.getAttribute('aria-label') === 'Add gpt-6.2-sol under sol'
+      )[0];
+      expect(addSol).toBeDefined();
+      await fire(() => (reactProps(addSol).onClick as () => void)());
+      await fire(() =>
+        (reactProps(composer).onSubmit as (event: { preventDefault: () => void }) => void)({
+          preventDefault: noop,
+        })
+      );
+      expect(
+        latestDraft.rows.some(
+          (row) =>
+            row.entryId === 'login/codex' &&
+            row.upstream === 'gpt-6.2-sol' &&
+            row.alias === 'sol' &&
+            row.fork === true
+        )
+      ).toBe(true);
+
+      // 2. NameEditor on an existing virtual model card ("opus"): pick held-back gpt-6.2-sol,
+      //    and confirm later updates to names.answer.others flow through the memoized NameCard.
+      const opusCard = dom.container.findAll(
+        (node) => node.tagName === 'ARTICLE' && node.getAttribute('aria-label') === 'opus'
+      )[0];
+      expect(opusCard).toBeDefined();
+      const editButton = opusCard.findAll(
+        (node) => node.tagName === 'BUTTON' && node.textContent.trim() === 'Edit'
+      )[0];
+      await fire(() => (reactProps(editButton).onClick as () => void)());
+
+      const editorSearch = () =>
+        opusCard.findAll(
+          (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === 'Search models'
+        )[0];
+      await fire(() =>
+        (reactProps(editorSearch()).onChange as (event: { target: { value: string } }) => void)({
+          target: { value: 'gpt-6.2-sol' },
+        })
+      );
+      const addToOpus = opusCard.findAll(
+        (node) =>
+          node.tagName === 'BUTTON' &&
+          node.getAttribute('aria-label') === 'Add gpt-6.2-sol under opus'
+      )[0];
+      expect(addToOpus).toBeDefined();
+      await fire(() => (reactProps(addToOpus).onClick as () => void)());
+      expect(
+        latestDraft.rows.some(
+          (row) =>
+            row.entryId === 'login/codex' &&
+            row.upstream === 'gpt-6.2-sol' &&
+            row.alias === 'opus' &&
+            row.fork === true
+        )
+      ).toBe(true);
+
+      const updatedAnswer: ProvimuxVirtualModelsResponse = {
+        ...answer,
+        others: [
+          ...answer.others,
+          {
+            name: 'gpt-6.3-nova',
+            accounts: [
+              {
+                auth_index: 'li-codex-1',
+                provider: 'codex',
+                kind: 'oauth',
+                priority: 10,
+                host: null,
+                login: { name: null, email: null, label: null },
+              },
+            ],
+          },
+        ],
+      };
+      dom.render(createElement(Harness, { vm: updatedAnswer }));
+      await fire(() =>
+        (reactProps(editorSearch()).onChange as (event: { target: { value: string } }) => void)({
+          target: { value: 'gpt-6.3-nova' },
+        })
+      );
+      expect(opusCard.textContent).toContain('gpt-6.3-nova');
+    } finally {
+      dom.teardown();
+    }
   });
 });
 
