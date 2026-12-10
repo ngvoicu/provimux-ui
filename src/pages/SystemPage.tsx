@@ -343,7 +343,7 @@ export function SystemPage() {
           <div className={styles.aboutHeader}>
             <img src={INLINE_LOGO_JPEG} alt={PROVIMUX_BRAND.name} className={styles.aboutLogo} />
             <div className={styles.aboutTitle}>{t('system_info.about_title')}</div>
-            <ProvimuxAbout serverVersion={auth.serverVersion} />
+            <ProvimuxAbout serverVersion={serverVersion} />
           </div>
 
           <div className={styles.aboutInfoGrid}>

@@ -704,6 +704,10 @@ export function AccountsPage() {
           onCallbackChange={(value) => flows.setCallbackInput(signInCard.id, value)}
           onCallbackSubmit={() => void flows.submitCallback(signInCard.id)}
           onViewAuthFiles={closeSignIn}
+          onConfigure={(fieldId) => {
+            closeSignIn();
+            void navigate(`/config?field=${encodeURIComponent(fieldId)}`);
+          }}
           onClose={closeSignIn}
         />
       ) : null}
