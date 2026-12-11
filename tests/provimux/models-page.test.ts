@@ -459,9 +459,26 @@ describe('editing', () => {
     const kimi = offered('kimi');
     expect(kimi['openai-compatibility/0/g\ndeepseek/deepseek-v4']).toBeNull();
     expect(kimi['openai-compatibility/0/g\nmoonshotai/kimi-k3']).toBe('in-name');
-    // A key without a model list offers nothing; the picker names it instead.
+    // A key without rows offers nothing by itself; the picker names it instead.
     expect(Object.keys(opus).some((key) => key.startsWith('gemini/'))).toBe(false);
     expect(listlessKeys(draft).map((entry) => entry.id)).toEqual(['gemini/0/0']);
+    // Where its own list is held and in use, it offers that list's models and leaves the note.
+    const pickable = new Map([['gemini/0/0', ['gemini-3-pro']]]);
+    expect(
+      candidatesFor(draft, ownerRoutes(), 'opus', null, pickable).filter((c) =>
+        c.key.startsWith('gemini/')
+      )
+    ).toEqual([
+      {
+        key: 'gemini/0/0\ngemini-3-pro',
+        entryId: 'gemini/0/0',
+        store: 'api-key',
+        upstream: 'gemini-3-pro',
+        blocked: null,
+        learned: true,
+      },
+    ]);
+    expect(listlessKeys(draft, pickable)).toEqual([]);
   });
 
   test('held-back subscription models from virtual-models others stay pickable when routes omit them', () => {

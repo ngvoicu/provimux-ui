@@ -120,6 +120,13 @@ export function buildNames(input: CatalogInput): NameItem[] {
       if (baseRow) {
         accounted.add(`${baseRow.id}\n${key}`);
         state = stateOn(entry!, baseRow, key);
+      } else if (entry?.store === 'api-key') {
+        // The key serves the name without a row (its service lists the model). A row the draft adds for that
+        // model under its own name changes nothing of this route: it is this line, not a new one beside it.
+        for (const row of draft.rows) {
+          if (row.entryId !== entry.id || row.sourceIndex !== null || row.alias !== null) continue;
+          if (namesOf(row, entry, base).includes(key)) accounted.add(`${row.id}\n${key}`);
+        }
       }
       // A pool: the entry's other rows under the name are models of this route, not routes of their own.
       const pool =

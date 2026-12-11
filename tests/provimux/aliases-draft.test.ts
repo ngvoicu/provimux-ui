@@ -4,6 +4,7 @@ import { apiClient } from '@/services/api/client';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import {
   addKeyAlias,
+  addKeyModel,
   addLoginAlias,
   changeRow,
   discard,
@@ -114,10 +115,22 @@ describe('O operations', () => {
       displayName: null,
     });
     expect(added.nextNew).toBe(1);
-    // Refused: an upstream the entry does not list; an entry without a list; a login entry.
+    // Refused: an upstream the entry does not list (an entry without rows lists none); a login entry.
     expect(addKeyAlias(draft, 'claude/0/0', 'claude-unknown', 'x')).toBe(draft);
     expect(addKeyAlias(draft, 'interactions/0/0', 'gemini-2.5-pro', 'x')).toBe(draft);
     expect(addKeyAlias(draft, 'login/claude', 'claude-opus-5-5', 'x')).toBe(draft);
+    // An entry without rows takes the model first, under its own name; then the name beside it. Whether a
+    // key may get a first row at all is the picker's gate (key-model-picking.test.ts), not this operation's.
+    const listed = addKeyModel(draft, 'interactions/0/0', 'gemini-2.5-pro');
+    expect(rowsOf(listed, 'interactions/0/0')).toEqual([
+      { id: 'interactions/0/0#new-0', upstream: 'gemini-2.5-pro', alias: null },
+    ]);
+    expect(
+      rowsOf(addKeyAlias(listed, 'interactions/0/0', 'gemini-2.5-pro', 'x'), 'interactions/0/0')
+    ).toEqual([
+      { id: 'interactions/0/0#new-0', upstream: 'gemini-2.5-pro', alias: null },
+      { id: 'interactions/0/0#new-1', upstream: 'gemini-2.5-pro', alias: 'x' },
+    ]);
     // A new row's upstream can move to another model the entry lists, not to an unlisted one.
     const moved = changeRow(added, 'claude/0/0#new-0', { upstream: 'claude-haiku-5' });
     expect(row(moved, 'claude/0/0#new-0').upstream).toBe('claude-haiku-5');

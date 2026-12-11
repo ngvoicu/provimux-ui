@@ -123,10 +123,23 @@ const insertAfterLast = (rows: AliasRow[], row: AliasRow, isAnchor: (r: AliasRow
   return next;
 };
 
+/** aliases-page.md 2.5: whether a key's model list is a part the page could not read. */
+export function keyListUnread(entry: KeyEntry, unread: readonly string[]): boolean {
+  const group = `api-keys.${entry.family}[${entry.groupIndex}]`;
+  return (
+    unread.includes(`${group}.models`) ||
+    (entry.keyIndex !== null && unread.includes(`${group}.keys[${entry.keyIndex}].models`))
+  );
+}
+
+/** Whether the read's rows of an entry name a model: a bare row the draft added for one they do not is its own. */
+const baseLists = (draft: AliasDraft, entryId: string, model: string): boolean =>
+  draft.base.rows.some((row) => row.entryId === entryId && row.upstream.trim() === model);
+
 /**
  * 3.2: a second client name for a model an API-key entry already lists, placed after the entry's last
- * row of that model. It copies no options. Refused for an entry without rows (`listSource: 'none'`)
- * and for an upstream name the entry does not list.
+ * row of that model. It copies no options. Refused for an upstream name the entry does not list: an entry
+ * without rows takes a model first (`addKeyModel`).
  */
 export function addKeyAlias(
   draft: AliasDraft,
@@ -135,9 +148,7 @@ export function addKeyAlias(
   alias: string
 ): AliasDraft {
   const entry = entryOf(draft, entryId);
-  if (!entry || entry.store !== 'api-key' || (entry as KeyEntry).listSource === 'none') {
-    return draft;
-  }
+  if (!entry || entry.store !== 'api-key') return draft;
   const model = upstream.trim();
   const sameModel = (row: AliasRow) => row.entryId === entryId && row.upstream.trim() === model;
   if (!model || !draft.rows.some(sameModel)) return draft;
@@ -155,6 +166,40 @@ export function addKeyAlias(
   return {
     ...draft,
     rows: insertAfterLast(draft.rows, row, sameModel),
+    nextNew: draft.nextNew + 1,
+  };
+}
+
+/**
+ * A model an API key offers without a row of its settings (its service lists it), given a row under its own
+ * name, after the entry's last row: `{ name }`. The one operation allowed on an entry without rows. With the
+ * row the key keeps answering under the model's own name once an alias row names the model too (a row with an
+ * alias takes the model's own name away on that key). Nothing is added for a model the entry already lists.
+ * Refused for a login type, and for an entry whose list the page could not read (2.5): it would be written
+ * over.
+ */
+export function addKeyModel(draft: AliasDraft, entryId: string, upstream: string): AliasDraft {
+  const entry = entryOf(draft, entryId);
+  if (!entry || entry.store !== 'api-key') return draft;
+  if (keyListUnread(entry, draft.base.unread)) return draft;
+  const model = upstream.trim();
+  const ofEntry = (row: AliasRow) => row.entryId === entryId;
+  if (!model || draft.rows.some((row) => ofEntry(row) && row.upstream.trim() === model))
+    return draft;
+  const row: AliasRow = {
+    id: `${entryId}#new-${draft.nextNew}`,
+    entryId,
+    store: 'api-key',
+    sourceIndex: null,
+    upstream: model,
+    alias: null,
+    fork: null,
+    forceMapping: null,
+    displayName: null,
+  };
+  return {
+    ...draft,
+    rows: insertAfterLast(draft.rows, row, ofEntry),
     nextNew: draft.nextNew + 1,
   };
 }
@@ -195,16 +240,27 @@ export function addLoginAlias(
 /**
  * 3.2, 3.3. A login row is deleted. An API-key row is deleted when another row of the entry has the
  * same upstream name; otherwise it stays and loses its alias: the page never removes a model.
+ *
+ * A model the read's rows do not name is the draft's own (`addKeyModel`), and goes as it came: its bare row
+ * stays while an alias row of the model does (refused: the alias row alone would take the model's own name
+ * away on that key), and goes with the last of them. So taking a pick back, or cancelling, leaves a key
+ * that had no rows with none.
  */
 export function removeRow(draft: AliasDraft, rowId: string): AliasDraft {
   const row = draft.rows.find((r) => r.id === rowId);
   if (!row || rowLocked(draft, row)) return draft;
   if (row.store === 'api-key') {
-    const another = draft.rows.some(
-      (r) =>
-        r.id !== row.id && r.entryId === row.entryId && r.upstream.trim() === row.upstream.trim()
+    const model = row.upstream.trim();
+    const others = draft.rows.filter(
+      (r) => r.id !== row.id && r.entryId === row.entryId && r.upstream.trim() === model
     );
-    if (!another) {
+    if (row.sourceIndex === null && !baseLists(draft, row.entryId, model)) {
+      const aliased = others.some((r) => r.alias !== null);
+      if (row.alias === null && aliased) return draft;
+      const gone = new Set([row.id, ...(aliased ? [] : others.map((r) => r.id))]);
+      return { ...draft, rows: draft.rows.filter((r) => !gone.has(r.id)) };
+    }
+    if (!others.length) {
       return {
         ...draft,
         rows: draft.rows.map((r) => (r.id === rowId ? { ...r, alias: null } : r)),

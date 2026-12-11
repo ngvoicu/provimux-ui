@@ -5,6 +5,7 @@ import { aliasesApi } from '@/provimux/pages/aliases/aliasesApi';
 import { nameGroups } from '@/provimux/pages/aliases/collisions';
 import {
   addKeyAlias,
+  addKeyModel,
   addLoginAlias,
   changeRow,
   removeRow,
@@ -243,6 +244,8 @@ describe('X-4 nothing can be added to what cannot be read', () => {
     server(fixture('config-unreadable.json'));
     const draft = startDraft(await aliasesApi.load());
     expect(addKeyAlias(draft, 'xai/0/0', 'grok-5', 'g')).toBe(draft);
+    // Nor a first row: the list the page could not read would be written over.
+    expect(addKeyModel(draft, 'xai/0/0', 'grok-5')).toBe(draft);
     expect(addLoginAlias(draft, 'kimi', { upstream: 'k', alias: 'ka' })).toBe(draft);
     expect(addLoginAlias(draft, 'codex', { upstream: 'g', alias: 'ga' })).not.toBe(draft);
   });

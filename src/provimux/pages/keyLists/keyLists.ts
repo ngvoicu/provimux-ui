@@ -313,3 +313,111 @@ export function priorityBelow(overlaps: readonly KeyOverlap[]): number | null {
     .map((overlap) => overlap.subPriority as number);
   return subs.length ? Math.min(...subs) - 1 : null;
 }
+
+// --- what a key can put behind a virtual model beyond its rows ------------------------------------------------
+
+/** An API-key entry as the picker's gate reads it: the page's entry, without its secrets. */
+export interface PickableKey {
+  /** The page's id of the entry. */
+  id: string;
+  /** Every auth index a route of the entry can carry. */
+  authIndexes: readonly string[];
+  prefix: string | null;
+  /** Rows of its settings name models. Without any it serves a built-in list, or its service's own. */
+  hasRows: boolean;
+  /** An OpenAI-compatible entry: without rows it serves its service's whole list, so a row only adds. */
+  compatible: boolean;
+  /** A Gemini key's own list setting, to read its `logins` row as a key's; null for every other family. */
+  gemini: { fixed: boolean } | null;
+}
+
+/** The reads the gate works from: all of them the Models page already holds. */
+export interface PickableReads {
+  lists: Pick<ProvimuxModelListsResponse, 'keys' | 'logins' | 'options'> | null;
+  routes: Pick<ProvimuxModelRoutesResponse, 'models'> | null;
+  /** The models the gateway holds back (`others` of GET /provimux/virtual-models), each with who offers it. */
+  others?: ReadonlyArray<{
+    name: string;
+    accounts: ReadonlyArray<{ auth_index: string | null; kind: string | null }>;
+  }> | null;
+  /** The server's now: a list a day old counts as failing. */
+  nowMs: number;
+}
+
+/** A name without the key's prefix (`team/gemini-3-pro` is `gemini-3-pro`): ids are given before the prefix. */
+const unprefixed = (name: string, prefix: string | null): string => {
+  const p = prefix?.trim();
+  return p && name.startsWith(`${p}/`) ? name.slice(p.length + 1) : name;
+};
+
+/** A spelling with a thinking level (`gemini-3-pro(high)`): a way to ask for a model, not a model of its own. */
+const withLevel = (name: string): boolean => name.endsWith(')') && name.includes('(');
+
+/**
+ * The models each API key offers beyond the rows of its settings that can go behind a virtual model, by the
+ * entry's id: the ids as its service lists them, sorted. An entry with nothing to offer has no item.
+ *
+ * A key's first row replaces what it served without rows by "its rows, plus what its own service lists", and
+ * the rest survives only while that list is held at the moment of the save. So a key's models beyond its rows
+ * are offered only while its own list is held and in use (`keyListState(...).kind === 'live'`):
+ *
+ * - a key with rows: what it learned (`learnedOf`); one more row there only adds;
+ * - an OpenAI-compatible entry without rows: what its keys learned; any state only adds there;
+ * - a Gemini key on Google's own host without rows (it has a `logins` row and no `keys` row): every model its
+ *   auth index serves or the gateway holds back, and only while that list is also healthy (not a day old, no
+ *   newer fetch that failed), since a first row must not be written onto a list that is already failing;
+ * - every other key without rows (Claude, Codex, xAI, Meta, a Gemini key with its own address, Interactions,
+ *   Vertex), a key set to a fixed list, live lists off, and a server without key lists: nothing. Its first row
+ *   would leave it with that row alone.
+ */
+export function pickableModels(
+  keys: readonly PickableKey[],
+  reads: PickableReads
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const { lists } = reads;
+  if (!lists || lists.keys === null) return out;
+  const rows = keyRowsByIndex(lists);
+  const usable = (row: ProvimuxModelListKeyRow, healthy: boolean): boolean => {
+    const state = keyListState(row, reads.nowMs);
+    return state.kind === 'live' && (!healthy || (!state.old && state.failure === null));
+  };
+  for (const key of keys) {
+    const own = keyRowsOf(rows, key.authIndexes);
+    const models = new Set<string>();
+    if (own.length) {
+      // A built-in key without rows has no keys row; should a server send one, its list must be healthy too.
+      const healthy = !key.hasRows && !key.compatible;
+      for (const row of own) {
+        if (usable(row, healthy)) for (const id of learnedOf(row)) models.add(id);
+      }
+    } else if (key.gemini && !key.hasRows) {
+      const held = accountKeyRows(lists, rows, key.authIndexes, key.gemini);
+      if (held.length && held.every((row) => usable(row, true))) {
+        const mine = new Set(key.authIndexes);
+        const add = (name: string) => {
+          const id = unprefixed(name.trim(), key.prefix);
+          if (id && !withLevel(id)) models.add(id);
+        };
+        for (const model of reads.routes?.models ?? []) {
+          const served = model.routes.some(
+            (route) =>
+              route.kind === 'apikey' && route.auth_index !== null && mine.has(route.auth_index)
+          );
+          if (served) add(model.id);
+        }
+        for (const other of reads.others ?? []) {
+          const offered = other.accounts.some(
+            (account) =>
+              account.kind === 'apikey' &&
+              account.auth_index !== null &&
+              mine.has(account.auth_index)
+          );
+          if (offered) add(other.name);
+        }
+      }
+    }
+    if (models.size) out.set(key.id, [...models].sort());
+  }
+  return out;
+}
