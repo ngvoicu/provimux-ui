@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconAlertTriangle,
@@ -14,6 +14,8 @@ import type { NameItem, RouteLine } from './catalog';
 import type { Commit } from './commit';
 import { ExcludedMark, NameDetails, PaidOverlap } from './NameCardParts';
 import { Line } from './NameLine';
+import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
+import { excludedLines, offersOfHeldLines, offersOfLines, serveLines } from './serveLines';
 import styles from './ModelsPage.module.scss';
 
 export interface NameCardProps {
@@ -40,6 +42,13 @@ export interface NameCardProps {
   onExclude?: (line: RouteLine, model: string) => void;
   /** Why an exclusion cannot be written now (edits not saved, a write running); null when it can. */
   excludeBlocked?: string | null;
+  /**
+   * "Serve here": the switches of a provider model, one for each account that offers it, shown when the card
+   * is open. Given for a model served under its own name only: a virtual model is edited in its sheet.
+   */
+  serve?: ServeContext;
+  /** The card is open from the start (a test's static render). */
+  open?: boolean;
   /**
    * "Stop keeping", for a model kept under its own name (`models.only-virtual-models.keep`): written at once.
    * Absent: the gateway has no such setting, and the button is not offered.
@@ -77,8 +86,25 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
       ? t('provimux.models.requests', { count: item.requests })
       : null,
   ].filter(Boolean);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(props.open === true);
   const detailsId = `${props.id}-details`;
+  const serveId = `${props.id}-serve`;
+  const { serve } = props;
+  // Its accounts, and the places that take it out: read from the configuration, so a line stays after its route
+  // has gone.
+  const held = serve?.heldCards.get(item.key);
+  const serveRows = useMemo(
+    () =>
+      serve
+        ? serveLines({
+            name: item.name,
+            offers: offersOfLines(item.name, item.lines, serve.entries),
+            remembered: held ? offersOfHeldLines(held.name, held.lines, serve.entries) : undefined,
+            exclusions: serve.exclusions,
+          })
+        : [],
+    [held, item.lines, item.name, serve]
+  );
 
   return (
     <article
@@ -115,7 +141,14 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               {t('provimux.models.tag_problem')}
             </span>
           ) : null}
-          {props.excludedIn?.length ? (
+          {serve ? (
+            <ServeMark
+              lines={serveRows}
+              expanded={details}
+              controls={serveId}
+              onOpen={() => setDetails((shown) => !shown)}
+            />
+          ) : props.excludedIn?.length ? (
             <ExcludedMark name={item.name} in={props.excludedIn} onShow={props.onShowExcluded} />
           ) : null}
           {item.paid !== null && paysPerToken(item.paid) ? (
@@ -135,7 +168,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             type="button"
             className={styles.ghost}
             aria-expanded={details}
-            aria-controls={detailsId}
+            aria-controls={serveRows.length ? `${serveId} ${detailsId}` : detailsId}
             onClick={() => setDetails((shown) => !shown)}
           >
             {details ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
@@ -196,9 +229,11 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
 
       {item.lines.length === 0 ? (
         <p className={styles.noLines}>
-          {props.reaches
-            ? t('provimux.only_virtual_models.no_account_reaches', { name: props.reaches })
-            : t('provimux.only_virtual_models.no_account')}
+          {excludedLines(serveRows).length
+            ? t('provimux.models.serve_nowhere')
+            : props.reaches
+              ? t('provimux.only_virtual_models.no_account_reaches', { name: props.reaches })
+              : t('provimux.only_virtual_models.no_account')}
         </p>
       ) : null}
       {props.levels?.length ? (
@@ -228,6 +263,15 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             />
           ))}
       </ol>
+      {details && serve && serveRows.length ? (
+        <ServeHerePanel
+          id={serveId}
+          name={item.name}
+          lines={serveRows}
+          serve={serve}
+          onPress={() => serve.holdCard(item)}
+        />
+      ) : null}
       {details ? <NameDetails id={detailsId} item={item} /> : null}
 
       {item.paid !== null && paysPerToken(item.paid) ? (

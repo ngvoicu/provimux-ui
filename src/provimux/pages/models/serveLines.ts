@@ -1,0 +1,332 @@
+/**
+ * "Serve here": for one provider model, each account that offers it and whether that account serves it, with a
+ * switch that writes the exclusion (design models-page.md, section 6: the same places and the same request).
+ *
+ * - A line is a place the configuration has: one API key, one OpenAI-compatible entry (all its keys), or every
+ *   subscription of a login type. Two logins of one type are one line.
+ * - Where the switch stands is read from the configuration's rules, never from the routes: a route goes a
+ *   moment after its exclusion is written, and a login with a list in its own file keeps its own. So a place
+ *   that excludes the model is a line of its row although no route is left, and turning it back on is the same
+ *   switch.
+ * - The lines are in an order a write cannot change (`placeOrder`, then the place's id).
+ *
+ * The gateway takes excluded models out before it gives them a prefix or another name (`applyExcludedModels`
+ * runs before the aliases and before `applyModelPrefixes`): the rule is the model as the account's service
+ * lists it, and it takes the model off that account under every name. Pure.
+ */
+import { matchesExcludedRule } from '@/components/excludedModels';
+import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
+import type { ProvimuxVirtualModelAccount } from '../../api/types';
+import type { AliasEntry } from '../aliases/types';
+import {
+  isPattern,
+  placeOrder,
+  ruleKey,
+  type ExclusionState,
+  type Place,
+} from '../excluded/exclusions';
+import { accessOf, type Access } from '../modelRoutes/logic';
+import type { NameItem, RouteLine } from './catalog';
+import { entryOfRoute } from './catalogReads';
+
+/** An account that offers a model now: a route of its card, or an account of its "Not served" row. */
+export interface Offer {
+  /** The page's entry for it (an API key, an OpenAI-compatible entry, a login type); null when it has none. */
+  entry: AliasEntry | null;
+  access: Access;
+  provider: string;
+  host: string | null;
+  /** The model as the account's service lists it: what an exclusion there says. */
+  model: string;
+  priority: number | null;
+}
+
+/**
+ * - `on`: served here; the switch can turn it off.
+ * - `off`: the place excludes exactly this model; the same switch turns it on again.
+ * - `pattern`: a pattern of the place takes it out (`gemini-2.5-*`): locked, managed on Excluded.
+ * - `fixed`: served here, and this page cannot write an exclusion for the account (`why`).
+ */
+export type ServeStatus = 'on' | 'off' | 'pattern' | 'fixed';
+
+/**
+ * Why an account has no place to write to: an OpenAI-compatible entry on a server without entry exclusions; a
+ * list of the file this page cannot read; an account the configuration read here does not hold.
+ */
+export type FixedWhy = 'compatible' | 'unread' | 'missing';
+
+export interface ServeLine {
+  /** The place's id; for an account without a place, what tells it apart. The same before and after a write. */
+  key: string;
+  place: Place | null;
+  access: Access;
+  provider: string;
+  host: string | null;
+  /** The rule the switch writes: the model as this account lists it, or the rule that takes it out now. */
+  rule: string;
+  /** An account of the place offers the model now. */
+  offered: boolean;
+  priority: number | null;
+  status: ServeStatus;
+  /** `pattern`: the pattern that takes the model out. */
+  pattern: string | null;
+  /** `fixed`: why nothing can be written. */
+  why: FixedWhy | null;
+}
+
+/** A key's prefix taken off a name (`team-a/gpt-5` of a key with the prefix `team-a` is its `gpt-5`). */
+export function withoutPrefix(model: string, entry: AliasEntry | null): string {
+  const prefix = entry?.store === 'api-key' ? entry.prefix?.trim() : '';
+  const name = model.trim();
+  return prefix && name.startsWith(`${prefix}/`) ? name.slice(prefix.length + 1) : name;
+}
+
+/**
+ * The accounts behind a card's routes: the lines the proxy serves now under the model's own name. A route that
+ * answers the name with another model (a row of the configuration gives the name to it) is a virtual model's,
+ * not an offer of this model: it has no switch here. A model a key learned is named as its service lists it; any
+ * other route carries the name it is served under, a key's prefix included.
+ */
+export function offersOfLines(
+  name: string,
+  lines: readonly RouteLine[],
+  entries: readonly AliasEntry[]
+): Offer[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const offers: Offer[] = [];
+  for (const line of lines) {
+    if (line.poolOf !== null || (line.state !== 'live' && line.state !== 'changed')) continue;
+    const entry = line.entryId ? (byId.get(line.entryId) ?? null) : null;
+    const upstream = line.upstream.trim();
+    const bare = withoutPrefix(name, entry);
+    const own = ruleKey(upstream) === ruleKey(name) || ruleKey(upstream) === ruleKey(bare);
+    if (!own && !line.learned) continue;
+    offers.push({
+      entry,
+      access: line.access,
+      provider: line.provider,
+      host: line.host,
+      // Served under its own name: the model is the name, less the key's own prefix.
+      model: line.learned ? upstream : ruleKey(upstream) === ruleKey(name) ? bare : upstream,
+      priority: line.priority,
+    });
+  }
+  return offers;
+}
+
+/** The accounts of a "Not served" row: what the gateway says would serve the name once it is served. */
+export function offersOfAccounts(
+  name: string,
+  accounts: readonly ProvimuxVirtualModelAccount[],
+  entries: readonly AliasEntry[]
+): Offer[] {
+  return accounts.map((account) => {
+    const entry = entryOfRoute(account, entries);
+    return {
+      entry,
+      access: accessOf(account.kind),
+      provider: account.provider,
+      host: account.host,
+      model: withoutPrefix(name, entry),
+      priority: account.priority,
+    };
+  });
+}
+
+/**
+ * The accounts a held row had when its switch was pressed, found again in this read by what does not change from
+ * one read to the next: a key's auth index, a login's type (an entry's id is valid for one read only).
+ */
+export function offersOfHeldLines(
+  name: string,
+  lines: readonly RouteLine[],
+  entries: readonly AliasEntry[]
+): Offer[] {
+  return offersOfLines(
+    name,
+    lines.map((line) => ({
+      ...line,
+      entryId:
+        entryOfRoute(
+          {
+            kind: line.access === 'sub' ? 'oauth' : 'apikey',
+            auth_index: line.authIndex,
+            provider: line.provider,
+          },
+          entries
+        )?.id ?? null,
+    })),
+    entries
+  );
+}
+
+/** The place an account's exclusion is written to; null when the configuration read here has none for it. */
+export function placeOfOffer(offer: Offer, places: readonly Place[]): Place | null {
+  const { entry } = offer;
+  if (entry?.store === 'api-key') {
+    return places.find((place) => place.kind === 'key' && place.entry.id === entry.id) ?? null;
+  }
+  const type =
+    entry?.store === 'login'
+      ? entry.channel
+      : offer.access === 'sub'
+        ? normalizeOAuthProviderKey(offer.provider)
+        : '';
+  if (!type) return null;
+  return places.find((place) => place.kind === 'logins' && place.type === type) ?? null;
+}
+
+function whyFixed(offer: Offer, state: ExclusionState): FixedWhy {
+  const { entry } = offer;
+  if (!entry) return offer.access === 'sub' && !state.loginMapWritable ? 'unread' : 'missing';
+  if (entry.store === 'api-key' && state.withoutExclusions.some((e) => e.id === entry.id)) {
+    return 'compatible';
+  }
+  return 'unread';
+}
+
+const lineOrder = (a: ServeLine, b: ServeLine): number => {
+  if (a.place && b.place) return placeOrder(a.place, b.place) || a.key.localeCompare(b.key);
+  if (a.place || b.place) return a.place ? -1 : 1;
+  return a.key.localeCompare(b.key);
+};
+
+/**
+ * The lines of one model: every place that offers it now, every place whose rules take it out, and every place
+ * that offered it when the row's switch was pressed (`remembered`): between the write that takes a rule out
+ * and the proxy serving the route again, the place has neither a rule nor a route, and is still a line of its
+ * row. `name` is the row's name: a place with no account left is found by it (less the key's own prefix).
+ */
+export function serveLines(input: {
+  name: string;
+  offers: readonly Offer[];
+  remembered?: readonly Offer[];
+  exclusions: ExclusionState;
+}): ServeLine[] {
+  const { name, offers, exclusions } = input;
+  const lines: ServeLine[] = [];
+  const offered = new Map<string, Offer[]>();
+  const known = new Map<string, Offer>();
+  const fixed = (offer: Offer, now: boolean) => {
+    const key = `account:${offer.access}|${offer.provider}|${offer.host ?? ''}|${offer.entry?.id ?? ''}`;
+    if (lines.some((line) => line.key === key)) return;
+    lines.push({
+      key,
+      place: null,
+      access: offer.access,
+      provider: offer.provider,
+      host: offer.host,
+      rule: offer.model,
+      offered: now,
+      priority: offer.priority,
+      status: 'fixed',
+      pattern: null,
+      why: whyFixed(offer, exclusions),
+    });
+  };
+  for (const offer of offers) {
+    const place = placeOfOffer(offer, exclusions.places);
+    if (place) offered.set(place.id, [...(offered.get(place.id) ?? []), offer]);
+    else fixed(offer, true);
+  }
+  for (const offer of input.remembered ?? []) {
+    const place = placeOfOffer(offer, exclusions.places);
+    if (!place) fixed(offer, false);
+    else if (!known.has(place.id)) known.set(place.id, offer);
+  }
+
+  for (const place of exclusions.places) {
+    const own = offered.get(place.id) ?? [];
+    const first = own[0] ?? known.get(place.id);
+    const bare = withoutPrefix(name, place.kind === 'key' ? place.entry : null);
+    const models = [
+      ...new Set([...(first ? [first.model] : []), ...own.map((o) => o.model), name.trim(), bare]),
+    ].filter(Boolean);
+    const taking = place.rules.filter((rule) =>
+      models.some((model) => matchesExcludedRule(rule, model))
+    );
+    if (!first && !taking.length) continue;
+    const pattern = taking.find(isPattern) ?? null;
+    const exact = taking.find((rule) => !isPattern(rule)) ?? null;
+    const priorities = [...new Set(own.map((offer) => offer.priority))];
+    lines.push({
+      key: place.id,
+      place,
+      access: place.kind === 'logins' ? 'sub' : 'api',
+      provider: first?.provider ?? (place.kind === 'logins' ? place.type : place.entry.family),
+      host: first?.host ?? (place.kind === 'key' ? place.entry.host : null),
+      rule: pattern === null && exact !== null ? exact : (first?.model ?? bare),
+      offered: own.length > 0,
+      // Logins of one type with different priorities have no one priority to show.
+      priority: priorities.length === 1 ? priorities[0] : null,
+      status: pattern !== null ? 'pattern' : exact !== null ? 'off' : 'on',
+      pattern,
+      why: null,
+    });
+  }
+  return lines.sort(lineOrder);
+}
+
+/** Whether a route line of a name is one of a place's accounts. */
+export function lineOfPlace(
+  line: Pick<RouteLine, 'entryId' | 'access' | 'provider'>,
+  place: Place
+): boolean {
+  if (place.kind === 'key') return line.entryId === place.entry.id;
+  return line.access === 'sub' && normalizeOAuthProviderKey(line.provider) === place.type;
+}
+
+/** What turning a line off means beyond the line itself. */
+export interface ServeImpact {
+  /** No other account of the row serves the model: it will be served nowhere. */
+  nowhere: boolean;
+  /** The virtual models this account answers with the model: they lose the account too. */
+  losing: string[];
+}
+
+/**
+ * What an exclusion on a line takes away: the model's other accounts (those that serve it now, and those this
+ * page cannot exclude), and the virtual models the same account answers with the same model. `items` is every
+ * name of the page, not only the ones a filter shows.
+ */
+export function serveImpact(
+  lines: readonly ServeLine[],
+  line: ServeLine,
+  items: readonly NameItem[]
+): ServeImpact {
+  const nowhere = !lines.some(
+    (other) =>
+      other.key !== line.key && other.offered && (other.status === 'on' || other.status === 'fixed')
+  );
+  const losing: string[] = [];
+  const { place } = line;
+  if (place) {
+    const rule = ruleKey(line.rule);
+    for (const item of items) {
+      if (!item.aliased) continue;
+      const taken = item.lines.some(
+        (route) =>
+          route.state !== 'removed' &&
+          route.state !== 'idle' &&
+          lineOfPlace(route, place) &&
+          ruleKey(route.upstream) === rule
+      );
+      if (taken) losing.push(item.name);
+    }
+  }
+  return { nowhere, losing: losing.sort() };
+}
+
+/** Whether turning a line off asks first: no other account serves the model. */
+export const asksFirst = (impact: ServeImpact): boolean => impact.nowhere;
+
+/**
+ * The places that take a model out, of a row's lines: what its "Excluded in 2 places" mark counts, so the mark
+ * and the open row say the same.
+ */
+export const excludedLines = (lines: readonly ServeLine[]): ServeLine[] =>
+  lines.filter((line) => line.status === 'off' || line.status === 'pattern');
+
+/** The id a write of a line is known by while it runs: the exclusion's own (`<place id>|<rule, lower-case>`). */
+export const writingIdOf = (line: ServeLine): string | null =>
+  line.place ? `${line.place.id}|${ruleKey(line.rule)}` : null;

@@ -8,6 +8,7 @@ import { offeredSpellingsOf, type OtherItem } from './onlyVirtualModelsAnswer';
 import { thinkingBase } from './onlyVirtualModelsSetting';
 import type { VirtualModelsState } from './OnlyVirtualModels';
 import { OtherRow, Rows, type RowMake } from './OnlyVirtualModelsRows';
+import type { ServeContext } from './ServeHere';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 
@@ -103,10 +104,16 @@ export function NotServedSection({
   narrowed,
   id,
   make,
+  serve,
+  count,
 }: {
   state: VirtualModelsState;
   /** "Make a virtual model": the sheet, with the row's model ticked. */
   make?: RowMake;
+  /** "Serve here": each row opens to its accounts, with a switch for each. */
+  serve?: ServeContext;
+  /** How many of `items` the gateway holds back now: a row kept in place after its switch is not one. */
+  count?: number;
   /** The models to list: filtered by the page's search when it narrows. */
   items: readonly OtherItem[];
   open: boolean;
@@ -123,7 +130,7 @@ export function NotServedSection({
       <div className={page.sectionHead}>
         <h2 id={`${id}-title`} className={page.sectionTitle}>
           {t('provimux.only_virtual_models.section_not_served')}
-          <span className={page.sectionCount}>{items.length}</span>
+          <span className={page.sectionCount}>{count ?? items.length}</span>
         </h2>
         <p className={page.sectionHint}>
           {t('provimux.only_virtual_models.section_not_served_hint')}
@@ -142,6 +149,7 @@ export function NotServedSection({
             state={state}
             label={t('provimux.only_virtual_models.section_not_served')}
             make={make}
+            serve={serve}
           />
           {!narrowed ? (
             <button type="button" className={page.more} onClick={() => onOpen(false)}>

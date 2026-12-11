@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { IconChevronDown } from '@/components/ui/icons';
 import { getTypeLabel } from '@/features/authFiles/constants';
 import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
 import { accountGroups, type AccountGroup, type OtherItem } from './onlyVirtualModelsAnswer';
 import { keepBody } from './onlyVirtualModelsSetting';
 import { providerName } from './labels';
 import type { VirtualModelsState } from './OnlyVirtualModels';
+import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
+import { offersOfAccounts, serveLines } from './serveLines';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
+import serveStyles from './ServeHere.module.scss';
 
 /** How many rows of a long list are drawn at once; the rest on "Show more". */
 const ROWS_PAGE = 60;
@@ -89,6 +93,8 @@ export function OtherRow({
   state,
   use,
   make,
+  serve,
+  open: initialOpen,
 }: {
   item: OtherItem;
   state: VirtualModelsState;
@@ -96,8 +102,33 @@ export function OtherRow({
   use: string | null;
   /** "Make a virtual model"; absent in the preview. */
   make?: RowMake;
+  /**
+   * "Serve here": the row opens to its accounts, each with its switch. "Not served" only; absent in the preview
+   * and for a refused name.
+   */
+  serve?: ServeContext;
+  /** The row is open from the start (a test's static render). */
+  open?: boolean;
 }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(initialOpen === true);
+  const panelId = useId();
+  // The accounts that would serve it, and the places that take it out (they are no account of the row any more).
+  const held = serve?.heldOthers.get(item.key);
+  const serveRows = useMemo(
+    () =>
+      serve && !item.unoffered
+        ? serveLines({
+            name: item.name,
+            offers: offersOfAccounts(item.name, item.accounts, serve.entries),
+            remembered: held
+              ? offersOfAccounts(held.name, held.accounts, serve.entries)
+              : undefined,
+            exclusions: serve.exclusions,
+          })
+        : [],
+    [held, item.accounts, item.name, item.unoffered, serve]
+  );
   const id = `keep|${item.key}`;
   const busy = state.writing === id;
   const keep = item.unoffered ? null : (
@@ -149,8 +180,28 @@ export function OtherRow({
     <li className={styles.row}>
       <div className={styles.rowText}>
         <span className={styles.rowTitle}>
+          {serve && serveRows.length ? (
+            <button
+              type="button"
+              className={serveStyles.opener}
+              aria-expanded={open}
+              aria-controls={panelId}
+              aria-label={t('provimux.models.serve_open_label', { name: item.name })}
+              onClick={() => setOpen((shown) => !shown)}
+            >
+              <IconChevronDown size={14} />
+            </button>
+          ) : null}
           <code className={styles.rowName}>{item.name}</code>
           {use ? <span className={styles.rowUse}>{use}</span> : null}
+          {serve ? (
+            <ServeMark
+              lines={serveRows}
+              expanded={open}
+              controls={panelId}
+              onOpen={() => setOpen((shown) => !shown)}
+            />
+          ) : null}
         </span>
         <Who item={item} />
       </div>
@@ -162,6 +213,15 @@ export function OtherRow({
       ) : (
         keep
       )}
+      {open && serve && serveRows.length ? (
+        <ServeHerePanel
+          id={panelId}
+          name={item.name}
+          lines={serveRows}
+          serve={serve}
+          onPress={() => serve.holdOther(item)}
+        />
+      ) : null}
     </li>
   );
 }
@@ -172,11 +232,13 @@ export function Rows({
   state,
   label,
   make,
+  serve,
 }: {
   items: readonly OtherItem[];
   state: VirtualModelsState;
   label: string;
   make?: RowMake;
+  serve?: ServeContext;
 }) {
   const { t, i18n } = useTranslation();
   const [limit, setLimit] = useState(ROWS_PAGE);
@@ -190,6 +252,7 @@ export function Rows({
             item={item}
             state={state}
             make={make}
+            serve={serve}
             use={
               item.requests
                 ? t('provimux.only_virtual_models.requests', {
