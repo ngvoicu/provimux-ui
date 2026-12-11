@@ -33,12 +33,12 @@ import {
 import { LostEdits } from '@/provimux/pages/aliases/LostEdits';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import {
-  EMPTY_MODELS_FILTER,
   candidatesFor,
   keyListUnread,
   listlessKeys,
   rowEditable,
-} from '@/provimux/pages/models/catalog';
+} from '@/provimux/pages/models/catalogEdits';
+import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
 import { PROVIMUX_TRANSLATIONS, overlayStrings } from '@/provimux/i18n';
 import type { AliasDraft, AliasState, KeyEntry, SaveFailure } from '@/provimux/pages/aliases/types';
 import { pluralCategories } from '../helpers/pluralCategories';

@@ -12,7 +12,7 @@ import type { AuthFilesResponse } from '@/types/authFile';
 import { readModelLists, readModelRoutes } from '@/provimux/api/normalize';
 import { readVirtualModels } from '@/provimux/api/normalizeVirtualModels';
 import type { ProvimuxOtherModel, ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
-import { buildNames } from '@/provimux/pages/models/catalog';
+import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { startDraft } from '@/provimux/pages/aliases/draft';
 import {
   INITIAL_PAGE,
@@ -25,22 +25,23 @@ import { setKeyPriority, storedPriority } from '@/provimux/pages/aliases/priorit
 import { familyGroups, readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasDraft, AliasState, KeyEntry } from '@/provimux/pages/aliases/types';
 import {
-  EMPTY_MODELS_FILTER,
   addToName,
   candidatesFor,
-  initialModelsFilter,
-  detailsByLogin,
   listlessKeys,
-  loginsToDetail,
-  matches,
   removable,
   removeName,
   renameName,
+  type Candidate,
+} from '@/provimux/pages/models/catalogEdits';
+import {
+  EMPTY_MODELS_FILTER,
+  initialModelsFilter,
+  matches,
   sections,
   summarizeNames,
-  type Candidate,
   type ModelsFilter,
-} from '@/provimux/pages/models/catalog';
+} from '@/provimux/pages/models/catalogFilter';
+import { detailsByLogin, loginsToDetail } from '@/provimux/pages/models/catalogReads';
 import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import { ModelsPage } from '@/provimux/pages/models/ModelsPage';

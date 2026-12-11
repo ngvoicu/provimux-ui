@@ -16,7 +16,7 @@ import { ProvimuxOpenRouterTag } from '../../src/provimux/components/ProvimuxOpe
 import { DevinCoolingCard } from '../../src/provimux/pages/modelRoutes/DevinCoolingCard';
 import { startDraft } from '../../src/provimux/pages/aliases/draft';
 import { readAliasState } from '../../src/provimux/pages/aliases/rows';
-import { buildNames } from '../../src/provimux/pages/models/catalog';
+import { buildNames } from '../../src/provimux/pages/models/catalogBuild';
 import { renderCard } from './support/models';
 import { useProvimuxResource } from '../../src/provimux/pages/shared/useProvimuxResource';
 import { useProvimuxPresence, type PresenceStatus } from '../../src/provimux/presence';

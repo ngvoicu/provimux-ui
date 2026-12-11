@@ -4,7 +4,7 @@ import { readModelRoutes } from '@/provimux/api/normalize';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import { changeRow, startDraft } from '@/provimux/pages/aliases/draft';
 import { nameGroups } from '@/provimux/pages/aliases/collisions';
-import { servedOf } from '@/provimux/pages/models/catalog';
+import { servedOf } from '@/provimux/pages/models/catalogReads';
 import type { AliasDraft, ServedNames } from '@/provimux/pages/aliases/types';
 
 /*

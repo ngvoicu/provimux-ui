@@ -16,7 +16,7 @@ import type { ProvimuxModelRoutesResponse } from '@/provimux/api/types';
 import { INITIAL_PAGE, pageStep, type PageState } from '@/provimux/pages/aliases/pageLogic';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasState } from '@/provimux/pages/aliases/types';
-import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalog';
+import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import { excludedAddress, tabOf } from '@/provimux/pages/models/address';
 import {

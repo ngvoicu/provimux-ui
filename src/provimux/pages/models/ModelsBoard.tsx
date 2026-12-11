@@ -16,22 +16,19 @@ import { draftEntries } from '../aliases/draft';
 import type { AliasDraft } from '../aliases/types';
 import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
+import { nameKey, type ModelDetail, type NameItem, type RouteLine } from './catalog';
+import { buildNames } from './catalogBuild';
+import { candidatesFor } from './catalogEdits';
 import {
   EMPTY_MODELS_FILTER,
   accountNameOf,
-  buildNames,
-  candidatesFor,
   matches,
-  nameKey,
   sections,
   summarizeNames,
-  type ModelDetail,
   type ModelsFilter,
-  type NameItem,
   type NameView,
-  type RouteLine,
   type Section,
-} from './catalog';
+} from './catalogFilter';
 import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { placeInline } from '../excluded/labels';
 import { IconLiveLists } from '../../components/ProvimuxIcons';

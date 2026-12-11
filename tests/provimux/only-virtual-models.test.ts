@@ -29,15 +29,14 @@ import {
 } from '@/provimux/pages/aliases/pageLogic';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasDraft, AliasState } from '@/provimux/pages/aliases/types';
+import type { NameItem, SetNames } from '@/provimux/pages/models/catalog';
+import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import {
   EMPTY_MODELS_FILTER,
-  buildNames,
-  usageByName,
   sections,
   type ModelsFilter,
-  type NameItem,
-  type SetNames,
-} from '@/provimux/pages/models/catalog';
+} from '@/provimux/pages/models/catalogFilter';
+import { usageByName } from '@/provimux/pages/models/catalogReads';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import {
   APPLIED_LIMIT_MS,

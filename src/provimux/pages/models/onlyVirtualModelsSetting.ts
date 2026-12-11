@@ -20,13 +20,9 @@ import type {
 import { inexactNumbers } from '../aliases/rows';
 import type { AliasDraft, AliasEntry } from '../aliases/types';
 import { accessOf, compatibleEntryOf, type Access } from '../modelRoutes/logic';
-import {
-  entryOfRoute,
-  lineProviderKeys,
-  nameKey,
-  type ModelsFilter,
-  type SetNames,
-} from './catalog';
+import { nameKey, type SetNames } from './catalog';
+import { lineProviderKeys, type ModelsFilter } from './catalogFilter';
+import { entryOfRoute } from './catalogReads';
 
 /** The config API's path for the setting: written whole, with `If-Match`. */
 export const ONLY_VIRTUAL_MODELS_PATH = '/config/models/only-virtual-models';
