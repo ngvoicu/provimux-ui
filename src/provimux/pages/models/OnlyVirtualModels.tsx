@@ -11,18 +11,20 @@ import { formatClock, formatExact, formatRelative, timeMs } from '../time';
 import { nameKey } from './catalog';
 import {
   accountGroups,
-  dropIgnoredBody,
-  keepBody,
   offeredSpellingsOf,
   previewOf,
-  thinkingBase,
-  switchBody,
   switchState,
-  unkeepBody,
   type AccountGroup,
-  type OnlyVirtualModelsSetting,
   type OtherItem,
   type UsageState,
+} from './onlyVirtualModelsAnswer';
+import {
+  dropIgnoredBody,
+  keepBody,
+  thinkingBase,
+  switchBody,
+  unkeepBody,
+  type OnlyVirtualModelsSetting,
 } from './onlyVirtualModelsSetting';
 import { providerName } from './labels';
 import type { RuleApplying } from './ruleApplied';

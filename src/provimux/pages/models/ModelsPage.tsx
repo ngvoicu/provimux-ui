@@ -45,12 +45,11 @@ import { ModelsBody, type ModelsTab } from './ModelsBody';
 import type { BoardNames } from './ModelsBoard';
 import {
   droppedBySave,
-  readSetting,
-  setNamesOf,
   switchState,
   usageSinceOf,
   usageStateOf,
-} from './onlyVirtualModelsSetting';
+} from './onlyVirtualModelsAnswer';
+import { readSetting, setNamesOf } from './onlyVirtualModelsSetting';
 import {
   FALLBACK_READS_MS,
   appliedMatches,

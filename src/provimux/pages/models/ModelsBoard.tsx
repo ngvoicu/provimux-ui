@@ -43,15 +43,17 @@ import {
   otherMatches,
   offeredSpellingsOf,
   othersOf,
-  readSetting,
   refusedOf,
-  setNamesOf,
   switchState,
+  type OtherItem,
+  type UsageState,
+} from './onlyVirtualModelsAnswer';
+import {
+  readSetting,
+  setNamesOf,
   unkeepBody,
   virtualChipsOf,
   virtualModelKeys,
-  type OtherItem,
-  type UsageState,
 } from './onlyVirtualModelsSetting';
 import {
   NotServedSection,
