@@ -154,14 +154,22 @@
   }
 }
 
+// The sentence stays beside the word that starts the line and wraps in its own column; where there is no room
+// for one (a phone), it takes the lines under the word.
 .policyText {
-  // The sentence wraps as one piece, under the word that starts the line.
-  flex: 0 1 auto;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
 .policyDot {
   color: var(--text-tertiary);
+}
+
+// The dot between the word and its sentence: not drawn where the sentence starts a line of its own.
+.policyDotText {
+  @include mobile {
+    display: none;
+  }
 }
 
 // "N not served": the count is the way to the view that lists them.
