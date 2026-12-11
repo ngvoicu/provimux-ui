@@ -79,6 +79,9 @@ import {
   summarizeNames,
 } from '@/provimux/pages/models/catalogFilter';
 import { NameCard } from '@/provimux/pages/models/NameCard';
+import { PaidOverlap } from '@/provimux/pages/models/NameCardParts';
+import { planCommit } from '@/provimux/pages/aliases/plan';
+import { createSheetDom } from './support/sheetDom';
 import { draftEntries } from '@/provimux/pages/aliases/draft';
 import { accountsAddressOfKeyLists } from '@/provimux/pages/shared/accountsLink';
 
@@ -1041,17 +1044,12 @@ describe('Models: a learned model is marked, and a subscription serving it too i
         createElement(NameCard, {
           id: 'card',
           item,
-          draft,
-          entries: draftEntries(draft),
-          routes: served(),
           routesKnown: true,
           offsetMs: 0,
           locked: false,
-          open: false,
-          onToggle: noop,
-          onRenamed: noop,
           onNewName: noop,
-          edit: noop,
+          onEdit: noop,
+          onCommit: async () => 'saved' as const,
           onExclude: noop,
           excludeBlocked: null,
         })
@@ -1074,6 +1072,71 @@ describe('Models: a learned model is marked, and a subscription serving it too i
     expect(html).toContain(
       `href="${accountsAddressOfKeyLists('ak-openai-1').replace('&', '&amp;')}"`
     );
+  });
+
+  describe('the warning’s "Set the key’s priority": written when it is pressed', () => {
+    test('one press is one write of that key’s priority, below the subscription’s; nothing waits for a page-wide save', async () => {
+      await i18n.changeLanguage('en');
+      const draft = startDraft({ ...readAliasState(config(), null), etag: '"t"' });
+      const item = named(names(draft), 'gpt-5.5');
+      const entry = draftEntries(draft).find(
+        (e) => e.store === 'api-key' && e.family === 'codex' && e.keyIndex === 0
+      )!;
+      const calls: Array<{ change: (d: typeof draft) => typeof draft; saved?: string }> = [];
+      const dom = createSheetDom();
+      try {
+        dom.render(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(PaidOverlap, {
+              item,
+              locked: false,
+              excludeBlocked: null,
+              onCommit: async (
+                change: (d: typeof draft) => typeof draft,
+                options: { saved?: string } = {}
+              ) => {
+                calls.push({ change, saved: options.saved });
+                return 'saved' as const;
+              },
+            })
+          )
+        );
+        const button = dom.button("Set the key's priority to -1");
+        expect(dom.props(button).title).toBe(
+          'It applies to every model of this key, and is saved as soon as you press it.'
+        );
+        await dom.click(button);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].saved).toBe('Priority of Codex API key (api.openai.com) set to -1');
+        const written = calls[0].change(draft);
+        expect(written.priorities).toEqual({ [entry.id]: -1 });
+        // The write is the key's own, and once it is saved the subscription answers first.
+        expect(planCommit(written).map((unit) => unit.store)).toEqual(['api-key']);
+        expect(named(names(written), 'gpt-5.5').paid).toBe('sub-first');
+      } finally {
+        dom.teardown();
+      }
+    });
+
+    test('locked (a read or a write is running): the button waits', async () => {
+      await i18n.changeLanguage('en');
+      const draft = startDraft({ ...readAliasState(config(), null), etag: '"t"' });
+      const html = renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(PaidOverlap, {
+            item: named(names(draft), 'gpt-5.5'),
+            locked: true,
+            excludeBlocked: null,
+            onCommit: async () => 'busy' as const,
+          })
+        )
+      );
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Set the key&#x27;s priority to -1/);
+    });
   });
 });
 

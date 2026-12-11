@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router-dom';
 import type { BlockerFunction } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { IconRefreshCw } from '@/components/ui/icons';
-import { FloatingSaveBar } from '@/features/config/components/FloatingSaveBar';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { apiClient } from '@/services/api/client';
@@ -13,21 +12,15 @@ import { getErrorMessage } from '@/utils/helpers';
 import { errorStatus, provimuxApi } from '../../api/provimuxApi';
 import { useProvimuxPresence } from '../../presence';
 import { aliasesApi } from '../aliases/aliasesApi';
-import { rowIssues } from '../aliases/draft';
 import {
   INITIAL_PAGE,
-  blockingCount,
-  canEdit,
-  changeCount,
   isDirty,
   leaveGuarded,
   pageStep,
-  saveBarShown,
   type PageEvent,
   type PageState,
 } from '../aliases/pageLogic';
-import { blockedEntries, planCommit } from '../aliases/plan';
-import type { AliasDraft, CommitOutcome } from '../aliases/types';
+import type { AliasDraft } from '../aliases/types';
 import { EMPTY_EXCLUDED_FILTER, readExclusions, type ExcludedFilter } from '../excluded/exclusions';
 import { exclusionsApi, ExclusionRequestError } from '../excluded/exclusionsApi';
 import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
@@ -43,13 +36,8 @@ import { initialModelsFilter, type ModelsFilter } from './catalogFilter';
 import { detailsByLogin, loginsToDetail, usageByName } from './catalogReads';
 import { ModelsBody, type ModelsTab } from './ModelsBody';
 import type { BoardNames } from './ModelsBoard';
-import {
-  droppedBySave,
-  switchState,
-  usageSinceOf,
-  usageStateOf,
-} from './onlyVirtualModelsAnswer';
-import { readSetting, setNamesOf } from './onlyVirtualModelsSetting';
+import { runCommit, type CommitOptions, type CommitResult } from './commit';
+import { switchState, usageSinceOf, usageStateOf } from './onlyVirtualModelsAnswer';
 import {
   FALLBACK_READS_MS,
   appliedMatches,
@@ -76,10 +64,11 @@ const fetchVirtualModels = (client: Parameters<typeof provimuxApi.virtualModels>
 
 /**
  * Models (design models-page.md): every name a client can send, with the routes that serve it in the order
- * they are tried; the owner's names first. Names, the models under them and API keys' priorities are edited
- * as one draft over one read of the configuration and saved with one action, exactly as the Aliases page
- * did (aliases-page.md 3.4, 3.6): the same requests, each with If-Match. The routes, lists and usage are
- * read from Provimux's endpoints; without them the page shows the configuration's names only.
+ * they are tried; the owner's names first. A virtual model is made and edited in its sheet, and an API key's
+ * priority on its route; each is written when its button is pressed (`commit`), with the requests the Aliases
+ * page saved with (aliases-page.md 3.4, 3.6), each with If-Match. So the page holds no edit at rest, and
+ * nothing waits on a save. The routes, lists and usage are read from Provimux's endpoints; without them the
+ * page shows the configuration's names only.
  */
 export function ModelsPage() {
   const { t, i18n } = useTranslation();
@@ -110,6 +99,8 @@ export function ModelsPage() {
     query: searchParams.get('model') ?? '',
   }));
   const [writing, setWriting] = useState<string | null>(null);
+  // The virtual model sheet holds edits of its own until its button is pressed: leaving asks first then too.
+  const [sheetDirty, setSheetDirty] = useState(false);
   const showTab = useCallback(
     (next: ModelsTab, model?: string) => {
       setTab(next);
@@ -277,23 +268,22 @@ export function ModelsPage() {
   // The draft drawn while the read after a save answers (ModelsBody's `held`): the last one the page had.
   const [held, setHeld] = useState<AliasDraft | null>(null);
   if (draft !== null && draft !== held) setHeld(draft);
-  const dirty = isDirty(page);
+  const dirty = isDirty(page) || sheetDirty;
   const base = (draft ?? (page.reading ? held : null))?.base ?? null;
   const excludedCount = useMemo(
     () =>
       base ? readExclusions(base, { compatible: compatibleExclusions }).exclusions.length : null,
     [base, compatibleExclusions]
   );
-  const editable = canEdit(page);
-  const changes = useMemo(() => (draft ? changeCount(draft) : 0), [draft]);
-  const blocked = useMemo(() => (draft ? blockedEntries(draft).length > 0 : false), [draft]);
-  const toFix = useMemo(() => (draft ? blockingCount(rowIssues(draft)) : 0), [draft]);
 
-  /** Everything the page shows, read again; the configuration only after asking, when it has edits. */
+  /**
+   * Everything the page shows, read again; the configuration only after asking, when it has edits. While the
+   * sheet holds edits the configuration is not read again: they are tied to the read they were made on.
+   */
   const refresh = useCallback(async () => {
     const others = Promise.all([refreshRoutes(), loadLists(), loadUsage(), loadVirtualModels()]);
     const current = pageRef.current;
-    if (current.saving || current.reading) return void (await others);
+    if (current.saving || current.reading || sheetDirty) return void (await others);
     if (!isDirty(current)) return void (await Promise.all([read(), others]));
     showConfirmation({
       title: t('provimux.aliases.reload_title'),
@@ -306,11 +296,20 @@ export function ModelsPage() {
       },
     });
     await others;
-  }, [loadLists, loadVirtualModels, loadUsage, read, refreshRoutes, showConfirmation, t]);
+  }, [
+    loadLists,
+    loadVirtualModels,
+    loadUsage,
+    read,
+    refreshRoutes,
+    sheetDirty,
+    showConfirmation,
+    t,
+  ]);
   useHeaderRefresh(refresh);
 
   // The list of edits not saved is the only copy of what was typed: leaving asks first, as with edits.
-  const guarded = leaveGuarded(page);
+  const guarded = leaveGuarded(page) || sheetDirty;
   // Switching between names and excluded models keeps the draft: only leaving the page asks.
   const leaving = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) =>
@@ -347,37 +346,42 @@ export function ModelsPage() {
     return () => window.removeEventListener('beforeunload', ask);
   }, [guarded]);
 
-  const save = useCallback(async () => {
-    const before = pageRef.current;
-    if (!before.draft || !isDirty(before) || blockedEntries(before.draft).length) return;
-    const started = send({ type: 'save-started' });
-    if (started === before || !started.draft) return;
-    const sent = started.draft;
-    let outcome: CommitOutcome;
-    try {
-      outcome = await aliasesApi.commit(sent);
-    } catch (error) {
-      // A change of the management connection aborts the save before a write (aliases-page.md 3.4).
-      outcome = {
-        confirmed: [],
-        unconfirmed: planCommit(sent).flatMap((unit) => unit.entryIds),
-        failure: { reason: 'error', message: getErrorMessage(error) },
-      };
-    }
-    send({ type: 'save-answered', outcome });
-    useConfigStore.getState().clearCache();
-    if (outcome.failure === null) showNotification(t('provimux.models.saved'), 'success');
-    else showNotification(t('provimux.aliases.save_not_whole'), 'warning');
-    // His names follow his alias rows: with the switch on, what is served changes with a save. The save bar is
-    // free at once; the switch says while the gateway applies it.
-    await read();
-    if (outcome.confirmed.length) void settle(tagAfter(sent.base.etag, null), sent.base.etag);
-    else await Promise.all([loadRoutes(), loadVirtualModels()]);
-  }, [loadVirtualModels, loadRoutes, read, send, settle, showNotification, t, tagAfter]);
-
-  const edit = useCallback(
-    (change: (current: AliasDraft) => AliasDraft) => send({ type: 'edited', change }),
-    [send]
+  /**
+   * One change, written at once: the change is put on the page's read and saved with the requests of
+   * aliases-page.md 3.4 (one per key family, one for the logins, each with If-Match). The page holds the edit
+   * only from here to the save's answer, so nothing else is ever blocked by it. Whatever the answer, the
+   * draft is dropped and the page reads again; what a save did not confirm is listed at the top of the page.
+   */
+  const commit = useCallback(
+    async (
+      change: (current: AliasDraft) => AliasDraft,
+      options: CommitOptions = {}
+    ): Promise<CommitResult> => {
+      const run = await runCommit(
+        {
+          state: () => pageRef.current,
+          send,
+          write: (draft) => aliasesApi.commit(draft),
+          messageOf: getErrorMessage,
+        },
+        change
+      );
+      const { sent, outcome } = run;
+      if (!sent || !outcome) return run.result;
+      useConfigStore.getState().clearCache();
+      if (outcome.failure === null) {
+        showNotification(options.saved ?? t('provimux.models.saved'), 'success');
+      } else showNotification(t('provimux.aliases.save_not_whole'), 'warning');
+      // His names follow his alias rows: with the switch on, what is served changes with a save. The control
+      // that asked is free at once; the page reads again, and the switch says while the gateway applies it.
+      void (async () => {
+        await read();
+        if (outcome.confirmed.length) void settle(tagAfter(sent.base.etag, null), sent.base.etag);
+        else await Promise.all([loadRoutes(), loadVirtualModels()]);
+      })();
+      return run.result;
+    },
+    [loadVirtualModels, loadRoutes, read, send, settle, showNotification, t, tagAfter]
   );
 
   /**
@@ -553,28 +557,6 @@ export function ModelsPage() {
       writeVirtualModels,
     ]
   );
-  // With the switch on, a save that takes a virtual model's last alias away stops serving it: the bar says so.
-  const dropped = useMemo(() => {
-    if (!draft || !onlyVirtualOn || !virtualModels.data) return [];
-    return droppedBySave(
-      draft,
-      setNamesOf(virtualModels.data, readSetting(draft.base.document), 'config')
-    );
-  }, [draft, virtualModels.data, onlyVirtualOn]);
-
-  const baseStatus = page.saving
-    ? t('provimux.aliases.saving')
-    : blocked
-      ? t('provimux.aliases.blocked', { count: toFix })
-      : t('provimux.aliases.unsaved', { count: Math.max(changes, 1) });
-  const statusText =
-    dropped.length && !page.saving && !blocked
-      ? `${baseStatus} · ${t('provimux.only_virtual_models.save_drops', {
-          count: dropped.length,
-          names: dropped.join(', '),
-        })}`
-      : baseStatus;
-
   return (
     <div className={`${shared.page} ${styles.page}`}>
       <header className={shared.header}>
@@ -651,24 +633,14 @@ export function ModelsPage() {
         nowMs={now}
         filter={filter}
         onFilter={setFilter}
-        edit={edit}
+        onCommit={commit}
+        onSheetDirty={setSheetDirty}
         devin={devin}
         onRoutesChanged={() => void Promise.all([loadRoutes(), loadLists()])}
         onRetry={() => void read()}
         onDismiss={(key) => send({ type: 'dismissed', key })}
         names={boardNames}
         held={held}
-      />
-
-      <FloatingSaveBar
-        visible={saveBarShown(page)}
-        statusText={statusText}
-        statusTone={page.saving ? 'busy' : blocked ? 'error' : 'warning'}
-        saving={page.saving}
-        saveDisabled={!editable || !dirty || blocked}
-        discardDisabled={!editable}
-        onSave={() => void save()}
-        onDiscard={() => send({ type: 'discarded' })}
       />
     </div>
   );

@@ -490,6 +490,19 @@
   min-width: 64px;
 }
 
+// "Make a virtual model" beside Keep, where a row offers both.
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.make {
+  color: var(--pmx-link);
+}
+
 .who {
   display: flex;
   flex-wrap: wrap;

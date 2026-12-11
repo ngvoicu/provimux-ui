@@ -9,7 +9,7 @@ import { useOpenInAccounts } from '../shared/accountsLink';
 import { formatDuration, formatExact, formatRelative, serverNow, timeMs } from '../time';
 import { usePageClock, useSecondClock } from '../shared/clocks';
 import type { RouteLine } from './catalog';
-import type { NameCardProps } from './NameCard';
+import type { Commit } from './commit';
 import { providerName } from './labels';
 import styles from './ModelsPage.module.scss';
 
@@ -124,21 +124,23 @@ export function ListAge({ line, offsetMs }: { line: RouteLine; offsetMs: number 
 
 /**
  * The priority a route is tried with. An API key's is stored in the configuration this page writes, so it
- * is edited here (it applies to every model of the key); a login's is in its login file, set on Auth Files.
+ * is changed here and written when Apply is pressed (it applies to every model of the key); a login's is in
+ * its login file, set on Accounts.
  */
 export function Priority({
   line,
   locked,
-  edit,
+  onCommit,
 }: {
   line: RouteLine;
   locked: boolean;
-  edit: NameCardProps['edit'];
+  onCommit: Commit;
 }) {
   const { t } = useTranslation();
   const openInAccounts = useOpenInAccounts();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
+  const [writing, setWriting] = useState(false);
   const value = line.priority === null ? '?' : String(line.priority);
   // A route of an API key the page knows (a login type's entry is never an 'api' route).
   const keyEntry = line.access === 'api' && line.entryId !== null;
@@ -146,10 +148,19 @@ export function Priority({
   if (line.state === 'removed') return null;
   if (keyEntry && editing) {
     const parsed = /^-?\d+$/.test(text.trim()) ? Number(text.trim()) : null;
-    const apply = () => {
-      if (parsed === null) return;
-      edit((draft) => setKeyPriority(draft, line.entryId!, parsed));
-      setEditing(false);
+    const apply = async () => {
+      if (parsed === null || writing) return;
+      if (parsed === line.priority) return setEditing(false);
+      setWriting(true);
+      const result = await onCommit((draft) => setKeyPriority(draft, line.entryId!, parsed), {
+        saved: t('provimux.models.priority_saved', {
+          account: line.account ?? providerName(t, line.provider, line.host),
+          value: parsed,
+        }),
+      });
+      setWriting(false);
+      // Not sent (the page was reading or writing): the field stays, to press Apply again.
+      if (result !== 'busy' && result !== 'blocked') setEditing(false);
     };
     return (
       <span className={styles.priorityEdit}>
@@ -160,21 +171,33 @@ export function Priority({
             value={text}
             inputMode="numeric"
             autoFocus
+            disabled={writing}
             aria-invalid={parsed === null || undefined}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') apply();
+              if (event.key === 'Enter') void apply();
               if (event.key === 'Escape') setEditing(false);
             }}
           />
         </label>
-        <button type="button" className={styles.ghost} disabled={parsed === null} onClick={apply}>
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={parsed === null || writing || locked}
+          aria-busy={writing || undefined}
+          onClick={() => void apply()}
+        >
           {t('provimux.models.apply')}
         </button>
-        <button type="button" className={styles.ghost} onClick={() => setEditing(false)}>
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={writing}
+          onClick={() => setEditing(false)}
+        >
           {t('provimux.models.cancel')}
         </button>
-        <span className={styles.priorityHint}>{t('provimux.models.priority_key_hint')}</span>
+        <span className={styles.priorityHint}>{t('provimux.models.priority_apply_hint')}</span>
       </span>
     );
   }

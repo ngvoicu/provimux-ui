@@ -2,16 +2,14 @@
 // order they are tried, built from the configuration's draft and Provimux's endpoints; the edits it makes, all
 // through the Aliases data layer; its redirects, its menu item and its settings cards.
 import { afterAll, describe, expect, test } from 'bun:test';
-import { createElement, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, matchRoutes } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
 import { readModelLists, readModelRoutes } from '@/provimux/api/normalize';
-import { readVirtualModels } from '@/provimux/api/normalizeVirtualModels';
-import type { ProvimuxOtherModel, ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
+import type { ProvimuxOtherModel } from '@/provimux/api/types';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { startDraft } from '@/provimux/pages/aliases/draft';
 import {
@@ -23,7 +21,7 @@ import {
 import { planCommit, planWrites } from '@/provimux/pages/aliases/plan';
 import { setKeyPriority, storedPriority } from '@/provimux/pages/aliases/priority';
 import { familyGroups, readAliasState } from '@/provimux/pages/aliases/rows';
-import type { AliasDraft, AliasState, KeyEntry } from '@/provimux/pages/aliases/types';
+import type { AliasState, KeyEntry } from '@/provimux/pages/aliases/types';
 import {
   addToName,
   candidatesFor,
@@ -42,7 +40,6 @@ import {
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
 import { detailsByLogin, loginsToDetail } from '@/provimux/pages/models/catalogReads';
-import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import { ModelsPage } from '@/provimux/pages/models/ModelsPage';
 import { modelsAddressFor } from '@/provimux/pages/models/address';
@@ -53,7 +50,6 @@ import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling'
 import { PROVIMUX_PAGES } from '@/provimux/nav';
 import { PROVIMUX_ROUTES } from '@/provimux/routes';
 import { buildModelRulesPath } from '@/features/authFiles/modelRules/useModelRulesRoute';
-import { createMiniDom, type FakeNode } from './support/miniDom';
 import {
   OWNER_NOW,
   nameOf,
@@ -840,7 +836,7 @@ function renderBody(
         nowMs: OWNER_NOW,
         filter: options.filter ?? EMPTY_MODELS_FILTER,
         onFilter: noop,
-        edit: noop,
+        onCommit: async () => 'saved' as const,
         devin: devin({ enabled: 1, disabled: 0 }),
         onRoutesChanged: noop,
         onRetry: noop,
@@ -913,210 +909,24 @@ describe('the page', () => {
     expect(text).not.toMatch(/\b(available|unavailable)\b/i);
   });
 
-  test('the editor of a name: rename, what is under it, and what can be added', async () => {
+  test('a card has no editor of its own: "Edit" opens the virtual model sheet (virtual-model-sheet.test.ts)', async () => {
     await i18n.changeLanguage('en');
     const draft = startDraft(ownerState());
-    const text = textOf(
-      renderCard(nameOf(ownerNames(draft), 'claude-opus-5-5'), draft, undefined, { open: true })
+    const html = renderCard(nameOf(ownerNames(draft), 'claude-opus-5-5'), draft);
+    const text = textOf(html);
+    const edit = html.match(/<button[^>]*aria-label="Edit claude-opus-5-5"[^>]*>/)?.[0] ?? '';
+    expect(edit).toContain('aria-haspopup="dialog"');
+    expect(edit).not.toContain('disabled');
+    expect(text).not.toContain('Rename');
+    expect(text).not.toContain('Remove this virtual model');
+    expect(html).not.toContain('<form');
+    // Locked (a read or a write is running): the sheet cannot be opened.
+    const locked = renderCard(nameOf(ownerNames(draft), 'claude-opus-5-5'), draft, undefined, {
+      locked: true,
+    });
+    expect(locked.match(/<button[^>]*aria-label="Edit claude-opus-5-5"[^>]*>/)?.[0]).toContain(
+      'disabled=""'
     );
-    expect(text).toContain('Rename');
-    expect(text).toContain("Routes that serve the model's own name keep claude-opus-5-5.");
-    expect(text).toContain('Under claude-opus-5-5');
-    expect(text).toContain("in the key's list");
-    expect(text).toContain('Add a model to claude-opus-5-5');
-    expect(text).toContain('Remove this virtual model');
-    expect(text).toContain('Gemini API key');
-    // The Claude subscription serves the name by itself: plain words, no "built in".
-    expect(text).toContain("can't be taken out here");
-  });
-
-  test('ModelsBoard threads virtual-models others into both NameComposer and NameEditor when only-virtual-models is on', async () => {
-    await i18n.changeLanguage('en');
-    const dom = createMiniDom();
-    const docWithIds = dom.document as unknown as {
-      getElementById: (id: string) => FakeNode | null;
-      createElement: (tag: string) => FakeNode;
-    };
-    const origCreateElement = dom.document.createElement.bind(dom.document);
-    docWithIds.createElement = (tag: string) => {
-      const node = origCreateElement(tag) as FakeNode & {
-        focus?: () => void;
-        scrollIntoView?: () => void;
-      };
-      node.focus = noop;
-      node.scrollIntoView = noop;
-      return node;
-    };
-    docWithIds.getElementById = (id: string) =>
-      dom.container.findAll((node) => node.getAttribute('id') === id)[0] ?? null;
-
-    const reactProps = (node: FakeNode): Record<string, unknown> => {
-      const key = Object.keys(node).find((k) => k.startsWith('__reactProps$'));
-      if (!key) throw new Error(`missing React props on <${node.tagName}>`);
-      return (node as unknown as Record<string, Record<string, unknown>>)[key];
-    };
-    const fire = async (fn: () => void) =>
-      dom.actAsync(() => {
-        flushSync(fn);
-      });
-
-    const rawAnswer = structuredClone(ownerFixture('virtual-models')) as {
-      only_virtual_models: { enabled: boolean };
-      others: ProvimuxOtherModel[];
-    };
-    rawAnswer.only_virtual_models.enabled = true;
-    const answer = readVirtualModels(rawAnswer);
-    const virtualSet = new Set(answer.virtual_models.map((item) => item.name));
-    const gatedRoutes = {
-      ...ownerRoutes(),
-      models: ownerRoutes().models.filter((model) => virtualSet.has(model.id)),
-    };
-    expect(gatedRoutes.models.some((model) => model.id === 'gpt-6.2-sol')).toBe(false);
-
-    let latestDraft: AliasDraft = startDraft(ownerState());
-    function Harness({ vm }: { vm: ProvimuxVirtualModelsResponse }) {
-      const [draft, setDraft] = useState(latestDraft);
-      latestDraft = draft;
-      const names: BoardNames = {
-        answer: vm,
-        error: null,
-        usage: 'known',
-        write: async () => true,
-      };
-      return createElement(
-        MemoryRouter,
-        null,
-        createElement(ModelsBoard, {
-          draft,
-          locked: false,
-          busy: false,
-          routes: gatedRoutes,
-          routesKnown: true,
-          routesError: null,
-          routesOffsetMs: 0,
-          lists: ownerLists(),
-          usage: null,
-          nowMs: OWNER_NOW,
-          filter: EMPTY_MODELS_FILTER,
-          onFilter: noop,
-          edit: (change) => setDraft(change),
-          devin: devin({ enabled: 1, disabled: 0 }),
-          onRoutesChanged: noop,
-          names,
-        })
-      );
-    }
-
-    try {
-      dom.render(createElement(Harness, { vm: answer }));
-
-      // 1. NameComposer ("New virtual model"): pick held-back OAuth model gpt-6.2-sol under "sol".
-      const newButton = dom.container.findAll(
-        (node) => node.tagName === 'BUTTON' && node.textContent.includes('New virtual model')
-      )[0];
-      expect(newButton).toBeDefined();
-      await fire(() => (reactProps(newButton).onClick as () => void)());
-
-      const composer = dom.container.findAll(
-        (node) => node.tagName === 'FORM' && node.getAttribute('aria-label') === 'New virtual model'
-      )[0];
-      expect(composer).toBeDefined();
-      const nameInput = composer.findAll(
-        (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') !== 'Search models'
-      )[0];
-      await fire(() =>
-        (reactProps(nameInput).onChange as (event: { target: { value: string } }) => void)({
-          target: { value: 'sol' },
-        })
-      );
-      const addSol = composer.findAll(
-        (node) =>
-          node.tagName === 'BUTTON' &&
-          node.getAttribute('aria-label') === 'Add gpt-6.2-sol under sol'
-      )[0];
-      expect(addSol).toBeDefined();
-      await fire(() => (reactProps(addSol).onClick as () => void)());
-      await fire(() =>
-        (reactProps(composer).onSubmit as (event: { preventDefault: () => void }) => void)({
-          preventDefault: noop,
-        })
-      );
-      expect(
-        latestDraft.rows.some(
-          (row) =>
-            row.entryId === 'login/codex' &&
-            row.upstream === 'gpt-6.2-sol' &&
-            row.alias === 'sol' &&
-            row.fork === true
-        )
-      ).toBe(true);
-
-      // 2. NameEditor on an existing virtual model card ("opus"): pick held-back gpt-6.2-sol,
-      //    and confirm later updates to names.answer.others flow through the memoized NameCard.
-      const opusCard = dom.container.findAll(
-        (node) => node.tagName === 'ARTICLE' && node.getAttribute('aria-label') === 'opus'
-      )[0];
-      expect(opusCard).toBeDefined();
-      const editButton = opusCard.findAll(
-        (node) => node.tagName === 'BUTTON' && node.textContent.trim() === 'Edit'
-      )[0];
-      await fire(() => (reactProps(editButton).onClick as () => void)());
-
-      const editorSearch = () =>
-        opusCard.findAll(
-          (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === 'Search models'
-        )[0];
-      await fire(() =>
-        (reactProps(editorSearch()).onChange as (event: { target: { value: string } }) => void)({
-          target: { value: 'gpt-6.2-sol' },
-        })
-      );
-      const addToOpus = opusCard.findAll(
-        (node) =>
-          node.tagName === 'BUTTON' &&
-          node.getAttribute('aria-label') === 'Add gpt-6.2-sol under opus'
-      )[0];
-      expect(addToOpus).toBeDefined();
-      await fire(() => (reactProps(addToOpus).onClick as () => void)());
-      expect(
-        latestDraft.rows.some(
-          (row) =>
-            row.entryId === 'login/codex' &&
-            row.upstream === 'gpt-6.2-sol' &&
-            row.alias === 'opus' &&
-            row.fork === true
-        )
-      ).toBe(true);
-
-      const updatedAnswer: ProvimuxVirtualModelsResponse = {
-        ...answer,
-        others: [
-          ...answer.others,
-          {
-            name: 'gpt-6.3-nova',
-            accounts: [
-              {
-                auth_index: 'li-codex-1',
-                provider: 'codex',
-                kind: 'oauth',
-                priority: 10,
-                host: null,
-                login: { name: null, email: null, label: null },
-              },
-            ],
-          },
-        ],
-      };
-      dom.render(createElement(Harness, { vm: updatedAnswer }));
-      await fire(() =>
-        (reactProps(editorSearch()).onChange as (event: { target: { value: string } }) => void)({
-          target: { value: 'gpt-6.3-nova' },
-        })
-      );
-      expect(opusCard.textContent).toContain('gpt-6.3-nova');
-    } finally {
-      dom.teardown();
-    }
   });
 });
 

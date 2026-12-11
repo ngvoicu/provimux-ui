@@ -1,7 +1,8 @@
 /**
- * The page's state as one pure function, `pageStep`, with `canEdit` (design aliases-page.md 3.6), and what
- * the save bar counts. Pure, over the data layer's draft. The Models page (models-page.md) holds one
- * `PageState` and sends these events.
+ * The page's state as one pure function, `pageStep`, with `canEdit` (design aliases-page.md 3.6), and how
+ * many changes a draft holds. Pure, over the data layer's draft. The Models page (models-page.md) holds one
+ * `PageState` and sends these events: a change is put on the draft and saved at once, so the draft has
+ * edits only from a button's press to its save's answer.
  */
 import type { ProviderFamily } from '@/services/api/providers';
 import {
@@ -67,7 +68,7 @@ export function removedCounts(draft: AliasDraft): Record<string, number> {
   return counts;
 }
 
-/** What the save bar counts: rows new or changed, rows removed, and API-key priorities changed. */
+/** How many changes a draft holds: rows new or changed, rows removed, and API-key priorities changed. */
 export function changeCount(draft: AliasDraft): number {
   const marks = Object.values(rowMarks(draft)).filter(Boolean).length;
   const removed = Object.values(removedCounts(draft)).reduce((sum, n) => sum + n, 0);
@@ -148,13 +149,6 @@ export function canEdit(page: PageState): boolean {
 /** Whether the held draft has something to save. */
 export const isDirty = (page: PageState): boolean =>
   page.draft !== null && planCommit(page.draft).length > 0;
-
-/**
- * Whether the save bar is up: while the board takes input and the draft has edits. While a save runs it
- * stays, to say "Saving…", with nothing to click; while a read is pending, or without a tag, it is not up.
- */
-export const saveBarShown = (page: PageState): boolean =>
-  isDirty(page) && (canEdit(page) || page.saving);
 
 /** Leaving asks first while the draft has edits or the list of edits not saved has an item (3.6). */
 export const leaveGuarded = (page: PageState): boolean => isDirty(page) || page.lost.length > 0;

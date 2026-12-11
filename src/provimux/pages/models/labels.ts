@@ -4,6 +4,7 @@ import { getTypeLabel } from '@/features/authFiles/constants';
 import { familyLabel } from '../aliases/labels';
 import type { AliasEntry } from '../aliases/types';
 import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
+import type { RouteLine } from './catalog';
 import type { Candidate } from './catalogEdits';
 
 export const BLOCKED_TEXT: Record<NonNullable<Candidate['blocked']>, string> = {
@@ -30,4 +31,28 @@ export function sourceName(t: TFunction, entry: AliasEntry): string {
   const name = t('provimux.models.source_key', { name: familyLabel(t, entry.family) });
   const detail = entry.host ?? entry.keyPreview;
   return detail ? `${name} · ${detail}` : name;
+}
+
+/** The sentence a line's issue, or its state, reads as; null when there is nothing to say. */
+export function lineSentence(t: TFunction, line: RouteLine, routesKnown: boolean): string | null {
+  if (line.state === 'removed') return null;
+  if (line.off) return t('provimux.models.line_off');
+  switch (line.issue) {
+    case 'incomplete':
+      return t('provimux.models.issue_incomplete');
+    case 'same-as-name':
+      return t('provimux.models.issue_same_as_name');
+    case 'duplicate':
+      return t('provimux.models.issue_duplicate', {
+        source: t('provimux.models.source_login', {
+          name: providerName(t, line.provider, line.host),
+        }),
+      });
+    case 'shadowed':
+      return t('provimux.models.issue_shadowed');
+    default:
+      break;
+  }
+  if (line.state === 'idle' && routesKnown) return t('provimux.models.line_not_served');
+  return null;
 }

@@ -1,0 +1,569 @@
+@use '../../../styles/mixins' as *;
+
+// New / Edit virtual model: the name, the order, the models. One column, three parts, a quiet footer.
+
+.sheet {
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+
+  // The order of a virtual model about to be removed: what goes.
+  &[data-removing] .order {
+    opacity: 0.55;
+  }
+}
+
+.partTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+// --- the name ---------------------------------------------------------------------------------------------
+
+.name {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+
+  &:disabled {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--warning-border);
+  }
+}
+
+.says {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  min-height: 19px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+
+  svg {
+    flex: none;
+    margin-top: 3px;
+  }
+
+  &[data-tone='ok'] {
+    color: var(--pmx-sub);
+  }
+
+  &[data-tone='info'] {
+    color: var(--pmx-brand);
+  }
+
+  &[data-tone='warn'] {
+    color: var(--warning-text);
+  }
+}
+
+// --- the order ----------------------------------------------------------------------------------------------
+
+.order {
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  transition: opacity var(--dur-hover) var(--ease-out-strong);
+}
+
+.orderEmpty {
+  margin: 0;
+  padding: 14px 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.orderRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 9px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  // A model ticked here: not there before this sheet.
+  &[data-state='new'] .orderMain code {
+    color: var(--pmx-brand);
+  }
+
+  &[data-state='removed'] .orderMain {
+    opacity: 0.55;
+
+    code {
+      text-decoration: line-through;
+    }
+  }
+
+  > p,
+  > div:nth-child(n + 3) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  @include mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.orderMain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+// Another model of the route above: under its model, without a rank of its own.
+.orderMate {
+  padding-left: 30px;
+}
+
+.orderRow[data-mate] {
+  border-top-style: dashed;
+}
+
+.orderEnd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+
+  @include mobile {
+    justify-content: flex-start;
+    padding-left: 30px;
+  }
+}
+
+.paid {
+  font-size: 11.5px;
+  color: var(--pmx-api);
+  white-space: nowrap;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 26px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-primary);
+  overflow: hidden;
+
+  button {
+    width: 26px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background var(--dur-hover) var(--ease-out-strong),
+      color var(--dur-hover) var(--ease-out-strong);
+
+    &:hover:not(:disabled) {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    &:active:not(:disabled) {
+      background: var(--pmx-brand-bg);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--pmx-brand);
+      outline-offset: -2px;
+    }
+  }
+
+  &[data-edited] {
+    border-color: var(--pmx-brand);
+
+    .stepperValue {
+      color: var(--pmx-brand);
+    }
+  }
+}
+
+.stepperValue {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-inline: 1px solid var(--border-color);
+  font-family: var(--pmx-font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.priorityLink {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-family: var(--pmx-font-mono);
+  font-size: 11.5px;
+  color: var(--pmx-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pmx-brand);
+    outline-offset: 1px;
+  }
+}
+
+.take {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0;
+  max-width: 78ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.firstRow {
+  padding: 9px 11px;
+  border: 1px solid var(--pmx-brand-line);
+  border-radius: 9px;
+  background: var(--pmx-brand-bg);
+  color: var(--text-secondary);
+
+  svg {
+    color: var(--pmx-brand);
+  }
+}
+
+// --- the models ---------------------------------------------------------------------------------------------
+
+.models {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.modelsBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.modelsSearch {
+  flex: 1 1 220px;
+  max-width: none;
+}
+
+.modelsNone {
+  margin: 0;
+  padding: 14px 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.modelsNote {
+  max-width: none;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.groupDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+
+  &[data-access='sub'] {
+    background: var(--pmx-sub);
+  }
+
+  &[data-access='api'] {
+    background: var(--pmx-api);
+  }
+}
+
+.groupName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.groupMeta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--pmx-api);
+  white-space: nowrap;
+}
+
+.groupTicked {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--pmx-brand);
+  white-space: nowrap;
+}
+
+// Two models a row where the sheet is wide enough, one on a phone. Each row closes with a line; the last
+// row's is tucked under the group's edge.
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  margin: 0 0 -1px;
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+  transition: background var(--dur-hover) var(--ease-out-strong);
+
+  &:hover {
+    background: color-mix(in srgb, var(--bg-secondary) 70%, transparent);
+  }
+
+  &[data-checked] {
+    background: color-mix(in srgb, var(--pmx-brand-bg) 55%, transparent);
+  }
+
+  &[data-conflict] {
+    background: color-mix(in srgb, var(--warning-bg) 60%, transparent);
+  }
+}
+
+.pickBox {
+  min-width: 0;
+  // The whole row takes the click, and is tall enough for a finger.
+  padding: 9px 0;
+}
+
+.pickLabel {
+  min-width: 0;
+
+  code {
+    font-family: var(--pmx-font-mono);
+    font-size: 12.5px;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+}
+
+// Why a model cannot be ticked (or stays ticked), under its name, in line with it.
+.pickReason {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -5px;
+  padding: 0 0 8px 30px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-tertiary);
+
+  &[data-tone='warn'] {
+    color: var(--warning-text);
+  }
+}
+
+.groupMore {
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+  background: none;
+  color: var(--pmx-link);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pmx-brand);
+    outline-offset: -2px;
+  }
+}
+
+// --- the footer ---------------------------------------------------------------------------------------------
+
+.foot {
+  display: flex;
+  // The whole width of the sheet's footer: its lines above, its buttons below.
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.footLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+
+  > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--pmx-brand);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  &[data-tone='warn'] {
+    color: var(--warning-text);
+
+    > svg {
+      color: inherit;
+    }
+  }
+}
+
+.ignored {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  code {
+    font-family: var(--pmx-font-mono);
+    font-size: 12px;
+  }
+}
+
+.ignoredWhy {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+}
+
+.footBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.footRemove {
+  margin-right: auto;
+
+  &[aria-pressed='true'] {
+    border-color: var(--warning-border);
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+}
+
+.footWhy {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  text-align: right;
+
+  @include mobile {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}

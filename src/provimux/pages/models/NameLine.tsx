@@ -6,9 +6,9 @@ import { AccessBadge } from '../shared/AccessBadge';
 import { ProviderPill } from '../shared/ProviderPill';
 import { useOpenInAccounts } from '../shared/accountsLink';
 import type { ModelDetail, RouteLine } from './catalog';
-import type { NameCardProps } from './NameCard';
+import type { Commit } from './commit';
 import { Cooldown, ListAge, Priority } from './NameLineParts';
-import { providerName } from './labels';
+import { lineSentence, providerName } from './labels';
 import styles from './ModelsPage.module.scss';
 
 /**
@@ -40,30 +40,6 @@ function estimatedHint(t: TFunction, line: RouteLine): string {
   });
 }
 
-/** The sentence a line's issue, or its state, reads as; null when there is nothing to say. */
-function lineSentence(t: TFunction, line: RouteLine, routesKnown: boolean): string | null {
-  if (line.state === 'removed') return null;
-  if (line.off) return t('provimux.models.line_off');
-  switch (line.issue) {
-    case 'incomplete':
-      return t('provimux.models.issue_incomplete');
-    case 'same-as-name':
-      return t('provimux.models.issue_same_as_name');
-    case 'duplicate':
-      return t('provimux.models.issue_duplicate', {
-        source: t('provimux.models.source_login', {
-          name: providerName(t, line.provider, line.host),
-        }),
-      });
-    case 'shadowed':
-      return t('provimux.models.issue_shadowed');
-    default:
-      break;
-  }
-  if (line.state === 'idle' && routesKnown) return t('provimux.models.line_not_served');
-  return null;
-}
-
 export function Line({
   line,
   pool,
@@ -71,7 +47,7 @@ export function Line({
   routesKnown,
   offsetMs,
   locked,
-  edit,
+  onCommit,
 }: {
   line: RouteLine;
   /** The pool's other models on this route (an OpenAI-compatible entry with several under the name). */
@@ -80,7 +56,8 @@ export function Line({
   routesKnown: boolean;
   offsetMs: number;
   locked: boolean;
-  edit: NameCardProps['edit'];
+  /** The page's one write: an API key's priority is written when its Apply is pressed. */
+  onCommit: Commit;
 }) {
   const { t } = useTranslation();
   const openInAccounts = useOpenInAccounts();
@@ -182,7 +159,7 @@ export function Line({
             <Cooldown cooldown={line.cooldown} upstream={line.upstream} offsetMs={offsetMs} />
           ) : null}
           {line.list ? <ListAge line={line} offsetMs={offsetMs} /> : null}
-          <Priority line={line} locked={locked} edit={edit} />
+          <Priority line={line} locked={locked} onCommit={onCommit} />
           {line.state === 'new' ? (
             <span className={styles.tag} data-tone="new">
               {t('provimux.models.tag_unsaved')}
