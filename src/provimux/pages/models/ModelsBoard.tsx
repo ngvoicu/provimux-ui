@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -82,6 +82,7 @@ import {
   namesByView,
   nothingServedYet,
   viewEmptyState,
+  viewHolding,
   viewRows,
   viewTabId,
   type ViewRowsInput,
@@ -478,6 +479,28 @@ export function ModelsBoard(props: ModelsBoardProps) {
     },
     [onFilter, onView]
   );
+  /**
+   * A filter set by one press under the list (a settings card): shown in the view that holds its matches,
+   * and the list is brought back into sight.
+   */
+  const bar = useRef<HTMLDivElement | null>(null);
+  const showFiltered = (next: ModelsFilter) => {
+    onFilter(next);
+    const holds = viewHolding(
+      {
+        ...viewRows({ ...rowsInput, filter: next }).shown,
+        excluded: excludedMatching(excludedAll, next, entries, channels).length,
+      },
+      active
+    );
+    if (holds !== null && holds !== active) goView(holds);
+    const element = bar.current;
+    if (element && typeof element.scrollIntoView === 'function')
+      element.scrollIntoView({
+        block: 'start',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+  };
   const set = (patch: Partial<ModelsFilter>) => onFilter({ ...filter, ...patch });
   const toggleView = (view: NameView) => set({ view: filter.view === view ? 'all' : view });
 
@@ -1051,7 +1074,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
         </p>
       ) : null}
 
-      <div className={styles.viewsBar}>
+      <div ref={bar} className={styles.viewsBar}>
         <div className={styles.viewsHead}>
           <ViewTabs
             view={active}
@@ -1143,7 +1166,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
             lists={lists}
             onRoutesChanged={props.onRoutesChanged}
             onListsChanged={props.onRoutesChanged}
-            onShowOpenRouter={() => onFilter({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' })}
+            onShowOpenRouter={() =>
+              showFiltered({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' })
+            }
           />
 
           <p className={shared.note}>

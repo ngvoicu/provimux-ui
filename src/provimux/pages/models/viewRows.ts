@@ -112,6 +112,16 @@ const usedInPeriod = (item: { requests: number | null }) => (item.requests ?? 0)
 export const isNarrowed = (filter: ModelsFilter): boolean =>
   filter.query.trim() !== '' || filter.provider !== 'all' || filter.view !== 'all';
 
+/**
+ * Where a filter set by one press away from the list (a settings card's "Show the models…") is shown: the
+ * view on screen when it holds a match, otherwise the first view that does; null when none does, and the
+ * view stays. A filter typed or picked in the bar never moves the view: its counts are right there.
+ */
+export function viewHolding(found: ViewCounts, onScreen: ModelsView | null): ModelsView | null {
+  if (onScreen !== null && found[onScreen] > 0) return onScreen;
+  return MODELS_VIEWS.find((view) => found[view] > 0) ?? null;
+}
+
 /** The rows Virtual models and Provider models draw, and their counts. */
 export function viewRows(input: ViewRowsInput): ViewRows {
   const { filter, entries } = input;
