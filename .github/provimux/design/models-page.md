@@ -1,115 +1,299 @@
 # One page for every model name (Models)
 
-Models (`/provimux/models`, `src/provimux/pages/models/`) replaced three pages that answered parts of one question:
-Aliases (`aliases-page.md`), Model routes and Model lists. The owner asked for one page: every model name he can send
-is a row; under it, what serves it, in the order it is really tried; and his own names made, changed and removed there.
+Models (`/provimux/models`, `src/provimux/pages/models/`) answers one question: which model names can a tool send,
+and what serves each one, in the order it is really tried. It replaced three pages (Aliases, `aliases-page.md`;
+Model routes; Model lists) and has since been redrawn around three things the owner said of it: the list was too
+long to read, the buttons on every row were too many, and a key just added showed nothing to do.
+
+The page as it is now:
+
+- **Three views** under one header: **Virtual models** (the names the owner set, and the models kept under their
+  own name), **Provider models** (every other model an account offers under its own name) and **Excluded** (the
+  models an account never serves). A bare address opens Virtual models.
+- **One line** at the top for the rule "Serve only virtual models", with its switch.
+- **Rows, not cards**: a closed row is one line with at most one button; everything else is in the opened row.
+- **Every change is written when its button is pressed.** There is no page-wide draft and no save bar. What takes
+  more than a press (making or editing a virtual model, the preview of the switch, the refused names, the
+  settings) is in a sheet that slides in from the side.
 
 The proxy's rules and the configuration's format are unchanged. Sections 0 to 5 of `aliases-page.md` (the stores,
 the writes with `If-Match`, the row model, the operations, what the page cannot read, the login files' own aliases)
-are the rules this page writes by: its data layer, `src/provimux/pages/aliases/`, is the Aliases page's, extended
-only by an API key's priority (section 4 below).
+are the rules this page writes names by: its data layer, `src/provimux/pages/aliases/`, is the Aliases page's,
+extended by an API key's priority (section 5) and by a key's models beyond its rows (section 4.4).
+
+Words. A **virtual model** is a name the configuration sets: an alias row gives it, or the kept list holds it. A
+**provider model** is a model under the name its service gives it. The page never says alias, route table, login
+type or catalog.
 
 ## 1. What it reads
 
 | Read | For | Without it |
 | --- | --- | --- |
-| `GET /config` (with its `ETag`) and `GET /credentials` | the draft: rows, entries, issues | the page cannot load |
+| `GET /config` (with its `ETag`) and `GET /credentials` | the rows, entries and issues every write starts from | the page cannot load |
 | `GET /provimux/model-routes`, every 30 s | every name the proxy serves, each route's priority and cooldown | only the configuration's names; no order where a priority is unknown; one line says so |
-| `GET /provimux/model-lists`, every 30 s | each login's list source and age, on its routes; the live-lists switch | no list detail, no switch |
-| `GET /provimux/model-lists?auth_index=…`, per login, again when its list changes | where each model's limits come from: which routes say "limits estimated", the sources in Details | no such marks or sources |
-| `GET /provimux/savings?period=30d&group=model` | requests per name in 30 days, to find the names he uses | no "used" section |
+| `GET /provimux/model-lists`, every 30 s | each login's list source and age, on its routes; the live-lists switch; what each key learned from its service | no list detail, no switch, no "learned" marks |
+| `GET /provimux/model-lists?auth_index=…`, per login, again when its list changes | where each model's limits come from: which routes say "limits estimated", the sources in an opened row | no such marks or sources |
+| `GET /provimux/virtual-models`, every 30 s | the rule as the gateway applies it now (section 8.1) | no policy line; every name is drawn as served |
+| `GET /provimux/savings?period=30d&group=model&include=requested_models` | requests per name in 30 days, to put the names in use first | no "used" section |
+| `GET /routing/model-definitions/<channel>`, when the Excluded form opens | the models to offer for a service | free text only |
 
-`catalogBuild.ts` (pure) joins them: a served route is matched to its configuration row (an API key by `auth_index`, a
-login type by provider) when the read has a row answering that name in that entry; such a route is the row's, and the
-draft says whether it is changed or removed. A route without a row is "built in" (a login's own model, a key's
-built-in list, or an alias in a login's own file, which the page never reads). A draft row the proxy does not serve
-under a name gets a line of its own: new, moved, ignored, or not reported.
+`catalogBuild.ts` (pure) joins them: a served route is matched to its configuration row (an API key by `auth_index`,
+a login type by provider) when the read has a row answering that name in that entry. A route without a row is
+"built in" (a login's own model, a key's built-in list, or an alias in a login's own file, which the page never
+reads). A row the proxy does not serve under a name gets a line of its own: ignored, or not reported.
 
-## 2. A name and its routes
+## 2. The page's shape
 
-- Rows: one per name (compared trimmed, lower-case). His own names (an alias row gives them) come first, most used
-  first, unsaved names on top; then the names used in 30 days; then the rest, folded until a search or filter.
-- Order: among the tried routes (not removed, not ignored, not shadowed, not turned off), the highest priority first;
-  equal priorities share a rank. When a tried route's priority is not known, no route of the name is ranked.
-- Accounts: a name's row says how many accounts Provimux can send it to ("2 accounts"), and the summary chip and
-  the view "More than one account" ("20 served by more than one account") hold the names with more than one. That
-  is where the order of priority matters, and where a paid key can share the requests with a subscription. It counts
-  the tried routes, each account once, as Accounts counts them: a login; an API key; an OpenAI-compatible entry with
-  all its keys (a pool of several models under one name in it is one account). Where the proxy reports what it
-  serves, a row it does not serve now (a model the key excludes, a login type no login of which offers it) is not
-  one; a signed-out or cooling login still is, as Accounts says it is skipped only meanwhile. The same model under
+```text
+Models                                            Updated 11:40 PM  [Reload] [Settings] [+ New virtual model]
+[shield] Serve only virtual models  On · 13 served · 71 not served        [2 names refused: Review] (switch)
+ Virtual models 13 | Provider models 71 | Excluded 0
+[Search names, models, accounts] [Any account v] Show [All v] (one chip, when something needs a look)
+ the view: rows
+```
+
+On a phone the header's buttons wrap under the title, the policy line wraps with its switch kept on the first
+line, the tabs scroll sideways, and the search and the two selects each take a line.
+
+### 2.1 The three views
+
+`viewRows.ts` (pure) makes the rows of all three from one input, so a tab's count is the number of rows its view
+lists, and never disagrees with them. Every name of the page is in exactly one of the first two.
+
+| View | Lists |
+| --- | --- |
+| **Virtual models** | every name an alias row gives or the kept list holds, most used first; with the switch on, also **Virtual models under a prefix** (8.4) |
+| **Provider models** | every other name: **Used in the last 30 days**, then **Other models**, folded until asked for (a search or a filter unfolds it). With the switch on these are the models that are not served, each with Keep (8.4) |
+| **Excluded** | one row per model or pattern an account never serves (section 6) |
+
+A virtual model is in Virtual models whatever the gateway still says of it (a name just made over a model's own
+name is among the answer's `others` until the gateway applies the change), so no name is listed twice.
+
+### 2.2 The toolbar
+
+The search, **Served by** (an account, or a kind of account; it starts at "Any account") and **Show** are the
+page's, not a view's: they narrow all three, and every tab shows its count under them as they are typed, so a
+search that finds nothing in this view shows at once where it does.
+
+- **Show** is one select: All, More than one account, Cooling down, Needs a look, Learned, Also paid per token,
+  each with how many rows it then lists (`showViews.ts`). It replaced the row of summary chips.
+- **One chip** beside it, and only when something needs attention: a name Provimux cannot serve as set, else a
+  model also paid per token, else a route cooling down (`attentionOf`). Never more than one; the rest are in Show.
+- **Clear filters** when anything narrows the list.
+- A view with no row never ends the search (`ViewEmpty.tsx`, `viewEmptyState`): it says what found nothing, and
+  each other view that lists rows now is one press away, with its count. The models that are not served count
+  here too: before, a search for one of them said "no model matches" while the row was a fold below.
+- Under Needs a look, Also paid per token and Cooling down the rows are drawn opened: those views ask about
+  something only the opened row shows.
+
+### 2.3 Addresses
+
+The view is in the address (`?tab=virtual`, `provider`, `excluded`), with the search and filters. The page keeps
+the location it opened with while only its query changes (upstream's page transition), so the view is the page's
+own state, read from the address when it opens and written back to it; a tab switches it without a navigation.
+
+Which view a link opens (`landingView` in `address.ts`):
+
+| Address | Opens |
+| --- | --- |
+| a `tab` in it | that view, always |
+| bare | Virtual models |
+| anything else that narrows the list (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`) | the first view that holds a match, Virtual models first, known once the reads have answered; with no match anywhere, Provider models for a link that names an account or "Learned", else Virtual models |
+| `?settings=lists` | the page with its Settings sheet open on the live model lists |
+| `?tab=excluded&model=<name>` | Excluded, searched for that model |
+
+A key just added has no virtual model yet, so its link from Accounts opens Provider models; so does "what it
+learned". The old pages' addresses become these (`modelsAddressFor`, `ModelsRedirect.tsx`): `/provimux/aliases`
+(`?family`, `?channel`, `?store`), `/provimux/model-routes` (`?provider`) and `/auth-files/oauth-model-alias`
+(`?provider` as the login type).
+
+## 3. A name and its row
+
+### 3.1 The closed row
+
+One line (`NameCard.tsx`; two or three on a phone). On the test install, all thirteen virtual models are on
+screen at once at 1440 by 1000:
+
+- a **chevron**, a real button (`aria-expanded`, `aria-controls`, labelled "Routes and details of opus"): Enter or
+  Space opens the row and the focus stays on it;
+- the **name**, then its marks: "Virtual model"; "kept under its own name"; "Needs a look" (a problem); "Excluded
+  in 2 places"; "also paid per token", else "learned"; "Cooling down". Every mark the opened row explains is on
+  the closed row, so a row never has to be opened to learn that it needs it;
+- **who serves it**: one coloured dot and label per service and kind, in the order they are tried ("Claude
+  subscription", "Claude API key · paid per token", two logins of a type "×2"; `rowGroups.ts`). A name no
+  account offers says so in their place;
+- how many accounts, only when more than one (one account is said by its own label), and the requests in 30 days;
+- **one action**: **Edit** on a virtual model; **Make a virtual model** on a provider model that is served;
+  **Keep** on one that is not (section 8.4).
+
+"At most one button" counts the buttons that act. The chevron and "Excluded in 2 places" open the row and are
+disclosures; the tests count buttons without `aria-expanded`.
+
+### 3.2 The opened row
+
+Everything the cards showed, nothing dropped:
+
+- the **routes**, one line each, numbered in the order they are tried: kind and service, the account, the model
+  sent, the list it comes from and its age, its state (cooling down with the time left, not served now, ignored and
+  why), and its priority. A key's priority is a button that opens its control there (section 5); a login's leads to
+  its account on Accounts;
+- **Offered by / Serve here**: a switch per account (6.4);
+- **details**: context, output and reasoning levels, each with where it comes from;
+- the **paid overlap** box where a paid key shares a model with a subscription, with its two ways out;
+- a problem's sentence ("one service answers this name with different models");
+- at the foot, the secondary actions: **Add models under this name** on a provider model, **Stop keeping** on a
+  kept one.
+
+A provider model that is not served has no routes: its opened row holds Serve here and **Make a virtual model**.
+
+### 3.3 Order, accounts and lines
+
+- Order: among the tried routes (not removed, not ignored, not shadowed, not turned off), the highest priority
+  first; equal priorities share a rank. When a tried route's priority is not known, no route of the name is ranked.
+- Accounts: a row counts the accounts Provimux can send the name to, each once, as Accounts counts them: a login;
+  an API key; an OpenAI-compatible entry with all its keys (a pool of several models under one name in it is one
+  account). Where the proxy reports what it serves, a row it does not serve now (a model the key excludes, a login
+  type no login of which offers it) is not one; a signed-out or cooling login still is. The same model under
   another name (`devin/claude-opus-5-5`, OpenRouter's `anthropic/claude-opus-5.5`) is another name, with its own
-  accounts: a request for one never goes to another's account. The owner read "20 on several routes" as "models I
-  can reach in several ways", so the words are "account", never "route" or "fallback" (with the same priority, the
-  accounts share the requests), and the filter beside them, "Served by", starts at "Any account". Joining such names
-  is "Your names"' work.
-- Lines (2026-11-25, three things a card drew wrong). An OpenAI-compatible entry with several keys has one route
-  per key in the proxy (each its own cooldown), so one line per key; each such line names its key, masked as
-  Accounts masks one ("openrouter.ai · key fi******h8", `KeyEntry.keyPreviews`), where two lines read the same before
-  ("4 accounts" over 5 identical-looking lines). The entry still counts once. Where the proxy reports what it
-  serves, a line it does not serve now (`idle`) gets no order number ("–"): only lines that are tried are ranked.
-  A pool (two or more rows of one OpenAI-compatible entry under one name) is one route per key in the proxy, which
-  takes turns between the pool's models on that key and tries the next one when one fails (`nextModelPoolOffset`,
-  `rotateStrings`, `proxy:sdk/cliproxy/auth/conductor_models.go`). The card draws the other models on the route's
-  own line, "→ deepseek/deepseek-v4 or deepseek/deepseek-v4-pro", the "or" explaining the pool; they are served,
-  so no "doesn't serve this route now" (`RouteLine.poolOf`). In the editor each model stays a member of its own,
-  removable; a removed one is struck through on the route's line until the save.
-- Problems, one sentence each: a row Provimux ignores (`incomplete`, `same-as-name`, `duplicate`), a row a key never
-  uses (`shadowed`), one service answering the name with different models (`several-models`, not a pool). A name
-  served by several services is not a problem: it is a pool.
+  accounts: a request for one never goes to another's account. The words are "account", never "route" or
+  "fallback" (with the same priority, the accounts share the requests).
+- Lines: an OpenAI-compatible entry with several keys has one route per key in the proxy (each its own cooldown),
+  so one line per key, each naming its key masked as Accounts masks one ("openrouter.ai · key fi******h8"). The
+  entry still counts once. A line the proxy does not serve now gets no order number ("–"). A pool (two or more rows
+  of one OpenAI-compatible entry under one name) is one route per key, which takes turns between the pool's models
+  and tries the next one when one fails (`proxy:sdk/cliproxy/auth/conductor_models.go`): the other models are drawn
+  on the route's own line, "→ deepseek/deepseek-v4 or deepseek/deepseek-v4-pro".
+- Problems, one sentence each: a row Provimux ignores (`incomplete`, `same-as-name`, `duplicate`), a row a key
+  never uses (`shadowed`), one service answering the name with different models (`several-models`, not a pool). A
+  name served by several services is not a problem: it is a pool.
 
-Words. The owner reads quickly and does not know the proxy's internals, so every label says what it means
-(he asked "wtf is this" of Model lists' "17 not in the catalog yet"). A route of a model that only the login's own
-list has (the built-in list lacks it) carries **new: limits estimated**, with one line on why: its context, output
-and reasoning limits come from that list or from defaults; its tooltip names the company for each ("Context from
-Codex's list; output: a default; reasoning levels: a default"). A route whose model has a limit no list states carries
-"limits estimated", with the same kind of tooltip. Rows show no sizes ("why are they shown at all"): a name's
-**Details** list its context, output and reasoning levels, each with where it comes from ("from Codex's list", "from
-the built-in list", "a default"). No letter codes: Model lists' legend "L / B" ("who is the provider") is gone with
-its table. A login's list reads "Claude's model list, 2 hours ago", "built-in
-model list" or "providers.dev model list"; a name a subscription offers by itself "can't be taken out here"; no label
-says catalog, alias row, login type or backoff.
+Every label says what it means. A route of a model that only the login's own list has carries **new: request values
+from its list**, with one line on why; one whose model has a limit no list states carries "request values:
+defaults". Rows show no sizes; the opened row lists them with their source ("from Codex's list", "from the built-in
+list", "a default"). A login's list reads "Claude's model list, 2 hours ago", "built-in model list" or
+"providers.dev model list".
 
-## 3. Edits
+### 3.4 While the page cannot write
 
-All edits go to the one draft and are saved with one action, by `aliasesApi.commit` (aliases-page.md 3.4): the same
-`PUT /config/api-keys/<family>` and `PUT /config/oauth/model-alias`, each with `If-Match`.
+While a read or a write runs, or the read has no version tag, the list is marked busy (`aria-busy`,
+`data-locked`) and **each control that writes is disabled by itself**: Edit, Keep, Make a virtual model, the Serve
+here switches, the priority controls. Before, one `fieldset disabled` wrapped the list, which also disabled the
+chevrons and the links: the rows could not be read while a 30-second read ran. Chevrons, "Excluded in N places" and
+the links to Accounts stay live. A test walks every button of a locked page and allows only those.
 
-- **New name, add a model**: a login type gets an alias row with `fork: true`; an API key a second row for the model
-  (its own name stays). Refused, with why: a model already under the name; a login model whose own name is the name;
-  a login type or key that already answers the name with another model (Provimux would ignore, or never use, the
-  second row; an OpenAI-compatible entry pools them instead). A key without a model list offers nothing.
+## 4. The virtual model sheet
+
+One sheet (`VirtualModelSheet.tsx`, size `lg`) makes a virtual model, edits one, and adds models under a name. It
+opens from: **New virtual model** in the header; **Edit** on a virtual model's row; **Make a virtual model** on a
+provider model (the model ticked already, or, when it cannot go under a name, the picker searched for it so its
+reason shows); **Add models under this name** in an opened row (the sheet opens on that name, as Edit does);
+**Make it a virtual model** on a refused name (the name typed already, 8.5).
+
+### 4.1 What it holds
+
+`sheetForm.ts` is the sheet as pure functions: what it holds (`SheetState`), the draft that makes (`sheetDraft`)
+and everything it draws (`sheetView`).
+
+- **The name**, with one line under it: free; already on the page (the models join it); ticked models that cannot
+  go under it.
+- **The order**: the routes the name will have, in the order they will be tried, as the list draws a row's lines.
+  Each can be taken out and put back; one that stays says why (the account offers the model under this name by
+  itself; a key's model under its own name; a row the page cannot read whole). A member's three options are here:
+  its own name too, what replies say, the name shown in lists. A key's priority has − and + on its line; a login's
+  says it is changed on Accounts.
+- **The models to tick**, grouped by account, subscriptions first; a search over models and accounts, a filter by
+  kind, and how many are ticked. A model that cannot go under the name is listed with its reason and takes no
+  click.
+- **The footer**: what the button will do, and why it does nothing yet (no name, no model, a conflict, a row
+  Provimux would ignore, nothing changed). With the switch on it says the name is served as soon as it is created,
+  and names what the save stops serving (8.6). Edit has **Remove virtual model**, armed first and done by the
+  button, so it can be taken back.
+
+The sheet keeps its edits to itself. They reach the page only when its button is pressed; closing it drops them,
+after `confirmClose` has asked when it holds any (`sheetDirty`). So nothing else on the page ever waits on an
+unsaved name: before, a name being typed held every Keep, every exclusion and the switch.
+
+### 4.2 Its one write
+
+`commit.ts` (`runCommit`): the change is put on the page's read and saved at once by `aliasesApi.commit`
+(aliases-page.md 3.4): the same `PUT /config/api-keys/<family>` and `PUT /config/oauth/model-alias`, each with
+`If-Match`. The page holds the edit only from the press to the save's answer.
+
+| Result | Meaning |
+| --- | --- |
+| `saved` | every request was confirmed |
+| `partial`, `failed` | some, or none, were: what was not is listed at the top of the page, in words to type again from (aliases-page.md 3.6) |
+| `blocked` | a changed entry has a row Provimux would ignore: nothing was sent, and the sheet names the row |
+| `busy` | the page was reading or writing, or the read has no tag: nothing was sent |
+| `nothing` | the change changed nothing |
+
+After the first three the save was sent: the sheet closes and the page reads again. After the others the sheet
+stays as it is. A change that was not sent is dropped again: the page never keeps an edit. Leaving the page asks
+first only while a sheet holds edits or the list of edits not confirmed saved is up.
+
+### 4.3 What can go under a name
+
+`candidatesFor` in `catalogEdits.ts`: every model each login type serves (from the routes), the subscription models
+the gateway holds back (the answer's `others`), and every model each API key lists.
+
+- **A login type** gets an alias row with `fork: true`; **an API key** a second row for the model (its own name
+  stays).
+- Refused, with why: a model already under the name; a login model whose own name is the name; a login type or key
+  that already answers the name with another model (Provimux would ignore, or never use, the second row; an
+  OpenAI-compatible entry pools them instead).
 - **Rename**: every alias row of the name takes the new name; routes under the model's own name keep the old one.
-- **Remove a name, take a model out**: `removeRow` (a login row is deleted; a key's row loses its alias, so the key
-  keeps the model under its own name). A key's model under its own name is taken out on AI Providers, not here.
+- **Remove**: a login row is deleted; a key's row loses its alias, so the key keeps the model under its own name.
 - Rows of a part the page cannot read take no edit (aliases-page.md 2.5).
 
-## 4. An API key's priority
+### 4.4 A key's models beyond its rows
 
-The proxy reads an API key's priority from `api-keys.<family>`: the group's `priority`, which its keys inherit, or the
-key's own (`null` inherits); an OpenAI-compatible entry has its own. That is the list the page already writes, so the
-priority is edited here (`priority.ts`): set on the key (on the entry for OpenAI-compatible), in the same request as
-the family's rows, with the same `If-Match`. A priority-only edit leaves the model list where it is stored. It applies
-to every model of the key, and the page says so. A login's priority is in its login file: shown, and changed on Auth
-Files (the login's account opens it there). An order per name would need a change in the proxy.
+A key without a model in its settings serves what its service lists, and those models had no row to give a name
+to: a Gemini key just added offered nothing in the picker. They are offered now, behind one gate
+(`pickableModels` in `keyLists/keyLists.ts`, checked against the gateway's code and run in its tests).
 
-## 5. Addresses and settings
+A key's first row replaces what it served without rows by "its rows, plus what its own service lists", and the
+rest survives only while that list is held at the moment of the save. So a key's models beyond its rows are
+offered only while its own list is held and in use (`keyListState(…).kind === 'live'`):
 
-`/provimux/aliases` (`?family`, `?channel`, `?store`), `/provimux/model-routes` (`?provider`), `/provimux/live-lists`
-and `/auth-files/oauth-model-alias` (`?provider` as the login type) lead to Models with their filter (`address.ts`).
-The menu holds Models (always) and Savings. Below the list: the live-lists switch with "Refresh lists now"; Devin's
-quota pause only with a Devin login, and OpenRouter only with an OpenRouter entry, both only where Provimux answers.
+| Key | Offered beyond its rows |
+| --- | --- |
+| any key with rows, its list live | what it learned from its service; one more row there only adds |
+| an OpenAI-compatible entry without rows, a key of it live | what its keys learned; any state only adds there |
+| a Gemini key on Google's own host without rows | every model its auth index serves or the gateway holds back, and only while that list is also healthy (not a day old, no newer fetch that failed): a first row must not be written onto a list that is already failing |
+| every other key without rows (Claude, Codex, xAI, Meta, a Gemini key with its own address, Interactions, Vertex), a key set to a fixed list, live lists off, a server without key lists | nothing: its first row would leave it with that row alone. One line names these keys and says to set their models on AI Providers first |
 
-Not carried over: Model routes' per-route limit and reasoning chips (a name's Details hold its sizes and levels), and
-Model lists' per-model table of which source stated each value (Details say it per name).
+Four rules go with the gate:
 
-## 6. Excluded models
+1. **Two rows for such a pick**, `{ name: X }` then `{ name: X, alias: V }` (`addToName`, `addKeyModel`): the alias
+   row alone would take the model's own name away on that key. When the name is the model's own, the first row is
+   all there is to write.
+2. **A name equal to a model the same key offers without a row is refused**, compared without case as the gateway
+   does, unless the pick is that model itself.
+3. **The draft stays reversible**: a bare row a pick added goes with its last alias row, so unticking or closing
+   leaves a key that had no rows with none.
+4. **Said once, in the sheet, when the save gives a key its first row**: from then on the key serves the models in
+   its settings plus what its service lists, and if that list stops refreshing, the models in its settings alone.
 
-The owner (2026-11-24): "In the Models page, shouldn't I have the exclude models? And a list with all excluded and its
-provider, nicely done?" Models has two views, **Names** (sections 1 to 5) and **Excluded models**: tabs under the
-title, the view in the address (`?tab=excluded`, `&model=<name>` to search one model). The page keeps the location it
-opened with while only its query changes (upstream's page transition), so the view is the page's own state, read from
-the address when it opens and written back to it; a tab or a name's mark switches it without a navigation.
+Not built: taking a saved bare row out again from this page (it needs "the service lists this model" per row).
+
+## 5. An API key's priority
+
+The proxy reads an API key's priority from `api-keys.<family>`: the group's `priority`, which its keys inherit, or
+the key's own (`null` inherits); an OpenAI-compatible entry has its own. That is the list the page already writes
+(`priority.ts`): set on the key (on the entry for OpenAI-compatible), in the same request as the family's rows, with
+the same `If-Match`. A priority-only edit leaves the model list where it is stored. It applies to every model of the
+key, and the page says so.
+
+It is changed in three places. On an opened row, the key's "priority 10" opens its control, and **Apply** writes it
+at once. In the paid-overlap box, "Set the key's priority to N" writes at once. In the sheet, − and + are part of the
+sheet's edits and go with its button. A login's priority is in its login file: shown, and changed on Accounts. An
+order per name would need a change in the proxy.
+
+## 6. Excluded models, and Serve here
+
+A model an account never serves is excluded in two places of the page, by the same rules and the same request:
+the third view, **Excluded** (`src/provimux/pages/excluded/`), lists every rule with its place; and an opened row
+of a provider model has a switch per account (6.4), which is where most exclusions now start.
 
 ### 6.1 What is excluded where
 
@@ -118,308 +302,299 @@ the address when it opens and written back to it; a tab or a name's mark switche
 | Place | Stored in | How the proxy applies it |
 | --- | --- | --- |
 | One API key (Gemini, Interactions, Claude, Codex, xAI, Meta, Vertex) | the key's `excluded-models`, else its connection's (`api-keys.<family>[g]`) | the key's list replaces the connection's; `*` alone is the key's off switch (Accounts' switch), not listed |
-| Every subscription of a login type | `oauth.excluded-models.<type>` (`oauth-excluded-models` before v8; Auth Files' "Excluded models" page) | applies to every login of the type, unless the login's own file has a list, which then replaces it (`sdk/cliproxy/service_models.go`) |
+| Every subscription of a login type | `oauth.excluded-models.<type>` | applies to every login of the type, unless the login's own file has a list, which then replaces it (`sdk/cliproxy/service_models.go`) |
 | A login's own list | `excluded_models` in its login file, next to its tokens | never read here: one line says so and links to Subscriptions (Auth Files filtered to the service's type) |
 
-OpenAI-compatible entries (OpenRouter and the owner's own) have no exclusions in the proxy (`OpenAICompatibility` has no
-such field; their registration never applies one): they serve only the models in their list, and one line says so. A
-coming Provimux release adds them. The one switch is `familyExcludes` in `exclusions.ts`: places, the write guard and
-that line all follow it; switching it on also needs the entry-level list in `storedListOf` and `familyWithKeyRule`
-(an entry is one place) and a model list to offer, at the level the release stores it. Not built until then.
-Matching is upstream's (`matchesExcludedRule`): case does not matter and `*` stands for any characters; the proxy
-matches the served name and the upstream model. A part of the file the page cannot read whole (a list that is not a
-list, a number the browser cannot hold) is named in one line, not listed and never written.
+OpenAI-compatible entries (OpenRouter and the owner's own) have no exclusions in the proxy: they serve only the
+models in their list, and one line says so. The one switch is `familyExcludes` in `exclusions.ts`: places, the write
+guard and that line all follow it. Matching is upstream's (`matchesExcludedRule`): case does not matter and `*`
+stands for any characters; the proxy matches the served name and the upstream model. A part of the file the page
+cannot read whole is named in one line, not listed and never written.
 
 ### 6.2 The view
 
-One card per model or pattern, in name order; in it one row per place (the service's icon, "Every Claude subscription
-· 1 login now" or "Claude API key st******a1 · anthropic", the kind as on Accounts, **Remove**). A key's row links to its
-account on Accounts; a key that uses its connection's list says "from its connection “anthropic”, shared by 2 keys".
-Where the proxy reports its routes, each card says whether something still serves a model the rule matches: **Served
-nowhere now** (the one inverse mark, and the card's left edge), or "Still served by 1 account" with who (a key by its
-masked tail). Without routes it says that this is not known. Above: the counts (exclusions, models and patterns, served
-nowhere), the search (a model's name finds the patterns that take it out), the services with exclusions as a filter,
-and **Exclude a model**. On Names, a name a rule takes out (by its name or a model it sends) carries "Excluded in 2
-places", linking to the view searched for it.
+One row per model or pattern, in name order; in it one line per place (the service's icon, "Every Claude
+subscription · 1 login now" or "Claude API key st******a1 · anthropic", the kind as on Accounts, **Remove**). A
+key's line links to its account on Accounts; a key that uses its connection's list says "from its connection
+“anthropic”, shared by 2 keys". Where the proxy reports its routes, each row says whether something still serves a
+model the rule matches: **Served nowhere now**, or "Still served by 1 account" with who. The page's search finds a
+pattern by a model it takes out, and Served by narrows the places.
 
-**Exclude a model**: the model (the service's built-in list from `GET /routing/model-definitions/<channel>` and the
-served names offered, free text and patterns allowed), the service, then where: every subscription of it ("and any
-added later") or one of its keys. Before writing, one line says what it will mean ("will no longer be served by every
-Claude subscription. No other account serves it now: it will be served nowhere"). Refused, with why: `*` alone (the off
-switch, on Accounts), a space or a comma (the proxy keeps a key's rules joined by commas), a rule the place has, a model
-a pattern of the place already takes out.
+**Exclude a model** opens the form in the view: the model (the service's built-in list and the served names
+offered, free text and patterns allowed), the service, then where: every subscription of it or one of its keys.
+Before writing, one line says what it will mean. Refused, with why: `*` alone, a space or a comma, a rule the place
+has, a model a pattern of the place already takes out. Most exclusions no longer start here: a model on the list is
+excluded from its own row (6.4); the form is for patterns and for models no account lists now.
 
 ### 6.3 Writes
 
-Each change is written at once, one request, the original pages' own for the field, from the page's read and with
-`If-Match` set to its tag (`writes.ts`, `exclusionsApi.ts`); the page then reads again, whatever the answer.
+Each change is written at once, one request, from the page's read and with `If-Match` set to its tag (`writes.ts`,
+`exclusionsApi.ts`); the page then reads again, whatever the answer.
 
 | Change | Request | Body |
 | --- | --- | --- |
-| Every subscription of a type | `PUT /config/oauth/excluded-models` (Auth Files' `saveOauthExcludedModels` path) | the map as read; the type's list with the rule added or taken out, its other spellings folded in; a list left empty is removed |
-| One key | `PUT /config/api-keys/<family>` (as AI Providers and Accounts write a key) | the family's list as read with one list changed: the key's own when it has one (an emptied own list stays, so the key still does not use its connection's); the connection's when no other key uses it; otherwise the key gets its own, the connection's with the change (as `applyNativeDisabled` does). `*` and anything not a string stay |
+| Every subscription of a type | `PUT /config/oauth/excluded-models` | the map as read; the type's list with the rule added or taken out, its other spellings folded in; a list left empty is removed |
+| One key | `PUT /config/api-keys/<family>` | the family's list as read with one list changed: the key's own when it has one (an emptied own list stays, so the key still does not use its connection's); the connection's when no other key uses it; otherwise the key gets its own, the connection's with the change. `*` and anything not a string stay |
 
 A file changed since the read is refused (412) and nothing is written: the page says so and has read again. A read
-without a tag writes nothing. While the names have edits not saved, no exclusion is written (one line says to save or
-discard them first): a write changes the file's tag, which the names' save is conditional on.
+without a tag writes nothing. One write at a time: while a sheet's save is on its way, a switch waits and says so.
+
+### 6.4 Serve here
+
+An opened row of a provider model lists each account that offers it under **Offered by**, with a switch under
+**Serve here** (`ServeHere.tsx`, `serveLines.ts`). Turning one off writes the exclusion of 6.3 for that
+place at once, the same request the Excluded view sends: the owner no longer has to go to another view and type the
+model's name again.
+
+- A line is a place the configuration has: one API key, one OpenAI-compatible entry (all its keys), or every
+  subscription of a login type. Two logins of one type are one line ("Every Claude subscription · 1 login now").
+- Where a switch stands is read from the configuration's rules, never from the routes: a route goes a moment after
+  its exclusion is written, and a login with a list in its own file keeps its own. So a place that excludes the
+  model stays a line of its row, dimmed, with the sentence "Excluded: this key never serves it, under any name",
+  and turning it back on is the same switch. The lines keep an order a write cannot change.
+- The rule is the model as the account's service lists it: the gateway takes excluded models out before it gives
+  them a prefix or another name, so the switch takes the model off that account under every name. When virtual
+  models go through that account's model, the line says which ("Turning it off also takes this account from opus,
+  sonnet") before the press.
+- Turning off the last account that serves the model asks once, in the line itself: that no other account serves
+  it, so it will be served nowhere, with the same warning and its own confirm and cancel. A row whose every account
+  excludes the model says "no account serves it now".
+- A line a pattern excludes is locked, names the pattern, and links **Manage in Excluded**. A line that cannot be
+  switched says why: an OpenAI-compatible entry has no exclusions on this server; a part of the configuration the
+  page cannot read; an account the read does not hold.
+- A closed row with an excluded place carries "Excluded in N places": pressing it opens the row in place.
+
+The paid-overlap box's "Exclude it on the key" is the same write.
 
 ## 7. The System page's models card, and the catalog update
 
-The owner (2026-11-24): System's "Available models" list is a duplicate of Models. The theme hides that card
-(`theme/_system.scss`: the card of the page's column whose header holds `.modelsActions`), and one line takes its place:
-"Every model your accounts serve, with its names, its routes and where it is excluded, is on Models", with **Open
-Models**. `SystemPage.tsx` is not edited: the line comes from Provimux's seam already in its Quick links card
-(`ProvimuxLinks` renders `ProvimuxSystemModels`), which places it right after the hidden card through a portal. When
-upstream no longer has that card, nothing is placed and nothing is hidden.
+System's "Available models" list is a duplicate of Models. The theme hides that card (`theme/_system.scss`), and one
+line takes its place: "Every model your accounts serve, with its names, its routes and where it is excluded, is on
+Models", with **Open Models**. `SystemPage.tsx` is not edited: the line comes from Provimux's seam already in its
+Quick links card (`ProvimuxLinks` renders `ProvimuxSystemModels`), placed after the hidden card through a portal.
+When upstream no longer has that card, nothing is placed and nothing is hidden. The card's "Update model catalog"
+is the settings sheet's Sync model catalog (section 9).
 
-The card's "Update model catalog" was `POST /models/refresh`, the request Models' "Refresh lists now" sends: the proxy
-then updates the shared model catalog and, with live lists on, asks every login for its list. With live lists off
-"Refresh lists now" cannot ask, so **Sync model catalog** stands beside it: Auth Files' own action
-(`useModelCatalogSync`, imported as it is), the same request. Each button's line says which does what.
+## 8. Serve only virtual models
 
-## 8. Serve only my names
+The owner asked for a setting under which only the names set on this page are served, the rest as if excluded. The
+gateway's design is Provimux's `.github/provimux/design/only-virtual-models.md` (the rule, the setting, the
+refusal, the status endpoint). This section is the page.
 
-The owner (2026-11-25): "In the Models page can we have a setting where only 'names' I set are available through
-Provimux? The rest are like excluded?" The gateway's design is Provimux's `.github/provimux/design/only-my-names.md`
-(the rule, the setting, the refusal, `GET /provimux/names`); its contract is `pui13/openapi.yaml` there. All six of
-its decisions are taken as recommended: a `keep` list of exact names inside the setting, by name not by route, no
-switching on with zero names, no wildcards, refusals counted in memory, the plugin path as it is. This section is
-the page.
-
-A name is **his** when an alias row gives it (the page's rule of section 1), when `models.only-my-names.keep` lists
-it (a model kept under its vendor's name: an alias row equal to its name is dropped by the proxy, aliases-page.md
-3.5), or when an alias in a login's own file gives it (only the gateway sees those: `set_by: login-file`). With the
-switch on, every other name is refused as an unknown model.
+A name is a **virtual model** when an alias row gives it, or when `models.only-virtual-models.keep` lists it (a
+model kept under its provider's name: an alias row equal to its name is dropped by the proxy, aliases-page.md 3.5).
+With the switch on, every other name is refused as an unknown model.
 
 ### 8.1 What it reads and writes
 
 | | |
 | --- | --- |
-| `GET /provimux/names`, every 30 s with the routes | the rule as the gateway applies it now (`applied`): his names (`names`, each with its prefixed `copies`), every other name with its accounts (`others`), the switch's state, `keep` entries the gateway ignores, and the names asked for and refused. Not probed at login: the page's own load reports to the presence store; a 404 hides the switch and changes nothing else |
-| The page's read of the configuration | `models.only-my-names` as stored (`readSetting`): the source of every write's body, and where the switch stands while a write is not applied yet. From a gateway without `applied`, also `keep` the moment after a write, joined to its answer (`yourNameKeys`, `setNamesOf`) |
-| `GET /provimux/savings?period=30d&group=model&include=requested_models` (read with the page, and again when the preview opens) | the order by use: `requested_models`, the names tools sent (an alias under the alias, a prefixed name with its prefix); when they start inside the 30 days (`from`), the days before by model (`?from=&to=&group=model`), and one line "Names are counted as your tools sent them since Nov 20; before that, under the model that answered." Without the field (an older gateway) or with no day of names, the rows by model, as before. Failed, folded into `~other` or `truncated`: one line says the order by use is not complete |
-| `PUT /config/models/only-my-names` | the whole object, `{...as stored, enabled, keep}`, with `If-Match` on the read's tag (`onlyMyNamesApi`, `namesSetting.ts`): other fields of the object, patterns and anything not a string in `keep` stay as stored |
+| `GET /provimux/virtual-models`, every 30 s with the routes | the rule as the gateway applies it now (`applied`): the virtual models (each with its `copies`), every other name with its accounts (`others`), the switch's state, `keep` entries the gateway ignores, and the names asked for and refused. A 404 hides the policy line and changes nothing else |
+| The page's read of the configuration | `models.only-virtual-models` as stored (`readSetting`): the source of every write's body, and where the switch stands while a write is not applied yet |
+| The 30-day usage (section 1), read with the page and again when the preview opens | the order by use: `requested_models`, the names tools sent; when they start inside the 30 days (`from`), the days before by model, and one line says from when names are counted. Failed, folded or truncated: one line says the order by use is not complete |
+| `PUT /config/models/only-virtual-models` | the whole object, `{...as stored, enabled, keep}`, with `If-Match` on the read's tag (`onlyVirtualModelsApi.ts`): other fields of the object, patterns and anything not a string in `keep` stay as stored |
 
-Writes are the exclusions' (section 6.3): one at a time, never while the names have edits not saved (the write
-changes the tag their save is conditional on; one line says so and every Keep waits), nothing without a tag or
-over a setting the page cannot read whole (not a map, `keep` not a list); a 412 writes nothing and the page reads
-again. After every write the page reads the configuration, then waits on the gateway (`namesApplied.ts`).
+Writes are the exclusions' (6.3): one at a time, nothing without a tag or over a setting the page cannot read whole;
+a 412 writes nothing and the page reads again.
 
-**A write applied.** The gateway answers a write before its accounts have registered again, and its names describe
-the rule it applies until they have. The page reads the names at once, then at 150 ms, 300 ms, 600 ms, 1 s, … and once a
-second up to 15 s, until `applied.config_etag` is the configuration's tag the write left (the page's read after it,
-else the write's own `ETag`) and `applied.applying` is false; then it reads the routes. Meanwhile the answer is the
-rule before, and the page shows it as that once a read has said so (the first read, at once, usually reflects the
-write already: the gateway commits it within milliseconds of answering, and until that read the page shows nothing
-new rather than "as before"): the switch stands where the file puts it, reading "Applying…" and
-disabled, its line "Applying your change. Until the gateway has, it serves the names as before." (no counts, which are
-the old rule's); a kept name stays under Not served, its Keep busy, until the gateway serves it; the write's
-notification ("Only your names are served now.") comes only then. Past 15 s, the switch reads "Not applied yet" and
-the line is a warning: "The gateway
-hasn't applied your change yet, so it still serves the names as before. This page looks again every 30 seconds.", the
-notification "Saved, but the gateway hasn't applied it yet.", and the switch can be used again; the line goes with the
-first 30 s read that reflects the write. A save of names and an exclusion wait the same way, without holding the save
-bar. A gateway whose answer has no `applied` is read again 1 s and 4 s after the write, as before, with the read's
-`keep` joined to its answer.
+**A write applied.** The gateway answers a write before its accounts have registered again, and its answer
+describes the rule it applies until they have. After every write the page reads the configuration, then the answer
+at once, at 150 ms, 300 ms, 600 ms, 1 s, … and once a second up to 15 s (`ruleApplied.ts`), until
+`applied.config_etag` is the tag the write left and `applied.applying` is false; then it reads the routes. Meanwhile
+the switch stands where the file puts it and the line reads "Applying…"; a kept name stays among the models that
+are not served, its Keep busy, until the gateway serves it; the write's notification comes only then. Past 15 s the
+line reads "Not applied yet" in the warning tone, and goes with the first 30-second read that reflects the write. A
+gateway whose answer has no `applied` is read again 1 s and 4 s after the write.
 
-### 8.2 The switch
+### 8.2 The policy line
 
-At the top of Names, above the summary, not with the settings below the list: it decides what the whole list
-means, and for an owner with no names of his own the way in has to be the first thing on the page. A card with the
-page's left edge (brand while on), the shield, "Serve only my names", one line ("Tools can ask only for the names
-under Your names. Every other model is refused.") and its state in one line:
+One line above the tabs (`OnlyVirtualModelsSwitch`, `policyState.ts`): it decides what the whole list means, so it
+is the first thing on the page, and it no longer takes a card's height.
 
 | State | The line |
 | --- | --- |
-| Off | "Off: all 561 names are served, 14 of them yours." With none of his own: "…You have no names of your own yet: turning this on starts by showing the ones your tools use, to keep." |
-| On | "On: 14 names served, 547 not served." and **Show what isn't served** (unfolds Not served, scrolls to it). With no names (set by hand): "On, and you have no names: nothing is served…", warning tone |
-| Home | the switch disabled, "Doesn't apply": "Home decides which names this gateway serves, so this setting doesn't apply here." A reason the console does not know reads the same way, without naming Home |
+| Off | "Off · 84 served" |
+| On | "On · 13 served · **71 not served**" (the count is a link: it opens Provider models), the left edge in the brand colour |
+| On, no virtual model | "On, and you have no virtual model: nothing is served…", warning tone |
+| Applying, late | "Applying…" / "Not applied yet", with their sentence (8.1); the switch disabled while applying |
+| Home, or a reason the console does not know | the switch disabled, "Doesn't apply", with why |
 
-Turning it on writes nothing: it opens the preview, the switch reading "Not on yet". Turning it off is one click,
-written at once, no question. `keep` entries the gateway ignores (a pattern, an empty one) are named in one line,
-with **Remove them**.
+At its right, only while a refused name is still not a virtual model: the chip **2 names refused: Review**, which
+opens the refused sheet (8.5). Under the line, only when there is one: the `keep` entries the gateway ignores (a
+pattern, an empty one, `auto`), with **Remove them**.
 
-### 8.3 The preview
+Turning it on writes nothing: it opens the preview. Turning it off is one press, written at once, no question.
 
-What turning it on changes, before anything is switched, in the card under the switch:
+### 8.3 The preview sheet
+
+What turning it on changes, before anything is switched (`OnlyVirtualModelsPreview.tsx`):
 
 - "547 names will stop being served. 6 of them were used in the last 30 days."
-- **Stay served**: his names as chips; a kept one has its own ×, Stop keeping. None: "None yet. Keep the names your
-  tools use, below: with none, nothing would be served."
-- **Used in the last 30 days**: most used first, each with its requests, who serves it, and **Keep**; **Keep all 6**
-  writes them in one request. Who serves it is the line the design asked for before Keep writes: each service by kind,
-  in the access colours ("Claude subscription", "Claude API key · paid per token"), an OpenAI-compatible entry once
-  whatever its number of keys, two logins of a type "×2" (`accountGroups`).
-- **Not used in 30 days** (or "Every other name" when the usage is not known): folded with a sample; unfolded, a search
-  ("Find a name to keep") and the rows, 60 at a time.
-- The confirming row stays in reach (sticky) and says what will happen: "Serve only my names (14)"; while used names
-  are not kept, the danger button "Turn on: 3 used names will be refused" and the line "3 names your tools used are
-  not kept: a tool that asks for one will get an error."; with no names, the button is disabled and the line says to
-  keep one first (decision 3). Cancel closes it.
+- **Stay served**: the virtual models as chips; a kept one has its own ×, Stop keeping.
+- **Used in the last 30 days**: most used first, each with its requests, who serves it, and **Keep**; **Keep all
+  6** writes them in one request.
+- **Not used in 30 days** (or "Every other name" when the usage is not known): folded; unfolded, a search and the
+  rows, 60 at a time.
+- The sheet's footer is the confirming row: "Serve only virtual models (14)"; while used names are not kept, the
+  danger button "Turn on: 3 used names will be refused" with its line; with no virtual model the button is disabled
+  and the line says to keep one first.
 
-Keep writes at once, while the switch is still off: the kept row leaves the used list and its chip appears, so the
-list shrinks as he goes and the switch goes on last.
+Keep writes at once, while the switch is still off, so the list shrinks as the owner goes and the switch goes on
+last. Closing the sheet leaves the switch off. These rows are not the list's compact rows: each shows who serves it
+and its Keep without opening anything, since the sheet is read once, top to bottom.
 
 ### 8.4 With it on
 
-The list has two parts. **Your names**, cards as before; a kept name says "kept under its own name" (not also "Your
-name"), has **Stop keeping** (written at once; its tooltip says tools asking for it are refused from then on) and no
-rename or remove in its editor (it has no alias rows); a kept name no account offers now stands there too, "No account
-offers this name now. It is served as soon as one does." Then **Not served**: every other name as a row with who
-offers it and Keep, used ones first, folded ("Show the 547 names that aren't served (2 used in 30 days)"). The search
-and "Served by" filter narrow it and unfold it; a view (More than one account, Cooling down, …) hides it, since its
-rows have no routes. "Used in the last 30 days" and "Other models" are not drawn while it is on: everything not his is
-under Not served. The one kind of card that is served and not his, an account's prefixed copy of one of his names
-(`team-a/opus`, the answer's `copies`), has a section of its own between Your names and Not served, **Your names under
-a prefix** ("An account's prefix in front of one of your names: served as that name is."), most used first: before,
-a used copy showed under "Used in the last 30 days" while the switch was on, which this section said was not drawn,
-and an unused one under "Other models". A section of its own, not Your names: the count and the hint of Your names
-are the names he set, and a copy is not one.
+- **Virtual models** lists what is served. A kept name says "kept under its own name", and **Stop keeping** is in
+  its opened row (its tooltip says tools asking for it are refused from then on); one no account offers now says
+  so, and is served as soon as one does. Under them, **Virtual models under a prefix**: an account's prefixed copy
+  of a virtual model (`team-a/opus`, the answer's `copies`), served as that one is, and not counted as a name the
+  owner set.
+- **Provider models** lists what is not served: each row with the mark "Not served", its requests, who offers it
+  and **Keep**; used ones first, the rest folded. Opened, a row has Serve here and **Make a virtual model**. The
+  search and Served by narrow them through the accounts that offer them, and "Learned" through the model lists'
+  key rows (`notServedFilter.ts`): a model that is not served has no route to carry those. The other narrowing
+  views ask about routes, and list none of them.
+- Under an account filter with no virtual model of that account, a note stands above the rows: "None of the 48
+  models listed here is served yet", why, and **Keep all 48** in one request (`nothingServedYet`). This is where a
+  key just added lands from Accounts (section 10).
 
-### 8.5 What was refused
+### 8.5 The refused sheet
 
-While `refused.names` has a name that is still not his, a warning strip under the switch: "Tools asked for 2 names
-that aren't served", since when it counts, one line ("Keep a name to serve it under its own name, or set the tool to
-ask for one of your names."), and per name how many times, when last, who would serve it, and Keep; most refused
-first, then by name. The name is the one the gateway resolved (a speech route's `tts-1` shows as `grok-tts`), and no
-line says it is the one the tool sent. A name kept since leaves the strip once the gateway serves it. Over 256 names:
-one line says only the first 256 are counted.
+Opened from the policy line's chip (`RefusedSheet`): "Tools asked for 2 names that aren't served", since when it
+counts, and per name how many times, when last, who would serve it, **Keep** and **Make it a virtual model** (the
+virtual model sheet, the name typed already); most refused first. The name is the one the gateway resolved (a speech
+route's `tts-1` shows as `grok-tts`). A name kept leaves the list once the gateway serves it; when the last one has,
+the sheet says so and stays until closed. Over 256 names: one line says only the first 256 are counted.
 
-### 8.6 The save
+A refused name that no account registers in any case has no Keep: "No account offers this name, in any case:
+keeping it would serve nothing. Check the name the tool sends."
 
-With the switch on, a save that takes a name's last alias away, the name neither kept nor set in a login's file,
-stops serving it: the save bar says so after the count of changes ("2 names will no longer be served: haiku, sonnet")
-(`droppedBySave`). A rename counts as the old name going.
+### 8.6 A save that stops serving a name
 
-A save leaves the page with no draft (it carries nothing, aliases-page.md 3.6) until the read after it answers. Until
-then the page draws the draft it had, locked, under the "Reading…" line (`held`, `ModelsBody`), never the skeleton:
-the panel stayed away for the 50 ms or so of that read before.
+With the switch on, a save that takes a name's last alias away, the name not kept, stops serving it: the sheet's
+footer says so before the button is pressed ("2 names will no longer be served: haiku, sonnet", `droppedBySave`).
+A rename counts as the old name going.
 
-### 8.7 Files and tests
+### 8.7 Names are compared exactly
 
-`namesSetting.ts` (pure: the setting, the bodies, his names and their copies, the preview's order, the usage state,
-the filter, the save's names), `namesApplied.ts` (pure: whether a write is applied, and the wait), `onlyMyNamesApi.ts`
-(the write), `OnlyMyNames.tsx` and `.module.scss` (the switch with its preview, the refused strip,
-Not served); `catalogBuild.ts` takes the kept and login-file names (`SetNames`: `own`, `aliased`, `kept`). Tests:
-`tests/provimux/only-my-names.test.ts`, with `fixtures/models/owner-names.json`, the gateway's answer for
-`owner-config.json` (the fixture the gateway's test S2 can share): Your names equals the answer's `names`; the preview
-orders used names first and counts them; Keep sends the whole object with `If-Match` and nothing else of the file
-changes, a 412 writes nothing, no tag and an unreadable setting send nothing, unsaved edits stop every Keep; a 404
-shows no switch; zero names keeps the button disabled; on, the refused strip and Not served; Home; the three line
-fixes. Round 2 of the gateway: the marker read, the wait (at once, sooner then slower, late at the limit, a gateway
-without it), the switch while applying and when late, a kept name not served before it is applied; copies counted and
-never Not served; usage by the name sent (the whole range, a `from` inside it with the days before by model, folded,
-an older gateway), the two savings requests; the refused strip's order. The fixture carries `applied` and `copies` as
-the gateway's `pui13/examples/names.json` does.
+The gateway judges a name by the configuration and the name alone, compared trimmed and nothing else
+(only-virtual-models.md 17 and 18). The page follows it wherever the switch reaches.
+
+- `GPT-5.5` kept and `gpt-5.5` offered are two rows: the kept one under Virtual models ("No account offers this
+  name now"), the offered one under Provider models with Keep. Keep writes the exact id it is pressed on; Stop
+  keeping takes out that spelling only.
+- Left folded: the alias pages' own checks ("one name, several services", a login type's "already answers this
+  name"), because upstream resolves aliases without regard to case. They decide nothing about what the switch
+  serves.
+- `auto` is never a name: it cannot be kept, and a `keep` entry of it is named in the ignored line.
+- A spelling with a thinking level (`opus(high)`) is not a name: it is not counted and has no row; the row of the
+  id it spells says "Also served as opus(high)".
+- A sent spelling an account offers only in another case (`B-Coder` sent, `b-coder` offered) is served while the
+  switch is off and refused once on. It is listed with the models that are not served, with the accounts of the
+  spelling it reaches and "Reaches b-coder, the same name in another case"; Keep writes it as sent. A kept
+  spelling served that way says "served through b-coder" in place of "No account offers this name now".
 
 ### 8.8 What the contract does not give the page
 
-Round 2 of the gateway (its only-my-names.md 15) gave the page the three it lacked: `applied` (whether an answer
-reflects a write), `copies` (a name's prefixed copies; the page's guess from the routes is gone) and
-`requested_models` (usage by the name the client sent). What it still does not give:
-
-- `PUT /config/models/only-my-names` is the generic config writer at a path the file may not have yet; that it takes
-  an object there is the gateway design's own [infer] (its test C2). If it refuses, Keep says "The gateway refused
-  the change" with its message, and nothing else breaks.
 - `applied.config_etag` matches only the configuration the gateway last read: when another writer changes the file
-  between the page's write and its read after it, the page waits on the later tag. When one changes it after that
-  read, an answer carries neither tag: the page then reads the configuration's tag alone, and an answer whose tag
-  is the file's as it is now (and not the tag the write was conditional on) applies the file the write is part of
-  (the gateway's tag is exact, its only-my-names.md 16.6). Before this, the page said "Not applied yet" for good.
-- `requested_models` has no days: before its `from`, the page counts by the model that answered (an alias's traffic
-  under the vendor's model, a prefix lost), and says from when names are counted. It is not filtered and has no
-  per-key split: the preview cannot say which tool sent a name.
-- A prefixed copy is drawn as the routes list it (with the served names; under Your names under a prefix while the
-  switch is on, 8.4), not on its name's card: `copies` gives its accounts, not its routes.
-- A refused name does not say which client key asked: the strip can say what and when, not which tool.
+  after the page's read, the page reads the tag alone, and an answer whose tag is the file's as it is now applies
+  the file the write is part of.
+- `requested_models` has no days before its `from`, is not filtered and has no per-key split: the preview cannot
+  say which tool sent a name.
+- A prefixed copy is drawn as the routes list it, not on its name's row: `copies` gives its accounts, not its
+  routes.
+- A refused name does not say which client key asked: the sheet can say what and when, not which tool.
 
 ### 8.9 On the Routing page
 
-Upstream's Routing page previews a typed model through the tiers from what each account offers (its channel's
-model definitions, a login's models, a key's fixed list), not from what is served. With the switch on, the gateway
-refuses a name that is not his before any tier is tried, so a name an account offers read "Serving requests →
-<account> 100%" though it is refused, and one of his alias names read "Does not offer this model". The page's view of
-what accounts offer stays (the gateway's design accepts it: only-my-names.md 16.1, cost 3); what it must not do is
-let a refused name read as working.
+Upstream's Routing page previews a typed model through the tiers from what each account offers, not from what is
+served. With the switch on, the gateway refuses a name that is not a virtual model before any tier is tried. The
+page must not let a refused name read as working.
 
-It reads `GET /provimux/names` on open and every 30 s while visible (`useProvimuxRoutingNames`; the header's refresh
-stays upstream's). While the answer says the switch is on (`switchState` "on"), under the model field, in the page's
-hint style:
+It reads `GET /provimux/virtual-models` on open and every 30 s while visible (`useProvimuxRoutingNames`). While the
+switch is on, under the model field: with nothing typed, "Serve only virtual models is on: a model that isn't one
+is refused before routing"; for a name that is not served, a warning with **Keep it on Models**, and beside each
+tier line that says the tier serves, "refused before routing"; for a virtual model, a prefixed copy, a spelling
+with a thinking level, or one no account offers, a line that says which. The links open Models searched for the
+typed name. Off, Home, a 404 or no answer yet: nothing on the page changes.
 
-| Typed | The line |
+Upstream's files take it in two files: `RoutingPage.tsx` (the hook, the line in the model picker, the tier note
+passed down) and `TierLadder.tsx` (an optional `stateNote`). The rest is `src/provimux/routing/` (`nameVerdict.ts`
+pure, `useRoutingNames.ts`, `RoutingNames.tsx`). Tests: `tests/provimux/routing-names.test.ts`.
+
+## 9. The settings sheet
+
+**Settings** in the header, or a link (`?settings=lists`), opens one sheet (`ModelsSettingsSheet.tsx`,
+`ModelsSettings.tsx`): what decides the models the list holds, set once, so it no longer stands below every list.
+
+- **Live model lists**, first: the switch, with **Refresh lists now** and, for when live lists are off, **Sync
+  model catalog** (Auth Files' own action, `useModelCatalogSync`, the request the System page's "Update model
+  catalog" sent); each button's line says which does what.
+- **Devin's quota pause**, only with a Devin login; **OpenRouter built in**, only with an OpenRouter entry; both
+  only where Provimux answers.
+- **How the order is decided**: the note that stood under the list.
+
+Closing it takes `settings` out of the address, so a reload does not open it again. Accounts links here where a
+key's list says "The switch is on Models, under its settings".
+
+## 10. Accounts: "What it serves"
+
+A key just added to Accounts said nothing about its models while Serve only virtual models was on: its sheet
+linked to Models "with only the models this account serves", which was an empty list. The sheet now says what the
+account serves in one sentence, from one more read (`src/provimux/pages/accounts/accountServes.ts`,
+`WhatItServes.tsx`).
+
+Accounts reads `GET /provimux/virtual-models` with its other reads (every 30 s, on refresh, and again after each of
+its writes). `accountServes` counts the account's models as Models lists them under that account: the same
+`virtualModelKeys`, `othersOf` and routes, so the two numbers equal the two tab counts the link lands on. A spelling
+with a thinking level is not counted. One difference is accepted: a name tools sent in another case, which Models
+adds from the usage, is not counted here (Accounts does not read the usage).
+
+| State | The sentence | The link |
+| --- | --- | --- |
+| On, none of its models a virtual model | "Google AI Studio listed 48 models. None is served yet: Serve only virtual models is on." | **Choose which to serve on Models**, to `?account=<id>&tab=provider` |
+| On, some | "3 virtual models use this account. 45 more of its models are not served: Serve only virtual models is on." | the same |
+| Off, some | "3 virtual models use this account. 45 more are served under their own names." | See its models |
+| Off | "Google AI Studio listed 48 models. All of them are served." | **See its models**, to `?account=<id>` |
+| The account offers nothing | "No model of this account is served now." | See its models |
+| No answer (a server without the endpoint, the first read failed, the routes not read) | no sentence: the link and its hint as before | See its models |
+
+- "Listed" is said only when it is true: every key of the account holds a live list, none has a model in its
+  settings, and the listed count is the count served or held. Otherwise the sentence is "This account offers 48
+  models."
+- A count of virtual models above zero never reads "none is served": the account then serves through them.
+- The tone is a dot before the sentence: amber and hollow while models are held back, green when all are served.
+- The link names its view (`tab=provider`), so the landing does not depend on what else the filter matches. It
+  lands on the note of 8.4 with **Keep all 48**, each row's Keep, and in an opened row Serve here and Make a
+  virtual model.
+- The key-list card under it keeps its own sentence about the list's age and source.
+
+## 11. Files and tests
+
+`src/provimux/pages/models/`:
+
+| File | Holds |
 | --- | --- |
-| nothing | "Serve only my names is on: a name that isn't yours is refused before routing. **See Models**" |
-| a name that is not served under the rule | in the warning tone, an alert: "gpt-4o isn't one of your names, so the gateway refuses it before routing. The tiers below only show which accounts offer it. **Keep it on Models**"; and beside each tier line that says the tier serves ("Serving requests", Standby, "may serve"): "Not for gpt-4o: refused before routing" |
-| one of his names | "opus is one of your names, so it is served while Serve only my names is on. **See which accounts answer it on Models**" (the tiers may still say "Does not offer this model": they know an alias only by the models under it) |
-| a prefixed copy of one | "team/opus is served: it is opus, one of your names, under an account's prefix. **See which accounts answer it on Models**" |
-| his, no account offers it | "kept-model is one of your names, but no account offers it now. **See Models**" |
+| `ModelsPage.tsx`, `ModelsBody.tsx`, `ModelsBoard.tsx` | the page: its reads and writes; what stands above the list (edits not confirmed saved, what cannot be read); the policy line, tabs, toolbar, views and sheets |
+| `address.ts`, `viewRows.ts`, `ViewTabs.tsx`, `ViewEmpty.tsx`, `showViews.ts`, `notServedFilter.ts` | the views, their counts, the landing rule, the empty states, Show and its chip |
+| `NameCard.tsx`, `NameCardParts.tsx`, `NameLine.tsx`, `NameLineParts.tsx`, `rowGroups.ts` | a row, closed and opened |
+| `VirtualModelSheet.tsx`, `VirtualModelSheetParts.tsx`, `sheetForm.ts`, `commit.ts`, `catalogEdits.ts` | the sheet, its one write, what can go under a name |
+| `ServeHere.tsx`, `serveLines.ts` | Serve here |
+| `OnlyVirtualModels.tsx`, `policyState.ts`, `OnlyVirtualModelsPreview.tsx`, `OnlyVirtualModelsNotServed.tsx`, `OnlyVirtualModelsRows.tsx`, `onlyVirtualModelsSetting.ts`, `onlyVirtualModelsAnswer.ts`, `onlyVirtualModelsApi.ts`, `ruleApplied.ts` | the policy line, the preview and refused sheets, the rows of what is not served, the setting, the answer, the write, the wait |
+| `ModelsSettingsSheet.tsx`, `ModelsSettings.tsx` | the settings sheet |
+| `catalog.ts`, `catalogBuild.ts`, `catalogLines.ts`, `catalogFilter.ts`, `catalogReads.ts`, `labels.ts` | the names and their lines, the order, the filter, the reads, the words |
 
-The links open Models searched for the typed name (its card, or its row under Not served with Keep). A name is served
-under the rule when it is one of the answer's `names` or one of their `copies`, compared exactly as the gateway does
-(only-my-names.md 16; after its narrowing a name is his only by the configuration: an alias row or `keep`), and, for a
-name with a thinking suffix (`opus(high)`), the name without it first. `set_by` is not read. Off, Home, a 404 or no
-answer yet: nothing on the page changes.
+Tests, in `tests/provimux/`, on the fixtures of `fixtures/models/` (`owner-*.json` is one install; the
+`gateway-virtual-models*` pair is the gateway's own example):
 
-Upstream's files take it in three places: `RoutingPage.tsx` (the hook, the line in the model picker, the tier note
-passed down) and `TierLadder.tsx` (an optional `stateNote` drawn after the state of a tier that serves, may serve or
-stands by). The rest is `src/provimux/routing/` (`nameVerdict.ts` pure, `useRoutingNames.ts`, `RoutingNames.tsx` and
-its `.module.scss`). Tests: `tests/provimux/routing-names.test.ts`.
-
-### 8.10 After the gateway's section 17: names his only by the configuration, compared exactly
-
-The gateway (its only-my-names.md 17, `01d7cda32`) narrowed the rule: a name is his only when the configuration names
-it (an alias row of a key or a login type, or `keep`), compared trimmed and nothing else; `set_by: login-file` is no
-longer given (an alias only in a login's own file is among `others` until kept); `keep_ignored` gains `reserved` for
-`auto`; a name's `copies` also hold its spellings with a thinking suffix an account registers as ids (`opus(high)`).
-Where this section differs from 8.1 to 8.9, it holds.
-
-- **Exact everywhere the switch reaches.** The Models page's names (`catalog.ts`'s `nameKey`: trimmed, no case
-  folding) key the cards, the usage, Your names, kept names, the copies, Not served and the refused strip. `GPT-5.5`
-  kept and `gpt-5.5` offered are two cards: the kept one under Your names ("No account offers this name now"), the
-  offered one under Not served with Keep, and in the refused strip when a tool asks for it, so the page never shows
-  as his a spelling the gateway refuses. Keep writes the exact id it is pressed on (`keepBody` adds `gpt-5.5` beside
-  `GPT-5.5`); Stop keeping takes out that spelling only. A rename that changes only case is a rename: with the switch
-  on, the save bar says the old spelling will no longer be served. The Routing note was exact already.
-- **Left folded: the alias pages' own checks.** The collision check (`aliases/collisions.ts`, "one name, several
-  services") and its input (`servedOf`), a login type's "already answers this name" (`candidatesFor`'s `taken`) and
-  "serves it under its own name" (`own-name`) fold case, because upstream resolves aliases and a login type's alias
-  table without regard to it. They decide nothing about what the switch serves, so they do not contradict the Models
-  page: a card's "mixed" problem is looked up by its folded key.
-- **`auto`.** Never kept (`keepable`), so never a card marked kept. A `reserved` entry is named in the ignored line
-  with its own sentence: "auto isn't a name: tools send it to mean any model an account offers, so it can't be
-  kept." **Remove them** takes it out as written.
-- **A spelling with a thinking level is not a name.** `levelCopiesOf` (a copy whose id, cut as the gateway cuts a
-  thinking suffix, is another id). It is not counted: not in "N names served", not in the off line's total, not as a
-  card. It is drawn on the card of the id it spells: "Also served as opus(high): an account offers opus with a
-  thinking level under that id. It isn't a name of its own." Its card stays only when the page has no card for that
-  id. The counts therefore equal `/v1/models` less the registered spellings with a level. A spelling with a level
-  that is not served (its base not his) is one of the gateway's `others` and is listed as such: Keep on it keeps that
-  id. On Routing, `opus(high)` reads "opus(high) is served: it is opus with a thinking level."
-- **Fixtures.** `tests/provimux/fixtures/models/gateway-names-fixture.yaml` and `gateway-names.json` are the gateway's
-  `pui13/examples/names-fixture.yaml` and `names.json` as they are (the yaml's legacy `oauth-model-alias` key is read
-  in the v8 layout the config API gives). Your names equals the fixture's expected list, `GPT-5.5` and `gpt-5.5`
-  apart. Tests: `tests/provimux/only-my-names.test.ts` ("exact names, as the gateway compares them") and
-  `routing-names.test.ts`.
-
-### 8.11 After the gateway's section 18: a refused name nobody offers, and used names in their sent case
-
-The gateway (its only-my-names.md 18, `00475e892`) judges a name by the rule and the name alone: a name no account
-offers (a typo) is refused with the setting's message and counted in `refused`, where before it got upstream's
-"unknown provider" and was not counted. Its usage by requested name keeps the case the tool sent (`B-Coder`).
-
-- **The refused strip, a name nobody offers.** A refused name that no account registers in any case (its thinking
-  suffix cut, compared without case: `offeredSpellingsOf` over `others`, his names with an account, and their copies)
-  has no Keep: keeping it would serve nothing. Its row says "No account offers this name, in any case: keeping it
-  would serve nothing. Check the name the tool sends." The preview is not affected: such a name never reached an
-  account, so the usage never counts it.
-- **A sent spelling an account offers only in another case.** Upstream finds a requested name by its lower case when
-  no account registers that spelling, so `B-Coder` sent with `b-coder` offered is served while the switch is off and
-  refused once on unless `B-Coder` is kept exactly (18.3). `othersOf` adds every such used spelling (not his, not a
-  copy, not among `others`) as a name that is not his: in the preview's used list, under Not served and in the
-  refused strip, with the accounts of the spelling it reaches and the line "Reaches b-coder, the same name in another
-  case". Keep and Keep all used write it as sent. It is counted with the others in the switch's lines, so with such
-  names the page's counts exceed `/v1/models` by their number (the list holds only registered ids).
-- **A kept spelling served through another case.** The gateway's `accounts` counts exact registrations (18.3): kept
-  `B-Coder` with only `b-coder` registered shows 0, though a request for `B-Coder` is served. Its card says so instead
-  of "No account offers this name now": "served through b-coder" in its line, and "No account offers this spelling: a
-  request for it reaches b-coder, the same name in another case, and is served."
+| Test | Covers |
+| --- | --- |
+| `models-page.test.ts`, `aliases-page.test.ts` | the list, the order, the words, the locale rules of all seven languages |
+| `models-views.test.ts`, `models-not-served-filter.test.ts` | the three views, their counts, the landing of every address, the empty states |
+| `models-rows.test.ts` | a closed row has one action in every view and state; the marks it carries; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
+| `virtual-model-sheet.test.ts`, `models-commit.test.ts`, `key-model-picking.test.ts`, `key-lists.test.ts` | the sheet, its write and its results, the gate of 4.4 |
+| `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; the exclusions and their writes |
+| `models-policy.test.ts`, `only-virtual-models.test.ts` | the policy line in every state, the preview, the refused sheet, the wait, exact names |
+| `account-serves.test.ts` | Accounts' counts equal Models' for every account, on and off; a new key; the sentences; no answer; the link |
+| `routing-names.test.ts`, `system-models.test.ts` | the Routing lines; the System card |
