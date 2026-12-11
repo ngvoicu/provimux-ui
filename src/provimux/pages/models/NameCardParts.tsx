@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle } from '@/components/ui/icons';
@@ -8,7 +9,7 @@ import { setKeyPriority } from '../aliases/priority';
 import { formatTokens, isOpenRouterHost } from '../modelRoutes/logic';
 import { accountsAddressOfKeyLists } from '../shared/accountsLink';
 import type { NameItem, RouteLine } from './catalog';
-import type { NameCardProps } from './NameCard';
+import type { Commit } from './commit';
 import { excludedAddress } from './address';
 import { providerName } from './labels';
 import styles from './ModelsPage.module.scss';
@@ -92,23 +93,24 @@ export function NameDetails({ id, item }: { id: string; item: NameItem }) {
 /**
  * A model a paid key learned by itself that a subscription also serves, while the key is tried first or shares
  * the requests (key-model-lists.md 12, decision 1): said plainly, with the three ways to keep the requests on the
- * subscription. The priority is a change of the page's draft (saved with Save); the exclusion is written at
- * once; the fixed list is the key's setting on Accounts.
+ * subscription. The priority and the exclusion are each written when their button is pressed; the fixed list is
+ * the key's setting on Accounts.
  */
 export function PaidOverlap({
   item,
   locked,
-  edit,
+  onCommit,
   onExclude,
   excludeBlocked,
 }: {
   item: NameItem;
   locked: boolean;
-  edit: NameCardProps['edit'];
+  onCommit: Commit;
   onExclude?: (line: RouteLine, model: string) => void;
   excludeBlocked: string | null;
 }) {
   const { t } = useTranslation();
+  const [writing, setWriting] = useState(false);
   const tried = item.lines.filter((line) => line.state !== 'removed' && !line.off);
   const top = (lines: RouteLine[]) =>
     [...lines].sort((a, b) => (b.priority ?? -Infinity) - (a.priority ?? -Infinity))[0];
@@ -145,9 +147,15 @@ export function PaidOverlap({
             type="button"
             className={styles.ghost}
             data-tone="action"
-            disabled={locked}
+            disabled={locked || writing}
+            aria-busy={writing || undefined}
             title={t('provimux.models.paid_priority_title')}
-            onClick={() => edit((draft) => setKeyPriority(draft, keyLine.entryId!, below))}
+            onClick={() => {
+              setWriting(true);
+              void onCommit((draft) => setKeyPriority(draft, keyLine.entryId!, below), {
+                saved: t('provimux.models.priority_saved', { account: key, value: below }),
+              }).finally(() => setWriting(false));
+            }}
           >
             {t('provimux.models.paid_priority', { value: below })}
           </button>

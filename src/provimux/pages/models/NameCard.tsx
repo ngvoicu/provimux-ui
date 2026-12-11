@@ -8,14 +8,12 @@ import {
   IconPlus,
   IconX,
 } from '@/components/ui/icons';
-import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/types';
 import type { Exclusion } from '../excluded/exclusions';
-import type { AliasDraft, AliasEntry } from '../aliases/types';
 import { paysPerToken } from '../keyLists/keyLists';
 import type { NameItem, RouteLine } from './catalog';
+import type { Commit } from './commit';
 import { ExcludedMark, NameDetails, PaidOverlap } from './NameCardParts';
 import { Line } from './NameLine';
-import { NameEditor } from './NameEditor';
 import styles from './ModelsPage.module.scss';
 
 export interface NameCardProps {
@@ -25,21 +23,16 @@ export interface NameCardProps {
   excludedIn?: readonly Exclusion[];
   /** Opens Excluded models searched for this name; without it the mark is a plain link. */
   onShowExcluded?: (model: string) => void;
-  draft: AliasDraft;
-  entries: readonly AliasEntry[];
-  routes: ProvimuxModelRoutesResponse | null;
-  /** Registered models from `/provimux/virtual-models` `others` (includes held-back login models). */
-  others?: readonly ProvimuxOtherModel[] | null;
   /** The proxy reports its routes: lines carry an order and a "not served now". */
   routesKnown: boolean;
   offsetMs: number;
   locked: boolean;
-  open: boolean;
-  onToggle: () => void;
-  onRenamed: (to: string) => void;
-  /** "Name it": the composer, with this model already chosen. */
+  /** "Make a virtual model": the sheet, with this model already ticked. */
   onNewName: (item: NameItem) => void;
-  edit: (change: (draft: AliasDraft) => AliasDraft) => void;
+  /** "Edit" (a virtual model) or "Add models" (a model's own name): the sheet, on this name. */
+  onEdit: (item: NameItem) => void;
+  /** The page's one write: an API key's priority is written when its button is pressed. */
+  onCommit: Commit;
   /**
    * "Exclude it on this key", for a model a key learned that a subscription also serves: written at once, as
    * Excluded models writes it. Absent: the key cannot take an exclusion here (the button is not offered).
@@ -70,10 +63,10 @@ export interface NameCardProps {
   reaches?: string;
 }
 
-/** One name: its routes in the order they are tried, what needs a look, and its editor when open. */
+/** One name: its routes in the order they are tried, and what needs a look. It is edited in the sheet. */
 export const NameCard = memo(function NameCard(props: NameCardProps) {
   const { t } = useTranslation();
-  const { item, open, locked } = props;
+  const { item, locked } = props;
   const meta = [
     item.accounts === 0
       ? props.reaches && item.lines.length === 0
@@ -93,7 +86,6 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
       className={styles.name}
       data-own={item.virtual || undefined}
       data-problem={item.problems.length > 0 || undefined}
-      data-open={open || undefined}
       aria-label={item.name}
     >
       <header className={styles.nameHead}>
@@ -154,6 +146,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               type="button"
               className={styles.ghost}
               disabled={locked}
+              aria-haspopup="dialog"
               onClick={() => props.onNewName(item)}
             >
               <IconPlus size={13} />
@@ -186,8 +179,14 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
           <button
             type="button"
             className={styles.ghost}
-            aria-expanded={open}
-            onClick={props.onToggle}
+            disabled={locked}
+            aria-haspopup="dialog"
+            aria-label={
+              item.virtual
+                ? t('provimux.models.editor_label', { name: item.name })
+                : t('provimux.models.add_title', { name: item.name })
+            }
+            onClick={() => props.onEdit(item)}
           >
             <IconPencil size={13} />
             {item.virtual ? t('provimux.models.edit') : t('provimux.models.add_models')}
@@ -225,7 +224,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               routesKnown={props.routesKnown}
               offsetMs={props.offsetMs}
               locked={locked}
-              edit={props.edit}
+              onCommit={props.onCommit}
             />
           ))}
       </ol>
@@ -235,7 +234,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
         <PaidOverlap
           item={item}
           locked={locked}
-          edit={props.edit}
+          onCommit={props.onCommit}
           onExclude={props.onExclude}
           excludeBlocked={props.excludeBlocked ?? null}
         />
@@ -251,19 +250,6 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             })}
           </span>
         </p>
-      ) : null}
-
-      {open ? (
-        <NameEditor
-          item={item}
-          draft={props.draft}
-          entries={props.entries}
-          routes={props.routes}
-          others={props.others}
-          edit={props.edit}
-          onRenamed={props.onRenamed}
-          onClose={props.onToggle}
-        />
       ) : null}
     </article>
   );

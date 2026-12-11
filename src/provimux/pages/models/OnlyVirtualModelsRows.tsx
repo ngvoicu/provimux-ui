@@ -74,20 +74,77 @@ export function Who({ item }: { item: OtherItem }) {
   );
 }
 
+/** What a row offers beside Keep: the virtual model sheet, started from its model or its name. */
+export interface RowMake {
+  /** 'model': the model is ticked in the sheet; 'name': the name is typed in it (a name tools were refused). */
+  from: 'model' | 'name';
+  open: (item: OtherItem) => void;
+  /** Why the sheet cannot be opened now; null when it can. */
+  blocked: string | null;
+}
+
 /** A model that is not a virtual model, with Keep: the preview's, "Not served"'s and the refused strip's row. */
 export function OtherRow({
   item,
   state,
   use,
+  make,
 }: {
   item: OtherItem;
   state: VirtualModelsState;
   /** What the row says of its use: requests in 30 days, or times refused. */
   use: string | null;
+  /** "Make a virtual model"; absent in the preview. */
+  make?: RowMake;
 }) {
   const { t } = useTranslation();
   const id = `keep|${item.key}`;
   const busy = state.writing === id;
+  const keep = item.unoffered ? null : (
+    <Button
+      variant="secondary"
+      size="sm"
+      className={styles.keep}
+      loading={busy}
+      disabled={state.blocked !== null || (state.busy && !busy)}
+      title={state.blocked ?? t('provimux.only_virtual_models.keep_title', { name: item.name })}
+      aria-label={t('provimux.only_virtual_models.keep_label', { name: item.name })}
+      onClick={() =>
+        void state.write({
+          body: keepBody(state.setting, [item.name]),
+          kind: 'keep',
+          names: [item.name],
+          id,
+        })
+      }
+    >
+      {t('provimux.only_virtual_models.keep')}
+    </Button>
+  );
+  // A name no account offers has no model to tick: only its name can start a virtual model.
+  const making =
+    make && (make.from === 'name' || !item.unoffered) ? (
+      <button
+        type="button"
+        className={`${page.ghost} ${styles.make}`}
+        disabled={make.blocked !== null}
+        title={make.blocked ?? undefined}
+        aria-haspopup="dialog"
+        aria-label={t(
+          make.from === 'name'
+            ? 'provimux.models.make_virtual_named_label'
+            : 'provimux.models.make_virtual_label',
+          { name: item.name }
+        )}
+        onClick={() => make.open(item)}
+      >
+        {t(
+          make.from === 'name'
+            ? 'provimux.models.make_virtual_named'
+            : 'provimux.models.make_virtual'
+        )}
+      </button>
+    ) : null;
   return (
     <li className={styles.row}>
       <div className={styles.rowText}>
@@ -97,28 +154,13 @@ export function OtherRow({
         </span>
         <Who item={item} />
       </div>
-      {item.unoffered ? null : (
-        <Button
-          variant="secondary"
-          size="sm"
-          className={styles.keep}
-          loading={busy}
-          disabled={state.blocked !== null || (state.busy && !busy)}
-          title={
-            state.blocked ?? t('provimux.only_virtual_models.keep_title', { name: item.name })
-          }
-          aria-label={t('provimux.only_virtual_models.keep_label', { name: item.name })}
-          onClick={() =>
-            void state.write({
-              body: keepBody(state.setting, [item.name]),
-              kind: 'keep',
-              names: [item.name],
-              id,
-            })
-          }
-        >
-          {t('provimux.only_virtual_models.keep')}
-        </Button>
+      {making ? (
+        <span className={styles.rowActions}>
+          {making}
+          {keep}
+        </span>
+      ) : (
+        keep
       )}
     </li>
   );
@@ -129,10 +171,12 @@ export function Rows({
   items,
   state,
   label,
+  make,
 }: {
   items: readonly OtherItem[];
   state: VirtualModelsState;
   label: string;
+  make?: RowMake;
 }) {
   const { t, i18n } = useTranslation();
   const [limit, setLimit] = useState(ROWS_PAGE);
@@ -145,6 +189,7 @@ export function Rows({
             key={item.key}
             item={item}
             state={state}
+            make={make}
             use={
               item.requests
                 ? t('provimux.only_virtual_models.requests', {

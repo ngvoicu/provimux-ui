@@ -7,7 +7,7 @@ import { nameKey } from './catalog';
 import { offeredSpellingsOf, type OtherItem } from './onlyVirtualModelsAnswer';
 import { thinkingBase } from './onlyVirtualModelsSetting';
 import type { VirtualModelsState } from './OnlyVirtualModels';
-import { OtherRow, Rows } from './OnlyVirtualModelsRows';
+import { OtherRow, Rows, type RowMake } from './OnlyVirtualModelsRows';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 
@@ -20,9 +20,12 @@ import styles from './OnlyVirtualModels.module.scss';
 export function RefusedStrip({
   state,
   refused,
+  make,
 }: {
   state: VirtualModelsState;
   refused: readonly ProvimuxRefusedName[];
+  /** "Make it a virtual model": the sheet, with the refused name typed. */
+  make?: RowMake;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -63,6 +66,7 @@ export function RefusedStrip({
               key={key}
               item={{ ...item, name: name.name }}
               state={state}
+              make={make}
               use={[
                 t('provimux.only_virtual_models.refused_times', { count: name.requests }),
                 last !== null
@@ -98,8 +102,11 @@ export function NotServedSection({
   onOpen,
   narrowed,
   id,
+  make,
 }: {
   state: VirtualModelsState;
+  /** "Make a virtual model": the sheet, with the row's model ticked. */
+  make?: RowMake;
   /** The models to list: filtered by the page's search when it narrows. */
   items: readonly OtherItem[];
   open: boolean;
@@ -134,6 +141,7 @@ export function NotServedSection({
             items={items}
             state={state}
             label={t('provimux.only_virtual_models.section_not_served')}
+            make={make}
           />
           {!narrowed ? (
             <button type="button" className={page.more} onClick={() => onOpen(false)}>

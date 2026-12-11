@@ -15,7 +15,8 @@ import type { NameItem } from '@/provimux/pages/models/catalog';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { usageByName } from '@/provimux/pages/models/catalogReads';
 import { NameCard } from '@/provimux/pages/models/NameCard';
-import { draftEntries } from '@/provimux/pages/aliases/draft';
+import type { SheetReads, SheetRequest, SheetState } from '@/provimux/pages/models/sheetForm';
+import { VirtualModelSheet } from '@/provimux/pages/models/VirtualModelSheet';
 
 export const ownerFixture = (name: string): unknown =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/models/owner-${name}.json`, 'utf8'));
@@ -51,12 +52,12 @@ export const nameOf = (items: readonly NameItem[], key: string): NameItem => {
 
 const noop = () => undefined;
 
-/** One name's card, as the page draws it (closed unless `open`). */
+/** One name's card, as the page draws it. Its edits are made in the virtual model sheet (`renderSheet`). */
 export function renderCard(
   item: NameItem,
-  draft: AliasDraft,
+  _draft: AliasDraft,
   routes: ProvimuxModelRoutesResponse | null = ownerRoutes(),
-  options: { open?: boolean; locked?: boolean; offsetMs?: number } = {}
+  options: { locked?: boolean; offsetMs?: number } = {}
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -65,17 +66,61 @@ export function renderCard(
       createElement(NameCard, {
         id: 'card',
         item,
-        draft,
-        entries: draftEntries(draft),
-        routes,
         routesKnown: routes !== null,
         offsetMs: options.offsetMs ?? OWNER_NOW - Date.now(),
         locked: options.locked ?? false,
-        open: options.open ?? false,
-        onToggle: noop,
-        onRenamed: noop,
         onNewName: noop,
-        edit: noop,
+        onEdit: noop,
+        onCommit: async () => 'saved' as const,
+      })
+    )
+  );
+}
+
+export interface SheetOptions {
+  draft?: AliasDraft;
+  routes?: ProvimuxModelRoutesResponse | null;
+  /** More of what the sheet reads: held-back models, the gate's map, the kept names. */
+  reads?: Partial<SheetReads>;
+  /** "Serve only virtual models" is on. */
+  onlyVirtual?: boolean;
+  locked?: boolean;
+  /** What the sheet holds beyond its request: models taken out, options, priorities, "remove" armed. */
+  initial?: Partial<SheetState>;
+}
+
+/** What the sheet reads on the owner's install, unless told otherwise. */
+export const sheetReads = (options: SheetOptions = {}): SheetReads => ({
+  routes: options.routes === undefined ? ownerRoutes() : options.routes,
+  lists: ownerLists(),
+  nowMs: OWNER_NOW,
+  ...options.reads,
+});
+
+/** Every name on the page (served, on the owner's install): what a typed name is checked against. */
+export const existingNames = (draft: AliasDraft, routes = ownerRoutes()): Set<string> =>
+  new Set(ownerNames(draft, routes).map((item) => item.key));
+
+/** The virtual model sheet, open, as the page draws it (no document: the sheet renders in place). */
+export function renderSheet(request: SheetRequest, options: SheetOptions = {}): string {
+  const draft = options.draft ?? startDraft(ownerState());
+  const reads = sheetReads(options);
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(VirtualModelSheet, {
+        open: true,
+        request,
+        draft,
+        reads,
+        existing: existingNames(draft, reads.routes ?? undefined),
+        onlyVirtual: options.onlyVirtual ?? false,
+        routesKnown: reads.routes !== null,
+        locked: options.locked ?? false,
+        onCommit: async () => 'saved' as const,
+        onClose: noop,
+        initial: options.initial,
       })
     )
   );

@@ -13,6 +13,7 @@ import type { ExcludedFilter } from '../excluded/exclusions';
 import { ExcludedView, type ExclusionWriteRequest } from '../excluded/ExcludedView';
 import type { ModelDetail } from './catalog';
 import type { ModelsFilter } from './catalogFilter';
+import type { Commit } from './commit';
 import { ModelsBoard, type BoardNames } from './ModelsBoard';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
@@ -45,7 +46,10 @@ export interface ModelsBodyProps {
   nowMs: number;
   filter: ModelsFilter;
   onFilter: (next: ModelsFilter) => void;
-  edit: (change: (draft: AliasDraft) => AliasDraft) => void;
+  /** The page's one write of names and priorities: sent when a button is pressed. */
+  onCommit: Commit;
+  /** The virtual model sheet holds edits (or no longer does). */
+  onSheetDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
   /** The load error's retry. */
@@ -149,7 +153,8 @@ export function ModelsBody(props: ModelsBodyProps) {
                 nowMs={props.nowMs}
                 filter={props.filter}
                 onFilter={props.onFilter}
-                edit={props.edit}
+                onCommit={props.onCommit}
+                onSheetDirty={props.onSheetDirty}
                 devin={props.devin}
                 onRoutesChanged={props.onRoutesChanged}
                 onShowExcluded={props.onShowExcluded}

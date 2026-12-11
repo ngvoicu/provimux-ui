@@ -565,10 +565,10 @@ describe('the view', () => {
     expect(html).not.toContain('fixture-anthropic-key');
   });
 
-  test('with names edited and not saved, it says why nothing can be changed; an empty install says what exclusions are', async () => {
+  test('while a change of names is being saved, it says why nothing can be changed; an empty install says what exclusions are', async () => {
     await i18n.changeLanguage('en');
     const html = renderView(stateOf(config()), null, true);
-    expect(textOf(html)).toContain("Your changes to names aren't saved yet");
+    expect(textOf(html)).toContain('A change to your virtual models is being saved.');
     expect(html).toMatch(/disabled=""><span><svg[^]*?<\/svg>Exclude a model/);
     expect(textOf(html)).toContain('Whether another account still serves it isn');
     const empty = config();

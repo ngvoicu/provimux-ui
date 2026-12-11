@@ -7,6 +7,7 @@ import { IconAlertTriangle, IconInfo, IconPlus, IconSearch, IconX } from '@/comp
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { getTypeLabel } from '@/features/authFiles/constants';
+import { prefersReducedMotion } from '@/hooks/motion';
 import type {
   ProvimuxModelListsResponse,
   ProvimuxModelRoutesResponse,
@@ -19,7 +20,8 @@ import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
 import { nameKey, type ModelDetail, type NameItem, type RouteLine } from './catalog';
 import { buildNames } from './catalogBuild';
-import { candidatesFor } from './catalogEdits';
+import { candidatesFor, pickableOf } from './catalogEdits';
+import type { Commit } from './commit';
 import {
   EMPTY_MODELS_FILTER,
   accountNameOf,
@@ -62,9 +64,17 @@ import {
 } from './OnlyVirtualModels';
 import { NotServedSection, RefusedStrip } from './OnlyVirtualModelsNotServed';
 import { learnedNamesOf, modelsEmptyState, notServedMatching } from './notServedFilter';
-import { NameComposer } from './NameComposer';
+import type { RowMake } from './OnlyVirtualModelsRows';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
+import { VirtualModelSheet } from './VirtualModelSheet';
+import {
+  seedPick,
+  sourcesOfAccounts,
+  type PickSource,
+  type SheetReads,
+  type SheetRequest,
+} from './sheetForm';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
@@ -83,14 +93,17 @@ export interface ModelsBoardProps {
   nowMs: number;
   filter: ModelsFilter;
   onFilter: (next: ModelsFilter) => void;
-  edit: (change: (draft: AliasDraft) => AliasDraft) => void;
+  /** The page's one write of names and priorities: sent when a button is pressed. */
+  onCommit: Commit;
+  /** The virtual model sheet holds edits (or no longer does): the page asks before it is left. */
+  onSheetDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
   /** A name's "excluded" mark: Excluded models, searched for that name. */
   onShowExcluded?: (model: string) => void;
   /** OpenAI-compatible entries have exclusions of their own (a server with self-refreshing key lists). */
   compatibleExclusions?: boolean;
-  /** The draft has edits not saved: an exclusion, written at once, waits until they are saved or discarded. */
+  /** A change of names is being saved: an exclusion, Keep and the switch wait for it. */
   dirty?: boolean;
   /** The exclusion being written: its id. */
   writing?: string | null;
@@ -98,6 +111,8 @@ export interface ModelsBoardProps {
   onWriteExclusion?: (request: ExclusionWriteRequest, writing: string) => Promise<boolean>;
   /** "Serve only virtual models"; absent, or without an answer, where the gateway has none. */
   names?: BoardNames;
+  /** The virtual model sheet, open from the start on this request (a test's static render). */
+  sheet?: SheetRequest;
 }
 
 /** What the page read of "Serve only virtual models", and its one write. */
@@ -116,6 +131,12 @@ export interface BoardNames {
   refreshUsage?: () => void;
 }
 
+/**
+ * How long the sheet takes to slide out and give the page its scroll back: the Sheet's own 280 ms, with a
+ * little to spare.
+ */
+const SHEET_OUT_MS = 340;
+
 /** The DOM id of "Not served". */
 const NOT_SERVED_ID = 'pmx-models-not-served';
 
@@ -128,16 +149,29 @@ const byUseThenName = (a: NameItem, b: NameItem) =>
 /**
  * The names, in three parts: the owner's own names, the models used in the last 30 days, and every other
  * model (folded until asked for, or until a search or filter narrows the list). Above them the summary,
- * the filters and "New name"; below them the settings. Exported for static rendering in tests.
+ * the filters and "New virtual model"; below them the settings. A virtual model is made and edited in its
+ * sheet, opened from here. Exported for static rendering in tests.
  */
 export function ModelsBoard(props: ModelsBoardProps) {
   const { t } = useTranslation();
-  const { draft, locked, routes, routesKnown, lists, usage, nowMs, filter, onFilter, edit } = props;
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [composing, setComposing] = useState<{ name: string; seed: string | null } | null>(null);
+  const { draft, locked, routes, routesKnown, lists, usage, nowMs, filter, onFilter } = props;
+  // The virtual model sheet: what it was opened for. It stays mounted while it slides out.
+  const [sheet, setSheet] = useState<{
+    request: SheetRequest;
+    serial: number;
+    open: boolean;
+  } | null>(props.sheet ? { request: props.sheet, serial: 0, open: true } : null);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const openSheet = useCallback((request: SheetRequest) => {
+    setFocusKey(null);
+    setSheet((prev) => ({ request, serial: (prev?.serial ?? 0) + 1, open: true }));
+  }, []);
+  const closeSheet = useCallback(
+    () => setSheet((prev) => (prev ? { ...prev, open: false } : prev)),
+    []
+  );
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherLimit, setOtherLimit] = useState(OTHER_PAGE);
-  const [focusKey, setFocusKey] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [notServedOpen, setNotServedOpen] = useState(false);
 
@@ -336,15 +370,22 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const set = (patch: Partial<ModelsFilter>) => onFilter({ ...filter, ...patch });
   const toggleView = (view: NameView) => set({ view: filter.view === view ? 'all' : view });
 
-  // A name made in the composer: open its card and bring it into view once it is drawn.
+  // A name made or changed in the sheet: bring its card into view once it is drawn, and once the sheet has
+  // slid out (closing, it puts the page's scroll back where it was when it opened).
+  const sheetOpen = sheet?.open === true;
   useEffect(() => {
-    if (!focusKey) return;
-    const element = document.getElementById(cardIdOf(focusKey));
-    if (element) {
-      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!focusKey || sheetOpen) return;
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById(cardIdOf(focusKey));
+      if (!element) return;
+      element.scrollIntoView({
+        block: 'center',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
       setFocusKey(null);
-    }
-  }, [focusKey, items]);
+    }, SHEET_OUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [focusKey, items, sheetOpen]);
 
   const providerOptions = useMemo(() => {
     const options = [
@@ -405,14 +446,63 @@ export function ModelsBoard(props: ModelsBoardProps) {
     routesKnown === true &&
     entries.some((entry) => entry.store === 'api-key' && isOpenRouterHost(entry.host));
 
-  /** The model "Name it" starts the composer with: the name's first route that has a source here. */
-  const seedOf = (named: NameItem): string | null =>
-    candidatesFor(draft, routes, '', candidateOthers).find((candidate) =>
-      named.lines.some(
-        (line) =>
-          line.entryId === candidate.entryId && line.upstream === candidate.upstream && !line.off
-      )
-    )?.key ?? null;
+  // What each key offers beyond the rows of its settings that can go behind a virtual model (the gate).
+  const pickable = useMemo(
+    () => pickableOf(draft.base, { lists, routes, others: candidateOthers, nowMs }),
+    [draft.base, lists, routes, candidateOthers, nowMs]
+  );
+  const sheetReads = useMemo(
+    (): SheetReads => ({ routes, others: candidateOthers, pickable, lists, nowMs, setNames }),
+    [routes, candidateOthers, pickable, lists, nowMs, setNames]
+  );
+  // Every name on the page, served or held back: a name typed that is among them takes the models in.
+  const existing = useMemo(
+    () => new Set([...allItems.map((item) => item.key), ...others.map((other) => other.key)]),
+    [allItems, others]
+  );
+  /**
+   * "Make a virtual model" on a model: the sheet, with the model's first source that can be put under a name
+   * ticked. Where none can (a key that gives no model here), the picker is searched for the model instead, so
+   * the note under it says why.
+   */
+  const makeFrom = useCallback(
+    (name: string, sources: readonly PickSource[]) => {
+      const pick = seedPick(candidatesFor(draft, routes, '', candidateOthers, pickable), sources);
+      openSheet({ mode: 'create', ...(pick ? { picks: [pick] } : { query: name }) });
+    },
+    [candidateOthers, draft, openSheet, pickable, routes]
+  );
+  const makeFromCard = useCallback(
+    (named: NameItem) =>
+      makeFrom(
+        named.name,
+        named.lines
+          .filter((line) => !line.off)
+          .map((line) => ({ entryId: line.entryId, upstream: line.upstream }))
+      ),
+    [makeFrom]
+  );
+  const editCard = useCallback(
+    (named: NameItem) => openSheet({ mode: 'edit', key: named.key, name: named.name }),
+    [openSheet]
+  );
+  const sheetBlocked = locked ? t('provimux.only_virtual_models.blocked_busy') : null;
+  const makeFromRow = useMemo(
+    (): RowMake => ({
+      from: 'model',
+      open: (other) => makeFrom(other.name, sourcesOfAccounts(other.name, other.accounts, entries)),
+      blocked: sheetBlocked,
+    }),
+    [entries, makeFrom, sheetBlocked]
+  );
+  const makeNamed = useMemo(
+    (): RowMake => ({
+      from: 'name',
+      open: (other) => openSheet({ mode: 'create', name: other.name }),
+      blocked: sheetBlocked,
+    }),
+    [openSheet, sheetBlocked]
+  );
 
   const card = (item: NameItem) => (
     <NameCard
@@ -421,18 +511,12 @@ export function ModelsBoard(props: ModelsBoardProps) {
       item={item}
       excludedIn={excludedByName.get(item.key)}
       onShowExcluded={props.onShowExcluded}
-      draft={draft}
-      entries={entries}
-      routes={routes}
-      others={candidateOthers}
       routesKnown={routesKnown === true}
       offsetMs={props.routesOffsetMs}
       locked={locked}
-      open={openKey === item.key}
-      onToggle={() => setOpenKey((prev) => (prev === item.key ? null : item.key))}
-      onRenamed={(to) => setOpenKey(nameKey(to))}
-      onNewName={(named) => setComposing({ name: '', seed: seedOf(named) })}
-      edit={edit}
+      onNewName={makeFromCard}
+      onEdit={editCard}
+      onCommit={props.onCommit}
       onExclude={
         onWriteExclusion &&
         item.lines.some((line) => line.learned && keyPlaces.has(line.entryId ?? ''))
@@ -521,7 +605,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
           {t('provimux.only_virtual_models.read_failed', { message: props.names.error })}
         </p>
       ) : null}
-      {namesState && onlyVirtual ? <RefusedStrip state={namesState} refused={refused} /> : null}
+      {namesState && onlyVirtual ? (
+        <RefusedStrip state={namesState} refused={refused} make={makeNamed} />
+      ) : null}
 
       <div className={shared.chips} aria-label={t('provimux.models.summary_label')}>
         <span className={shared.chip}>
@@ -645,8 +731,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
         <Button
           size="sm"
           className={styles.newName}
-          onClick={() => setComposing({ name: '', seed: null })}
-          disabled={locked || composing !== null}
+          onClick={() => openSheet({ mode: 'create' })}
+          disabled={locked}
+          aria-haspopup="dialog"
         >
           <IconPlus size={14} />
           {t('provimux.models.new_virtual')}
@@ -654,24 +741,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       </div>
 
       <fieldset className={styles.namesBox} disabled={locked} aria-busy={props.busy || undefined}>
-        {composing ? (
-          <NameComposer
-            draft={draft}
-            routes={routes}
-            others={candidateOthers}
-            seed={composing.seed}
-            existing={new Set(items.map((item) => item.key))}
-            onCancel={() => setComposing(null)}
-            onCreate={(name, change) => {
-              edit(change);
-              setComposing(null);
-              setOpenKey(nameKey(name));
-              setFocusKey(nameKey(name));
-            }}
-          />
-        ) : null}
-
-        {emptyState === 'no-models' && !composing ? (
+        {emptyState === 'no-models' ? (
           <EmptyState
             title={
               draft.base.unread.length
@@ -689,7 +759,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
 
-        {emptyState === 'reading' && !composing ? (
+        {emptyState === 'reading' ? (
           <div
             className={shared.skeletons}
             aria-busy="true"
@@ -745,6 +815,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
               open={notServedOpen}
               onOpen={setNotServedOpen}
               narrowed={narrowed}
+              make={makeFromRow}
             />
           ) : null
         ) : null}
@@ -816,6 +887,24 @@ export function ModelsBoard(props: ModelsBoardProps) {
         <IconInfo size={13} />
         <span>{t('provimux.models.order_note')}</span>
       </p>
+
+      {sheet ? (
+        <VirtualModelSheet
+          key={sheet.serial}
+          open={sheet.open}
+          request={sheet.request}
+          draft={draft}
+          reads={sheetReads}
+          existing={existing}
+          onlyVirtual={onlyVirtual}
+          routesKnown={routesKnown === true}
+          locked={locked}
+          onCommit={props.onCommit}
+          onClose={closeSheet}
+          onDirty={props.onSheetDirty}
+          onSaved={(name) => setFocusKey(name === null ? null : nameKey(name))}
+        />
+      ) : null}
     </>
   );
 }

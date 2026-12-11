@@ -20,7 +20,7 @@ import { dayBefore, provimuxApi } from '@/provimux/api/provimuxApi';
 import type { ProvimuxModelUsage, ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
 import { presenceOf } from '@/provimux/presence';
 import { nameKey } from '@/provimux/pages/aliases/collisions';
-import { changeRow, draftEntries, startDraft } from '@/provimux/pages/aliases/draft';
+import { changeRow, startDraft } from '@/provimux/pages/aliases/draft';
 import {
   INITIAL_PAGE,
   isDirty,
@@ -88,6 +88,7 @@ import {
   ownerState,
   ownerUsage,
   renderCard,
+  renderSheet,
   textOf,
 } from './support/models';
 
@@ -235,7 +236,7 @@ describe('whose names: the console and the gateway count the same ones', () => {
     expect([haiku.virtual, haiku.kept, haiku.aliased]).toEqual([true, true, false]);
     expect(sections(kept).virtual.map((item) => item.key)).toContain('gemini-3-flash');
     const html = renderToStaticMarkup(
-      createElement(MemoryRouter, null, createElement(CardWithUnkeep, { item: haiku, draft }))
+      createElement(MemoryRouter, null, createElement(CardWithUnkeep, { item: haiku }))
     );
     expect(textOf(html)).toContain('kept under its own name');
     expect(textOf(html)).toContain('Stop keeping');
@@ -243,10 +244,11 @@ describe('whose names: the console and the gateway count the same ones', () => {
     expect(html).toContain('aria-label="Stop keeping claude-haiku-5-5"');
     // Not "Your name" as well: one mark says whose it is.
     expect(textOf(html)).not.toContain('Virtual model');
-    // A kept name has no alias rows: nothing to rename, nothing to remove in its editor.
-    const open = textOf(renderCard(haiku, draft, undefined, { open: true }));
-    expect(open).not.toContain('Rename');
-    expect(open).not.toContain('Remove this virtual model');
+    // A kept name has no row that gives it: in its sheet the name is fixed, and there is nothing to remove.
+    const sheet = renderSheet({ mode: 'edit', key: haiku.key, name: haiku.name }, { draft });
+    expect(sheet).toMatch(/<input[^>]*disabled=""[^>]*value="claude-haiku-5-5"/);
+    expect(textOf(sheet)).toContain("claude-haiku-5-5 is a model's own name, so it stays as it is.");
+    expect(textOf(sheet)).not.toContain('Remove this virtual model');
   });
 
   test('a kept name no account offers now still stands under Virtual models, saying so', async () => {
@@ -498,7 +500,7 @@ describe('Keep: the whole object, at once, with If-Match on the page’s read', 
     // …and the preview says so, every Keep disabled.
     const html = renderPreview(dirty, ownerAnswer());
     expect(textOf(html)).toContain(
-      'Save or discard your virtual model edits first: this setting is written at once.'
+      'A change to your virtual models is being saved. Wait for it to finish: this setting is written at once.'
     );
     const keeps = html.match(/<button[^>]*aria-label="Keep [^"]+"[^>]*>/g) ?? [];
     expect(keeps).toHaveLength(5);
@@ -811,12 +813,14 @@ describe('three line problems on a name’s card', () => {
     expect(text).not.toContain("doesn't serve");
     expect(text).toMatch(/deepseek\/deepseek-v4 or deepseek\/deepseek-v4-pro/);
     expect(html.match(/<li[^>]*data-state=/g)).toHaveLength(1);
-    // The editor still lists both models, each on its own row.
-    const editor = renderCard(deepseek, draft, undefined, { open: true });
-    expect(editor.match(/data-state="live"[^>]*>/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(textOf(editor)).toMatch(
-      /OpenRouter deepseek\/deepseek-v4 .*OpenRouter deepseek\/deepseek-v4-pro/
-    );
+    // The sheet lists both models, each on its own row of the order (the second under the first, with "or"),
+    // each with its own remove button, and each ticked under OpenRouter.
+    const sheet = renderSheet({ mode: 'edit', key: 'deepseek', name: 'deepseek' }, { draft });
+    expect(sheet.match(/<li[^>]*data-state="live"[^>]*>/g)).toHaveLength(2);
+    expect(sheet.match(/<li[^>]*data-mate="true"[^>]*>/g)).toHaveLength(1);
+    expect(sheet).toContain('aria-label="Take deepseek/deepseek-v4 out of deepseek"');
+    expect(sheet).toContain('aria-label="Take deepseek/deepseek-v4-pro out of deepseek"');
+    expect(textOf(sheet)).toMatch(/OpenRouter .*deepseek\/deepseek-v4 .*or .*deepseek\/deepseek-v4-pro/);
     // Taking the second model out: it is drawn struck through on the route's line until the save.
     const removed = nameOf(
       ownerNames(changeRow(draft, deepseek.lines[1].rowId!, { alias: null })),
@@ -1351,21 +1355,16 @@ function ownerNamesWith(draft: AliasDraft, setNames: SetNames): NameItem[] {
   });
 }
 
-function CardWithUnkeep({ item, draft }: { item: NameItem; draft: AliasDraft }) {
+function CardWithUnkeep({ item }: { item: NameItem }) {
   return createElement(NameCard, {
     id: 'card',
     item,
-    draft,
-    entries: draftEntries(draft),
-    routes: ownerRoutes(),
     routesKnvirtual: true,
     offsetMs: 0,
     locked: false,
-    open: false,
-    onToggle: noop,
-    onRenamed: noop,
     onNewName: noop,
-    edit: noop,
+    onEdit: noop,
+    onCommit: async () => 'saved' as const,
     onUnkeep: noop,
     keepBlocked: null,
   });

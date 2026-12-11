@@ -23,11 +23,11 @@ import {
   INITIAL_PAGE,
   canEdit,
   changeCount,
+  isDirty,
   leaveGuarded,
   pageStep,
   removedCounts,
   rowMarks,
-  saveBarShown,
   type PageState,
 } from '@/provimux/pages/aliases/pageLogic';
 import { LostEdits } from '@/provimux/pages/aliases/LostEdits';
@@ -135,7 +135,7 @@ describe('strings in seven languages', () => {
     for (const language of Object.keys(PROVIMUX_TRANSLATIONS)) {
       await i18n.changeLanguage(language);
       expect(i18n.t('provimux.models.lede')).not.toBe(
-        'Every model name your tools can send, and what serves it, in the order Provimux tries. Make virtual models: a name you set, with one model or several behind it. Save once.'
+        'Every model name your tools can send, and what serves it, in the order Provimux tries. Make virtual models: a name you set, with one model or several behind it. Each change is saved when you press its button.'
       );
       expect(i18n.t('provimux.nav_meta.models')).not.toBe(
         'Every model name you can send, and what serves it'
@@ -326,7 +326,7 @@ describe('G-1 the frame: the notices stand above the body, whatever the body is'
 });
 
 describe('G-2 not editable', () => {
-  test('while a read is pending: the fieldset is disabled, no save bar, and typing changes nothing', async () => {
+  test('while a read is pending: the fieldset is disabled, and typing changes nothing', async () => {
     await i18n.changeLanguage('en');
     const typed = pageStep(pageWith(loaded()), {
       type: 'alias-typed',
@@ -334,12 +334,11 @@ describe('G-2 not editable', () => {
       text: 'mine',
     });
     expect(canEdit(typed)).toBe(true);
-    expect(saveBarShown(typed)).toBe(true);
+    expect(isDirty(typed)).toBe(true);
     expect(renderBody(typed)).not.toMatch(/<fieldset[^>]*disabled/);
     // The reload's confirmation was accepted: the read starts, the draft is still on screen.
     const reading = pageStep(typed, { type: 'read-started' });
     expect(canEdit(reading)).toBe(false);
-    expect(saveBarShown(reading)).toBe(false);
     const html = renderBody(reading);
     expect(html).toMatch(/<fieldset[^>]*disabled=""/);
     expect(html).toContain('Reading the configuration');
@@ -363,11 +362,11 @@ describe('G-2 not editable', () => {
     expect(html).toContain('This page cannot save');
     expect(html).toMatch(/<fieldset[^>]*disabled=""/);
     expect(pageStep(page, { type: 'alias-typed', rowId: 'gemini/0/0#0', text: 'x' })).toBe(page);
-    expect(saveBarShown(page)).toBe(false);
+    expect(isDirty(page)).toBe(false);
     expect(renderBody(pageWith(loaded()))).not.toContain('This page cannot save');
   });
 
-  test('while a save runs: nothing editable; the bar stays only to say so', () => {
+  test('while a save runs: nothing editable', () => {
     const typed = pageStep(pageWith(loaded()), {
       type: 'alias-typed',
       rowId: 'gemini/0/0#0',
@@ -379,7 +378,7 @@ describe('G-2 not editable', () => {
     expect(pageStep(saving, { type: 'alias-typed', rowId: 'gemini/0/0#0', text: 'x' })).toBe(
       saving
     );
-    expect(saveBarShown(saving)).toBe(true);
+    expect(isDirty(saving)).toBe(true);
   });
 });
 
