@@ -10,6 +10,7 @@ import { serviceLabel } from '../accounts/labels';
 import type { AliasEntry } from '../aliases/types';
 import type { ExclusionState } from '../excluded/exclusions';
 import { placeDetail, placeInline, placeTitle } from '../excluded/labels';
+import { useOpenAuthFilesOfType } from '../shared/authFilesLink';
 import type { NameItem } from './catalog';
 import { providerName } from './labels';
 import type { OtherItem } from './onlyVirtualModelsAnswer';
@@ -100,6 +101,20 @@ export function ServeMark({
     >
       <IconExcluded size={12} />
       {t('provimux.models.excluded_mark', { count: excluded.length })}
+    </button>
+  );
+}
+
+/**
+ * A subscription's own list is in its login file, which this page never reads: Subscriptions shows it, as the
+ * Excluded models view says and links.
+ */
+function LoginFilesLink({ type, service }: { type: string; service: string }) {
+  const { t } = useTranslation();
+  const open = useOpenAuthFilesOfType();
+  return (
+    <button type="button" className={styles.manage} onClick={() => open(type)}>
+      {t('provimux.excluded.login_files_link_service', { service })}
     </button>
   );
 }
@@ -236,7 +251,18 @@ export function ServeHerePanel({
                 {line.status === 'off' && !waiting ? (
                   <p className={styles.note} data-tone="excluded">
                     <IconExcluded size={13} />
-                    <span>{excludedSentence(t, line)}</span>
+                    <span>
+                      {excludedSentence(t, line)}
+                      {line.place?.kind === 'logins' ? (
+                        <>
+                          {' '}
+                          <LoginFilesLink
+                            type={line.place.type}
+                            service={serviceLabel(t, line.place.service)}
+                          />
+                        </>
+                      ) : null}
+                    </span>
                   </p>
                 ) : null}
                 {line.status === 'pattern' ? (
