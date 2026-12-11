@@ -7,7 +7,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
-import { readSavings, readSavingsUnavailable } from '../../src/provimux/api/normalize';
+import { readSavings, readSavingsUnavailable } from '../../src/provimux/api/normalizeSavings';
 import type { ProvimuxSavingsResponse, ProvimuxSavingsRow } from '../../src/provimux/api/types';
 import { ProvimuxPageGate } from '../../src/provimux/components/ProvimuxPageGate';
 import { useProvimuxPresence } from '../../src/provimux/presence';

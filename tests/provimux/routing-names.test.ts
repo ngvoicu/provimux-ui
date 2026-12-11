@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores';
-import { readVirtualModels } from '@/provimux/api/normalize';
+import { readVirtualModels } from '@/provimux/api/normalizeVirtualModels';
 import type { ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
 import { useProvimuxPresence } from '@/provimux/presence';
 import {
