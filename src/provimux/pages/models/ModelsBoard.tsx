@@ -38,6 +38,8 @@ import { IconLiveLists } from '../../components/ProvimuxIcons';
 import { accountsAddressToAdd } from '../shared/accountsLink';
 import { placesExcluding, readExclusions, type Exclusion } from '../excluded/exclusions';
 import { NameCard } from './NameCard';
+import type { ServeContext } from './ServeHere';
+import { writingIdOf, type ServeLine } from './serveLines';
 import {
   byUse,
   copyKeysOf,
@@ -174,6 +176,20 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const [otherLimit, setOtherLimit] = useState(OTHER_PAGE);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [notServedOpen, setNotServedOpen] = useState(false);
+  // The rows a "Serve here" switch was pressed on, as they were then. A model no account serves any more leaves
+  // the reads; its row stays where it is while this view is open, so the same switch can bring it back.
+  const [heldCards, setHeldCards] = useState<ReadonlyMap<string, NameItem>>(() => new Map());
+  const [heldOthers, setHeldOthers] = useState<ReadonlyMap<string, OtherItem>>(() => new Map());
+  const holdCard = useCallback(
+    (item: NameItem) =>
+      setHeldCards((held) => (held.has(item.key) ? held : new Map(held).set(item.key, item))),
+    []
+  );
+  const holdOther = useCallback(
+    (item: OtherItem) =>
+      setHeldOthers((held) => (held.has(item.key) ? held : new Map(held).set(item.key, item))),
+    []
+  );
 
   const entries = useMemo(() => draftEntries(draft), [draft]);
   const { details } = props;
@@ -237,6 +253,33 @@ export function ModelsBoard(props: ModelsBoardProps) {
     return list.sort(byUse);
   }, [allItems, alsoServed, onlyVirtual, others]);
   const summary = useMemo(() => summarizeNames(items), [items]);
+  // A held row the reads have lost: drawn without its routes (the proxy serves none), kept out of the counts.
+  const ghostCards = useMemo((): NameItem[] => {
+    if (onlyVirtual || !heldCards.size) return [];
+    const read = new Set(allItems.map((item) => item.key));
+    return [...heldCards.values()]
+      .filter((held) => !read.has(held.key))
+      .map((held) => ({
+        ...held,
+        lines: [],
+        accounts: 0,
+        problems: [],
+        edited: false,
+        learned: false,
+        paid: null,
+      }));
+  }, [allItems, heldCards, onlyVirtual]);
+  const ghostOthers = useMemo((): OtherItem[] => {
+    if (!onlyVirtual || !heldOthers.size) return [];
+    const read = new Set([...notServed, ...allItems].map((item) => item.key));
+    return [...heldOthers.values()]
+      .filter((held) => !read.has(held.key))
+      .map((held) => ({ key: held.key, name: held.name, requests: held.requests, accounts: [] }));
+  }, [allItems, heldOthers, notServed, onlyVirtual]);
+  const ghostKeys = useMemo(
+    () => new Set([...ghostCards, ...ghostOthers].map((item) => item.key)),
+    [ghostCards, ghostOthers]
+  );
   // Where each name is excluded (by its name or a model it sends upstream), for its mark and link.
   const compatibleExclusions = props.compatibleExclusions === true;
   const exclusionState = useMemo(
@@ -262,6 +305,22 @@ export function ModelsBoard(props: ModelsBoardProps) {
       );
     },
     [exclusionState.places, onWriteExclusion, t]
+  );
+  /** "Serve here": one exclusion of a row's line written, or taken out, as Excluded models writes it. */
+  const writeServe = useCallback(
+    (line: ServeLine, excluded: boolean): Promise<boolean> => {
+      const id = writingIdOf(line);
+      if (!line.place || id === null || !onWriteExclusion) return Promise.resolve(false);
+      return onWriteExclusion(
+        {
+          change: { place: line.place, rule: line.rule, excluded },
+          model: line.rule,
+          place: placeInline(t, line.place),
+        },
+        id
+      );
+    },
+    [onWriteExclusion, t]
   );
   const excludeBlocked =
     props.writing != null
@@ -361,9 +420,15 @@ export function ModelsBoard(props: ModelsBoardProps) {
     }
     return byName;
   }, [exclusions, items]);
+  // A held row passes a filter it passed when its switch was pressed: an account it has lost since is the one
+  // the owner is looking at.
   const visible = useMemo(
-    () => items.filter((item) => matches(item, filter, entries)),
-    [items, filter, entries]
+    () =>
+      [...items, ...ghostCards].filter((item) => {
+        const held = heldCards.get(item.key);
+        return matches(item, filter, entries) || (held ? matches(held, filter, entries) : false);
+      }),
+    [items, ghostCards, heldCards, filter, entries]
   );
   const parts = useMemo(() => sections(visible), [visible]);
   const narrowed = filter.query.trim() !== '' || filter.provider !== 'all' || filter.view !== 'all';
@@ -487,6 +552,51 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [openSheet]
   );
   const sheetBlocked = locked ? t('provimux.only_virtual_models.blocked_busy') : null;
+  // The switches of provider models: only where the proxy says who serves what, and where this page can write.
+  const serveBlocked =
+    draft.base.etag === null
+      ? t('provimux.excluded.write_no_tag')
+      : props.dirty
+        ? t('provimux.models.paid_exclude_dirty')
+        : null;
+  const serveBusy = locked || props.writing != null;
+  const serveWriting = props.writing ?? null;
+  const onManage = props.onShowExcluded;
+  const serve = useMemo(
+    (): ServeContext | undefined =>
+      onWriteExclusion && routesKnown === true
+        ? {
+            exclusions: exclusionState,
+            entries,
+            items: allItems,
+            blocked: serveBlocked,
+            busy: serveBusy,
+            writing: serveWriting,
+            write: writeServe,
+            onManage,
+            holdCard,
+            holdOther,
+            heldCards,
+            heldOthers,
+          }
+        : undefined,
+    [
+      allItems,
+      entries,
+      exclusionState,
+      heldCards,
+      heldOthers,
+      holdCard,
+      holdOther,
+      onManage,
+      onWriteExclusion,
+      routesKnown,
+      serveBlocked,
+      serveBusy,
+      serveWriting,
+      writeServe,
+    ]
+  );
   const makeFromRow = useMemo(
     (): RowMake => ({
       from: 'model',
@@ -524,6 +634,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
           : undefined
       }
       excludeBlocked={excludeBlocked}
+      // A model under its own name: not a virtual model, nor one served with a virtual model (a copy of it).
+      serve={!item.virtual && !item.fresh && !alsoServed.has(item.key) ? serve : undefined}
       onUnkeep={namesState ? unkeep : undefined}
       keepBlocked={
         namesState?.blocked ??
@@ -543,7 +655,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
           {id === 'copies'
             ? t('provimux.only_virtual_models.section_copies')
             : t(`provimux.models.section_${id}`)}
-          <span className={styles.sectionCount}>{list.length}</span>
+          <span className={styles.sectionCount}>
+            {list.filter((item) => !ghostKeys.has(item.key)).length}
+          </span>
         </h2>
         <p className={styles.sectionHint}>
           {id === 'copies'
@@ -570,10 +684,18 @@ export function ModelsBoard(props: ModelsBoardProps) {
   // (joined from the model lists: a held-back model has no route to carry the mark). The section and the empty
   // message both read this one list.
   const learnedNames = useMemo(() => learnedNamesOf(lists, entries), [lists, entries]);
-  const notServedShown = useMemo(
-    () => (narrowed ? notServedMatching(notServed, filter, entries, learnedNames) : notServed),
-    [entries, filter, learnedNames, narrowed, notServed]
-  );
+  const notServedShown = useMemo(() => {
+    const all = ghostOthers.length ? [...notServed, ...ghostOthers].sort(byUse) : notServed;
+    if (!narrowed) return all;
+    // A held row passes a filter it passed when its switch was pressed.
+    const passing = new Set(
+      [
+        ...notServedMatching(all, filter, entries, learnedNames),
+        ...notServedMatching([...heldOthers.values()], filter, entries, learnedNames),
+      ].map((item) => item.key)
+    );
+    return all.filter((item) => passing.has(item.key));
+  }, [entries, filter, ghostOthers, heldOthers, learnedNames, narrowed, notServed]);
   // A read that can still add names has not answered (the routes, or what the gateway holds back): an empty
   // result is not known to be empty yet.
   const routesReading = routesKnown === null && routes === null && !props.routesError;
@@ -582,9 +704,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const emptyState = modelsEmptyState({
     narrowed,
     onlyVirtual,
-    cards: items.length,
+    cards: items.length + ghostCards.length,
     cardsShown: visible.length,
-    notServed: notServed.length,
+    notServed: notServed.length + ghostOthers.length,
     notServedShown: notServedShown.length,
     routesReading,
     notServedReading,
@@ -816,6 +938,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
               onOpen={setNotServedOpen}
               narrowed={narrowed}
               make={makeFromRow}
+              serve={serve}
+              count={notServedShown.filter((item) => !ghostKeys.has(item.key)).length}
             />
           ) : null
         ) : null}
