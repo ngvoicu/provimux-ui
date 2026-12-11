@@ -27,6 +27,7 @@ import {
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
+import type { BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import {
   learnedNamesOf,
   modelsEmptyState,
@@ -104,6 +105,24 @@ describe('what the list says when a filter leaves the cards empty', () => {
     expect(modelsEmptyState({ ...held, narrowed: false, notServedShown: 28 })).toBe('none');
     expect(modelsEmptyState({ ...held, notServedShown: 5 })).toBe('not-served');
     expect(modelsEmptyState({ ...held, notServedShown: 0 })).toBe('no-match');
+  });
+
+  test('a read that can still add names has not answered: the list waits instead of saying "no match"', () => {
+    expect(modelsEmptyState({ ...on, notServedReading: true })).toBe('reading');
+    expect(modelsEmptyState({ ...on, routesReading: true })).toBe('reading');
+    expect(modelsEmptyState({ ...on, onlyVirtual: false, routesReading: true })).toBe('reading');
+    // What is drawn already is not held back by a read.
+    expect(modelsEmptyState({ ...on, cardsShown: 1, routesReading: true })).toBe('none');
+    expect(modelsEmptyState({ ...on, notServedShown: 5, routesReading: true })).toBe('not-served');
+    expect(
+      modelsEmptyState({ ...on, narrowed: false, cardsShown: 13, notServedReading: true })
+    ).toBe('none');
+    // "No model yet" waits for what the gateway holds back; without routes the page draws the
+    // configuration's own names, and says at once when it has none.
+    const none = { ...on, cards: 0, cardsShown: 0, notServed: 0, notServedShown: 0 };
+    expect(modelsEmptyState({ ...none, notServedReading: true })).toBe('reading');
+    expect(modelsEmptyState({ ...none, narrowed: false, notServedReading: true })).toBe('reading');
+    expect(modelsEmptyState({ ...none, narrowed: false, routesReading: true })).toBe('no-models');
   });
 });
 
@@ -242,8 +261,14 @@ function renderBoard(options: {
   answer?: ProvimuxVirtualModelsResponse | null;
   state?: AliasState;
   lists?: ProvimuxModelListsResponse;
+  /** The read of what the gateway holds back as the page hands it over, in place of an answer. */
+  names?: Pick<BoardNames, 'answer' | 'error'>;
+  /** The routes read: not answered yet (`null`), or failed with a message. */
+  routes?: null | { error: string };
 }) {
   const answer = options.answer === undefined ? answerOn() : options.answer;
+  const served =
+    answer && answer.only_virtual_models.enabled ? routesServing(answer) : ownerRoutes();
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -253,10 +278,9 @@ function renderBoard(options: {
           type: 'read-answered',
           state: options.state ?? stateWith(),
         }),
-        routes:
-          answer && answer.only_virtual_models.enabled ? routesServing(answer) : ownerRoutes(),
-        routesKnown: true,
-        routesError: null,
+        routes: options.routes === undefined ? served : null,
+        routesKnown: options.routes === undefined ? true : null,
+        routesError: options.routes?.error ?? null,
         routesOffsetMs: OWNER_NOW - Date.now(),
         lists: options.lists ?? ownerLists(),
         usage: ownerUsage(),
@@ -269,9 +293,11 @@ function renderBoard(options: {
         onRetry: noop,
         onDismiss: noop,
         writing: null,
-        names: answer
-          ? { answer, error: null, usage: 'known' as const, write: async () => true }
-          : undefined,
+        names: options.names
+          ? { ...options.names, usage: 'known' as const, write: async () => true }
+          : answer
+            ? { answer, error: null, usage: 'known' as const, write: async () => true }
+            : undefined,
       })
     )
   );
@@ -380,6 +406,40 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     expect(text).toContain(NO_MATCH);
     expect(text).not.toContain(HELD_BACK);
     expect(notServedOf(html)).toBeNull();
+  });
+
+  test('while a read that can add names has not answered, the list waits: no "no match" on the way in', async () => {
+    await i18n.changeLanguage('en');
+    const WAITING = /<div[^>]*aria-busy="true"[^>]*aria-label="Loading…"/;
+    // The configuration answered first; what the gateway holds back is still being read.
+    const pending = renderBoard({
+      filter: filterOf(address()),
+      names: { answer: null, error: null },
+    });
+    expect(textOf(pending)).not.toContain(NO_MATCH);
+    expect(textOf(pending)).not.toContain(HELD_BACK);
+    expect(pending).toMatch(WAITING);
+    // That read failed: the page says so, and the filter's answer stands.
+    const failed = renderBoard({
+      filter: filterOf(address()),
+      names: { answer: null, error: 'timeout' },
+    });
+    expect(textOf(failed)).toContain(NO_MATCH);
+    expect(failed).not.toMatch(WAITING);
+    // The switch off and the routes not answered yet: the key's cards are still to come.
+    const off = readVirtualModels(ownerFixture('virtual-models'));
+    const early = renderBoard({ filter: filterOf(address()), answer: off, routes: null });
+    expect(textOf(early)).not.toContain(NO_MATCH);
+    expect(early).toMatch(WAITING);
+    const lost = renderBoard({
+      filter: filterOf(address()),
+      answer: off,
+      routes: { error: 'timeout' },
+    });
+    expect(textOf(lost)).toContain(NO_MATCH);
+    expect(lost).not.toMatch(WAITING);
+    // Answered: the rows, and nothing waiting.
+    expect(renderBoard({ filter: filterOf(address()) })).not.toMatch(WAITING);
   });
 
   test('on with no virtual model at all: never "No model yet" while accounts offer models', async () => {

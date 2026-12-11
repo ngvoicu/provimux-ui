@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconAlertTriangle, IconInfo, IconPlus, IconSearch, IconX } from '@/components/ui/icons';
 import { Select } from '@/components/ui/Select';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { getTypeLabel } from '@/features/authFiles/constants';
 import type {
   ProvimuxModelListsResponse,
@@ -489,6 +490,11 @@ export function ModelsBoard(props: ModelsBoardProps) {
     () => (narrowed ? notServedMatching(notServed, filter, entries, learnedNames) : notServed),
     [entries, filter, learnedNames, narrowed, notServed]
   );
+  // A read that can still add names has not answered (the routes, or what the gateway holds back): an empty
+  // result is not known to be empty yet.
+  const routesReading = routesKnown === null && routes === null && !props.routesError;
+  const notServedReading =
+    props.names !== undefined && props.names.answer === null && props.names.error === null;
   const emptyState = modelsEmptyState({
     narrowed,
     onlyVirtual,
@@ -496,6 +502,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
     cardsShown: visible.length,
     notServed: notServed.length,
     notServedShown: notServedShown.length,
+    routesReading,
+    notServedReading,
   });
 
   return (
@@ -681,6 +689,15 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
 
+        {emptyState === 'reading' && !composing ? (
+          <div
+            className={shared.skeletons}
+            aria-busy="true"
+            aria-label={t('provimux.common.loading')}
+          >
+            <Skeleton height={56} />
+          </div>
+        ) : null}
         {emptyState === 'no-match' ? (
           <p className={styles.noMatch}>{t('provimux.models.no_match')}</p>
         ) : null}
@@ -699,7 +716,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           </div>
         ) : null}
 
-        {emptyState === 'no-models'
+        {emptyState === 'no-models' || emptyState === 'reading'
           ? null
           : parts.virtual.length || !narrowed
             ? section(
