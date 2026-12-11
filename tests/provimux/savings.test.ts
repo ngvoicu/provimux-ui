@@ -832,7 +832,7 @@ describe('nothing priced', () => {
 });
 
 // Review T-112 (task T-117): one test per console finding.
-describe('review T-112', () => {
+describe('partly priced amounts and base rates', () => {
   test('3. a partial sum is not a lower bound: it names how many requests it covers, on the page and in the line', () => {
     // The review's case: one priced request worth +$0.114, one write-heavy request without a price.
     const partial = changed(empty, (data) => {
@@ -957,7 +957,7 @@ describe('review T-112', () => {
 });
 
 // Task T-120: the backend's T-116 answers (provimux main 5adbfccc).
-describe('T-116 answers', () => {
+describe('the rates in force and prices that can still move', () => {
   test('1. "base rates" comes from prices.rates; absent or conditional says nothing about base tiers', () => {
     const dated = monthBase();
     expect(dated.prices.rates).toBe('base');
@@ -1023,10 +1023,10 @@ describe('T-116 answers', () => {
 });
 
 // Task T-123: review T-121, findings 3 and 4. The answers are the review's own (val/t121/wire-*.json).
-describe('review T-121', () => {
-  const split = readSavings(raw('savings-t121-split'));
-  const splitRepriced = readSavings(raw('savings-t121-split-repriced'));
-  const unpricedOnly = readSavings(raw('savings-t121-unpriced-only'));
+describe('unvalued parts and gaps in the trend', () => {
+  const split = readSavings(raw('savings-split'));
+  const splitRepriced = readSavings(raw('savings-split-repriced'));
+  const unpricedOnly = readSavings(raw('savings-unpriced-only'));
   /** The text of one headline part, by its data-access. */
   const partText = (html: string, access: 'api' | 'sub' | 'other') => {
     const start = html.indexOf(`data-access="${access}"`);
@@ -1138,11 +1138,11 @@ describe('review T-121', () => {
 });
 
 // Task T-126: review T-124, findings 3 and 4. The answers are the review's own (val/t124/wire-*.json).
-describe('review T-124', () => {
-  const negativePartial = readSavings(raw('savings-t124-negative-partial'));
-  const negativeComplete = readSavings(raw('savings-t124-negative-complete'));
-  const negativeMonth = readSavings(raw('savings-t124-negative-month'));
-  const mixedMonth = readSavings(raw('savings-t124-mixed-month'));
+describe('negative amounts and the signed trend', () => {
+  const negativePartial = readSavings(raw('savings-negative-partial'));
+  const negativeComplete = readSavings(raw('savings-negative-complete'));
+  const negativeMonth = readSavings(raw('savings-negative-month'));
+  const mixedMonth = readSavings(raw('savings-mixed-month'));
   /** Every y of a path (the second number of each pair). */
   const ysOf = (d: string) =>
     [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((match) => Number(match[2]));
