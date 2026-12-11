@@ -21,7 +21,6 @@ import {
   type PageState,
 } from '../aliases/pageLogic';
 import type { AliasDraft } from '../aliases/types';
-import { EMPTY_EXCLUDED_FILTER, readExclusions, type ExcludedFilter } from '../excluded/exclusions';
 import { exclusionsApi, ExclusionRequestError } from '../excluded/exclusionsApi';
 import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { ExclusionWriteError } from '../excluded/writes';
@@ -34,7 +33,7 @@ import { keyListsSupported } from '../keyLists/keyLists';
 import type { ModelDetail } from './catalog';
 import { initialModelsFilter, type ModelsFilter } from './catalogFilter';
 import { detailsByLogin, loginsToDetail, usageByName } from './catalogReads';
-import { ModelsBody, type ModelsTab } from './ModelsBody';
+import { ModelsBody } from './ModelsBody';
 import type { BoardNames } from './ModelsBoard';
 import { runCommit, type CommitOptions, type CommitResult } from './commit';
 import { switchState, usageSinceOf, usageStateOf } from './onlyVirtualModelsAnswer';
@@ -47,7 +46,7 @@ import {
 } from './ruleApplied';
 import type { VirtualModelsWrite } from './OnlyVirtualModels';
 import { SettingRequestError, onlyVirtualModelsApi } from './onlyVirtualModelsApi';
-import { tabOf } from './address';
+import { explicitViewOf, viewAddress, type ModelsView } from './address';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
@@ -88,38 +87,32 @@ export function ModelsPage() {
     }
     return next;
   }, []);
+  // The page's one search, "Served by" and "Show": they narrow all three views (`?model=` fills the search too,
+  // so a name's excluded mark is a link that works in a new tab).
   const [filter, setFilter] = useState<ModelsFilter>(() => initialModelsFilter(searchParams));
-  // The view shown: read from the address when the page opens (`?tab=excluded&model=…`, so a name's mark
-  // is a link that works in a new tab), then kept here and written back to the address. The page keeps the
-  // location it opened with while only its query changes (upstream's page transition), so a change of the
-  // query alone never reaches it: switching is this state, not a navigation.
-  const [tab, setTab] = useState<ModelsTab>(() => tabOf(searchParams));
-  const [excludedFilter, setExcludedFilter] = useState<ExcludedFilter>(() => ({
-    ...EMPTY_EXCLUDED_FILTER,
-    query: searchParams.get('model') ?? '',
-  }));
+  // The address the page opened with: a link that names no view lands on the one that holds its results.
+  const [landing] = useState(() => new URLSearchParams(searchParams));
+  // The view shown: the one the address names (`?tab=`), else none yet. The board then lands, once, on the view
+  // its reads point at (`landingView`), and from there only a press changes it. A press is written back to the
+  // address, so a reload opens the same view; a landing is not, so the link stays the link. The page keeps the
+  // location it opened with while only its query changes (upstream's page transition), so a change of the query
+  // alone never reaches it: switching is this state, not a navigation.
+  const [tab, setTab] = useState<ModelsView | null>(() => explicitViewOf(searchParams));
   const [writing, setWriting] = useState<string | null>(null);
   // The virtual model sheet holds edits of its own until its button is pressed: leaving asks first then too.
   const [sheetDirty, setSheetDirty] = useState(false);
-  const showTab = useCallback(
-    (next: ModelsTab, model?: string) => {
+  const showView = useCallback(
+    (next: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => {
+      if (change.by === 'landing') {
+        // Only while the page has no view yet: a press that came first stands.
+        setTab((current) => current ?? next);
+        return;
+      }
       setTab(next);
-      if (model !== undefined) setExcludedFilter({ ...EMPTY_EXCLUDED_FILTER, query: model });
-      setSearchParams(
-        (current) => {
-          const params = new URLSearchParams(current);
-          params.delete('model');
-          if (next === 'excluded') params.set('tab', 'excluded');
-          else params.delete('tab');
-          if (next === 'excluded' && model) params.set('model', model);
-          return params;
-        },
-        { replace: true }
-      );
+      setSearchParams((current) => viewAddress(current, next, change.model), { replace: true });
     },
     [setSearchParams]
   );
-  const showExcluded = useCallback((model: string) => showTab('excluded', model), [showTab]);
 
   const devin = useDevinCooling();
   const routes = useProvimuxResource('modelRoutes', fetchRoutes, POLL_MS, devin.read, {
@@ -269,12 +262,6 @@ export function ModelsPage() {
   const [held, setHeld] = useState<AliasDraft | null>(null);
   if (draft !== null && draft !== held) setHeld(draft);
   const dirty = isDirty(page) || sheetDirty;
-  const base = (draft ?? (page.reading ? held : null))?.base ?? null;
-  const excludedCount = useMemo(
-    () =>
-      base ? readExclusions(base, { compatible: compatibleExclusions }).exclusions.length : null,
-    [base, compatibleExclusions]
-  );
 
   /**
    * Everything the page shows, read again; the configuration only after asking, when it has edits. While the
@@ -588,46 +575,20 @@ export function ModelsPage() {
         </div>
       </header>
 
-      <div className={styles.tabs} role="tablist" aria-label={t('provimux.models.tabs_label')}>
-        <button
-          type="button"
-          role="tab"
-          id="pmx-models-tab-names"
-          aria-selected={tab === 'names'}
-          aria-controls="pmx-models-panel"
-          className={styles.tab}
-          onClick={() => showTab('names')}
-        >
-          {t('provimux.models.tab_names')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="pmx-models-tab-excluded"
-          aria-selected={tab === 'excluded'}
-          aria-controls="pmx-models-panel"
-          className={styles.tab}
-          onClick={() => showTab('excluded')}
-        >
-          {t('provimux.models.tab_excluded')}
-          {excludedCount !== null ? <span className={styles.tabCount}>{excludedCount}</span> : null}
-        </button>
-      </div>
-
       <ModelsBody
         tab={tab}
-        excludedFilter={excludedFilter}
-        onExcludedFilter={setExcludedFilter}
+        landing={landing}
+        onView={showView}
         writing={writing}
         compatibleExclusions={compatibleExclusions}
         onWriteExclusion={writeExclusion}
-        onShowExcluded={showExcluded}
         page={page}
         routes={routes.data}
         routesKnown={routesStatus === 'unsupported' ? false : routes.data !== null ? true : null}
         routesError={routes.error}
         routesOffsetMs={routes.offsetMs}
         lists={lists.data}
+        listsReading={lists.data === null && lists.error === null && listsStatus !== 'unsupported'}
         usage={usageMap}
         details={details}
         nowMs={now}

@@ -1,14 +1,17 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/Button';
 import { IconAlertTriangle, IconInfo } from '@/components/ui/icons';
 import type { ProvimuxRefusedName } from '../../api/types';
 import { formatClock, formatExact, formatRelative, timeMs } from '../time';
 import { nameKey } from './catalog';
 import { offeredSpellingsOf, type OtherItem } from './onlyVirtualModelsAnswer';
-import { thinkingBase } from './onlyVirtualModelsSetting';
+import { keepBody, thinkingBase } from './onlyVirtualModelsSetting';
 import type { VirtualModelsState } from './OnlyVirtualModels';
 import { OtherRow, Rows, type RowMake } from './OnlyVirtualModelsRows';
 import type { ServeContext } from './ServeHere';
+import type { NothingServedYet } from './viewRows';
+import shared from '../shared/Shared.module.scss';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 
@@ -91,96 +94,163 @@ export function RefusedStrip({
   );
 }
 
-// --- what is not served --------------------------------------------------------------------------------------
+// --- provider models that are not served ---------------------------------------------------------------------
+
+/** The id of the write that keeps every listed model at once: its button shows it running. */
+const KEEP_ALL_ID = 'keep-all|provider';
 
 /**
- * With the switch on, everything that is not a virtual model: folded, used ones first, each with Keep.
+ * Provider models while only virtual models are served: the view keeps the shape it has when every model is
+ * served (the ones used in 30 days, then the others), and each row says "Not served", with Keep, "Make a virtual
+ * model" and, opened, a "Serve here" switch per account. When "Served by" names an account none of whose models
+ * is served yet (a key just added), one line above the rows says why, with one button that keeps them all.
  */
-export function NotServedSection({
+export function NotServedRows({
   state,
-  items,
-  open,
-  onOpen,
+  used,
+  rest,
+  ghosts,
+  restOpen,
+  onRestOpen,
   narrowed,
-  id,
   make,
   serve,
-  count,
+  nothingServed,
 }: {
   state: VirtualModelsState;
+  /** Used in the last 30 days, most used first; then every other model. Filtered by the page. */
+  used: readonly OtherItem[];
+  rest: readonly OtherItem[];
+  /** Rows kept in place after a "Serve here" switch though no account offers them now: not counted. */
+  ghosts: ReadonlySet<string>;
+  /** "Other models" is unfolded. A search or a filter unfolds it by itself, and so does having no used one. */
+  restOpen: boolean;
+  onRestOpen: (open: boolean) => void;
+  narrowed: boolean;
   /** "Make a virtual model": the sheet, with the row's model ticked. */
   make?: RowMake;
   /** "Serve here": each row opens to its accounts, with a switch for each. */
   serve?: ServeContext;
-  /** How many of `items` the gateway holds back now: a row kept in place after its switch is not one. */
-  count?: number;
-  /** The models to list: filtered by the page's search when it narrows. */
-  items: readonly OtherItem[];
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  /** A search or filter narrows the list: shown unfolded. */
-  narrowed: boolean;
-  id: string;
+  /** "Served by" names an account none of whose models is served: what the banner counts and keeps. */
+  nothingServed: NothingServedYet | null;
 }) {
   const { t } = useTranslation();
-  const used = items.filter((item) => (item.requests ?? 0) > 0).length;
-  const shown = open || narrowed;
+  const counted = (items: readonly OtherItem[]) =>
+    items.filter((item) => !ghosts.has(item.key)).length;
+  const statusOf = (item: OtherItem) =>
+    ghosts.has(item.key) ? undefined : ('not-served' as const);
+  const keepingAll = state.writing === KEEP_ALL_ID;
+  const showRest = narrowed || restOpen || used.length === 0;
   return (
-    <section id={id} className={styles.notServed} aria-labelledby={`${id}-title`}>
-      <div className={page.sectionHead}>
-        <h2 id={`${id}-title`} className={page.sectionTitle}>
-          {t('provimux.only_virtual_models.section_not_served')}
-          <span className={page.sectionCount}>{count ?? items.length}</span>
-        </h2>
-        <p className={page.sectionHint}>
-          {t('provimux.only_virtual_models.section_not_served_hint')}
+    <>
+      {nothingServed ? (
+        <div className={styles.nothingServed} role="note">
+          <IconInfo size={16} />
+          <div className={styles.nothingServedBody}>
+            <p className={styles.nothingServedTitle}>
+              {t('provimux.only_virtual_models.nothing_served_title', {
+                count: nothingServed.count,
+              })}
+            </p>
+            <p className={styles.nothingServedText}>
+              {t('provimux.only_virtual_models.nothing_served_text')}
+            </p>
+          </div>
+          {nothingServed.keep.length ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className={styles.keepAll}
+              loading={keepingAll}
+              disabled={state.blocked !== null || (state.busy && !keepingAll)}
+              title={state.blocked ?? undefined}
+              onClick={() =>
+                void state.write({
+                  body: keepBody(state.setting, nothingServed.keep),
+                  kind: 'keep',
+                  names: nothingServed.keep,
+                  id: KEEP_ALL_ID,
+                })
+              }
+            >
+              {t('provimux.only_virtual_models.keep_all', { count: nothingServed.keep.length })}
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <p className={`${shared.note} ${styles.providerHint}`}>
+          <IconInfo size={13} />
+          <span>{t('provimux.only_virtual_models.section_not_served_hint')}</span>
         </p>
-      </div>
-      {state.blocked !== null && shown ? (
-        <p className={styles.blocked}>
+      )}
+      {state.blocked !== null ? (
+        <p className={styles.blocked} data-flush>
           <IconInfo size={13} />
           <span>{state.blocked}</span>
         </p>
       ) : null}
-      {shown ? (
-        <>
+      {used.length ? (
+        <section className={page.section} aria-labelledby="pmx-models-used">
+          <div className={page.sectionHead}>
+            <h2 id="pmx-models-used" className={page.sectionTitle}>
+              {t('provimux.models.section_used')}
+              <span className={page.sectionCount}>{counted(used)}</span>
+            </h2>
+            <p className={page.sectionHint}>{t('provimux.models.section_used_hint')}</p>
+          </div>
           <Rows
-            items={items}
+            items={used}
             state={state}
-            label={t('provimux.only_virtual_models.section_not_served')}
+            label={t('provimux.models.section_used')}
             make={make}
             serve={serve}
+            statusOf={statusOf}
           />
-          {!narrowed ? (
-            <button type="button" className={page.more} onClick={() => onOpen(false)}>
-              {t('provimux.only_virtual_models.not_served_hide')}
+        </section>
+      ) : null}
+      {rest.length ? (
+        <section className={page.section} aria-labelledby="pmx-models-rest">
+          <div className={page.sectionHead}>
+            <h2 id="pmx-models-rest" className={page.sectionTitle}>
+              {t('provimux.models.section_rest')}
+              <span className={page.sectionCount}>{counted(rest)}</span>
+            </h2>
+          </div>
+          {showRest ? (
+            <>
+              <Rows
+                items={rest}
+                state={state}
+                label={t('provimux.models.section_rest')}
+                make={make}
+                serve={serve}
+                statusOf={statusOf}
+              />
+              {!narrowed && used.length ? (
+                <button type="button" className={page.more} onClick={() => onRestOpen(false)}>
+                  {t('provimux.models.other_hide')}
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <button
+              type="button"
+              className={page.fold}
+              aria-expanded={false}
+              onClick={() => onRestOpen(true)}
+            >
+              <span>{t('provimux.models.other_show', { count: rest.length })}</span>
+              <span className={page.foldSample}>
+                {rest
+                  .slice(0, 6)
+                  .map((item) => item.name)
+                  .join(', ')}
+                {rest.length > 6 ? ', …' : ''}
+              </span>
             </button>
-          ) : null}
-        </>
-      ) : (
-        <button
-          type="button"
-          className={page.fold}
-          aria-expanded={false}
-          onClick={() => onOpen(true)}
-        >
-          <span>
-            {used > 0
-              ? t('provimux.only_virtual_models.not_served_show_used', {
-                  count: items.length,
-                  used: t('provimux.only_virtual_models.used_count', { count: used }),
-                })
-              : t('provimux.only_virtual_models.not_served_show', { count: items.length })}
-          </span>
-          <span className={page.foldSample}>
-            {items
-              .slice(0, 8)
-              .map((item) => item.name)
-              .join(', ')}
-            {items.length > 8 ? ', …' : ''}
-          </span>
-        </button>
-      )}
-    </section>
+          )}
+        </section>
+      ) : null}
+    </>
   );
 }

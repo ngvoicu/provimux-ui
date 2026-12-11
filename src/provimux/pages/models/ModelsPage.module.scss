@@ -128,33 +128,116 @@
   color: var(--warning-text);
 }
 
-/* ---------- toolbar ---------- */
+/* ---------- the views' bar: the three tabs, then the page's one search and its filters ---------- */
 
-.toolbar {
+// The tabs and the search form one bar: a search typed in one view shows at once, in the tabs' counts, where
+// it finds something. `sticky` as on Accounts' toolbar: it holds only where the console's shell lets a page's
+// bar stick; today the shell's page wrapper clips its content, so the bar scrolls with the page.
+.viewsBar {
   position: sticky;
   top: 0;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0 -8px;
-  padding: 8px;
+  padding: 0 8px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
   backdrop-filter: blur(8px);
 
   @include mobile {
     position: static;
+    backdrop-filter: none;
   }
+}
+
+// The tabs, and the page's one action at their end: the line under the tabs runs under both.
+.viewsHead {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+  // The action's height, so the row keeps its place on the view that has none (Excluded).
+  min-height: 47px;
+  border-bottom: 1px solid var(--border-color);
+
+  .newName {
+    flex: none;
+    margin-bottom: 6px;
+  }
+
+  // A phone: the tabs take the row (they scroll sideways if they must), the action the next one.
+  @include mobile {
+    flex-wrap: wrap;
+    min-height: 0;
+    border-bottom: 0;
+
+    .tabs {
+      flex-basis: 100%;
+      margin-bottom: 0;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .newName {
+      margin: 4px 0 0;
+    }
+  }
+}
+
+.toolbar {
+  padding: 8px 0;
+}
+
+/* ---------- the view shown ---------- */
+
+.viewPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+// A view with no row: what found nothing, and the other views that hold rows, one press away.
+.viewEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 22px 18px;
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.viewEmptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.viewEmptyText {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.viewEmptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-top: 8px;
 }
 
 .newName svg {
   margin-right: 6px;
-}
-
-.toolbarSpacer {
-  flex: 1 1 auto;
-
-  @media (max-width: 1180px) {
-    display: none;
-  }
 }
 
 /* ---------- sections ---------- */
@@ -229,59 +312,6 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-}
-
-.noMatch {
-  margin: 0;
-  padding: 18px;
-  border: 1px dashed var(--border-color);
-  border-radius: 10px;
-  text-align: center;
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
-
-// A filter whose every match is held back by "Serve only virtual models": not an empty result, so it reads as
-// a note leading into "Not served" right below (pulled closer than the sections' gap).
-.matchesNotServed {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 0 0 -12px;
-  padding: 12px 14px;
-  border: 1px solid var(--pmx-brand-line);
-  border-left-width: 3px;
-  border-radius: 10px;
-  background: var(--pmx-brand-bg);
-
-  > svg {
-    flex: none;
-    margin-top: 2px;
-    color: var(--pmx-brand);
-  }
-}
-
-.matchesNotServedBody {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.matchesNotServedTitle {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--text-primary);
-}
-
-.matchesNotServedText {
-  margin: 0;
-  max-width: 88ch;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
 }
 
 .fold {
@@ -925,13 +955,25 @@
   }
 }
 
-/* ---------- the two views: names, excluded models ---------- */
+/* ---------- the three views: virtual models, provider models, excluded ---------- */
 
+// The tabs sit on their bar's line (`.viewsHead`): the selected one's underline covers it.
 .tabs {
   display: flex;
+  // Positioned: a tab's place in the list is measured from it (ViewTabs keeps the view shown in sight).
+  position: relative;
+  flex: 1 1 auto;
   gap: 4px;
-  margin-top: -4px;
-  border-bottom: 1px solid var(--border-color);
+  min-width: 0;
+  margin-bottom: -1px;
+
+  // A phone, or a language with longer names: the tabs scroll sideways rather than wrap or shrink.
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .tab {
@@ -947,15 +989,22 @@
   font: inherit;
   font-size: 13.5px;
   font-weight: 550;
+  white-space: nowrap;
   cursor: pointer;
   transition: color var(--dur-hover, 0.15s) var(--ease-out-strong, ease);
+
+  @include mobile {
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
 
   &::after {
     content: '';
     position: absolute;
     left: 8px;
     right: 8px;
-    bottom: -1px;
+    bottom: 0;
     height: 2px;
     border-radius: 2px 2px 0 0;
     background: transparent;
@@ -994,6 +1043,23 @@
   font-family: var(--pmx-font-mono);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background var(--dur-hover, 0.15s) var(--ease-out-strong, ease),
+    color var(--dur-hover, 0.15s) var(--ease-out-strong, ease);
+
+  // The view shown: its count carries the brand, as its underline does.
+  .tab[aria-selected='true'] & {
+    background: var(--pmx-brand-bg);
+    color: var(--pmx-brand);
+  }
+
+  // A view the search or the filters leave empty steps back, so the ones that hold matches stand out.
+  &[data-none] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--border-color);
+    color: var(--text-tertiary);
+  }
 }
 
 .tagLink {

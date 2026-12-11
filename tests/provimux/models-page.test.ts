@@ -42,7 +42,7 @@ import {
 import { detailsByLogin, loginsToDetail } from '@/provimux/pages/models/catalogReads';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import { ModelsPage } from '@/provimux/pages/models/ModelsPage';
-import { modelsAddressFor } from '@/provimux/pages/models/address';
+import { modelsAddressFor, type ModelsView } from '@/provimux/pages/models/address';
 import { ModelsRedirect } from '@/provimux/pages/models/ModelsRedirect';
 import { ModelsSettings } from '@/provimux/pages/models/ModelsSettings';
 import { NameDetails } from '@/provimux/pages/models/NameCardParts';
@@ -58,7 +58,10 @@ import {
   ownerNames,
   ownerRoutes,
   ownerState,
+  ownerUsage,
+  panelOf,
   renderCard,
+  tabsOf,
   textOf,
 } from './support/models';
 
@@ -818,7 +821,13 @@ const devin = (logins: DevinCooling['logins']): DevinCooling => ({
 
 function renderBody(
   page: PageState,
-  options: { routesKnown?: boolean | null; filter?: ModelsFilter } = {}
+  options: {
+    routesKnown?: boolean | null;
+    filter?: ModelsFilter;
+    /** The view shown; Virtual models (where a bare address lands) when not given. */
+    tab?: ModelsView;
+    usage?: Record<string, number> | null;
+  } = {}
 ) {
   const known = options.routesKnown === undefined ? true : options.routesKnown;
   return renderToStaticMarkup(
@@ -827,12 +836,13 @@ function renderBody(
       null,
       createElement(ModelsBody, {
         page,
+        tab: options.tab,
         routes: known ? ownerRoutes() : null,
         routesKnown: known,
         routesError: null,
         routesOffsetMs: OWNER_NOW - Date.now(),
         lists: ownerLists(),
-        usage: null,
+        usage: options.usage ?? null,
         nowMs: OWNER_NOW,
         filter: options.filter ?? EMPTY_MODELS_FILTER,
         onFilter: noop,
@@ -849,11 +859,22 @@ const pageWith = (state: AliasState): PageState =>
   pageStep(INITIAL_PAGE, { type: 'read-answered', state });
 
 describe('the page', () => {
-  test('virtual models, then the other models folded with their count, then the settings and the order note', async () => {
+  test('three views behind one bar: virtual models first, then the settings and the order note', async () => {
     await i18n.changeLanguage('en');
-    const text = textOf(renderBody(pageWith(ownerState())));
-    expect(text).toContain('Virtual models 13');
-    expect(text).toContain('Show 28 other models');
+    const html = renderBody(pageWith(ownerState()));
+    const text = textOf(html);
+    // A bare address shows Virtual models; each tab says how many rows its view lists.
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 13', true],
+      ['Provider models 28', false],
+      ['Excluded 0', false],
+    ]);
+    // Only the owner's virtual models: no provider model, and no list of what is not served.
+    const panel = panelOf(html)!;
+    expect(panel).toContain('claude-opus-5-5 Virtual model');
+    expect(panel).not.toContain('gemini-2.5-pro');
+    expect(panel).not.toContain('Other models');
+    expect(panel).not.toContain('Not served');
     expect(text).toContain('Settings');
     expect(text).toContain('Devin: quota pause per model');
     expect(text).toContain('OpenRouter, built in');
@@ -863,13 +884,39 @@ describe('the page', () => {
     expect(renderBody(pageWith(ownerState()))).not.toContain('fixture-key-');
   });
 
-  test('a search shows every part it matches, the other models unfolded', async () => {
+  test('provider models: the ones used in 30 days, then the others folded with their count', async () => {
     await i18n.changeLanguage('en');
-    const text = textOf(
-      renderBody(pageWith(ownerState()), { filter: { ...EMPTY_MODELS_FILTER, query: 'gemini' } })
-    );
-    expect(text).toContain('gemini-2.5-pro');
-    expect(text).not.toMatch(/Show \d+ other model/);
+    const html = renderBody(pageWith(ownerState()), { tab: 'provider', usage: ownerUsage() });
+    expect(tabsOf(html).map(([, shown]) => shown)).toEqual([false, true, false]);
+    const panel = panelOf(html)!;
+    expect(panel).toContain('Used in the last 30 days 5');
+    expect(panel).toContain('Other models 23');
+    expect(panel).toContain('Show 23 other models');
+    // No virtual model here: each name is in one view.
+    expect(panel).not.toContain('Virtual model ');
+    // With no model used yet, the others are the whole view: unfolded.
+    const unused = panelOf(renderBody(pageWith(ownerState()), { tab: 'provider' }))!;
+    expect(unused).toContain('Other models 28');
+    expect(unused).not.toMatch(/Show \d+ other model/);
+    expect(unused).toContain('gemini-2.5-pro');
+  });
+
+  test('a search narrows every view at once: the counts follow it, the other models unfolded', async () => {
+    await i18n.changeLanguage('en');
+    const filter = { ...EMPTY_MODELS_FILTER, query: 'gemini' };
+    const html = renderBody(pageWith(ownerState()), {
+      filter,
+      tab: 'provider',
+      usage: ownerUsage(),
+    });
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 0', false],
+      ['Provider models 6', true],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(html)!;
+    expect(panel).toContain('gemini-2.5-pro');
+    expect(panel).not.toMatch(/Show \d+ other model/);
   });
 
   test('not editable while reading or without a tag; the line that the page cannot save', async () => {

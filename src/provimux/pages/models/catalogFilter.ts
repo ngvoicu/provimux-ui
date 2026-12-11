@@ -63,10 +63,14 @@ const FAMILIES = [
  * The filter the page opens with, from its own parameters and the old pages' addresses (redirected here):
  * `?q=`, `?view=`, `?account=` (Accounts' link: one account, by its auth index), `?provider=` (Model routes:
  * a provider id, or `openrouter`), `?family=` (the provider forms' link), `?channel=` and `?store=` (the old
- * login alias address).
+ * login alias address). The search is the page's one search, so `?model=` (an excluded mark's link,
+ * `?tab=excluded&model=`) fills it too when there is no `?q=`.
  */
 export function initialModelsFilter(params: URLSearchParams): ModelsFilter {
-  const filter: ModelsFilter = { ...EMPTY_MODELS_FILTER, query: params.get('q')?.trim() ?? '' };
+  const filter: ModelsFilter = {
+    ...EMPTY_MODELS_FILTER,
+    query: params.get('q')?.trim() || params.get('model')?.trim() || '',
+  };
   const view = params.get('view');
   if (
     view === 'several' ||

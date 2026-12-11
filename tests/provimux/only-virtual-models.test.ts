@@ -44,6 +44,7 @@ import {
   waitApplied,
   type MarkerRead,
 } from '@/provimux/pages/models/ruleApplied';
+import type { ModelsView } from '@/provimux/pages/models/address';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import type { BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import {
@@ -87,8 +88,10 @@ import {
   ownerRoutes,
   ownerState,
   ownerUsage,
+  panelOf,
   renderCard,
   renderSheet,
+  tabsOf,
   textOf,
 } from './support/models';
 
@@ -160,6 +163,8 @@ function renderBody(
     routes?: unknown;
     usage?: Record<string, number>;
     held?: AliasDraft | null;
+    /** The view shown; Virtual models (where a bare address lands) when not given. */
+    tab?: ModelsView;
   } = {}
 ) {
   return renderToStaticMarkup(
@@ -168,6 +173,7 @@ function renderBody(
       null,
       createElement(ModelsBody, {
         page,
+        tab: options.tab,
         routes: options.routes === undefined ? ownerRoutes() : readModelRoutes(options.routes),
         routesKnvirtual: true,
         routesError: null,
@@ -542,16 +548,26 @@ describe('the switch on the page', () => {
 
   test('off: the switch, its line, and every name as before', async () => {
     await i18n.changeLanguage('en');
-    const text = textOf(renderBody(pageWith(ownerState()), boardNames(ownerAnswer())));
+    const html = renderBody(pageWith(ownerState()), boardNames(ownerAnswer()), { tab: 'provider' });
+    const text = textOf(html);
     expect(text).toContain('Serve only virtual models');
     expect(text).toContain(
       'Tools can ask only for your virtual models. Every other model is refused.'
     );
     expect(text).toContain('Off: all 41 names are served, 13 of them virtual models.');
-    expect(text).toContain('Used in the last 30 days 5');
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 13', false],
+      ['Provider models 28', true],
+      ['Excluded 0', false],
+    ]);
+    // Provider models, all served: cards with their routes, none marked.
+    const panel = panelOf(html)!;
+    expect(panel).toContain('Used in the last 30 days 5');
+    expect(panel).not.toContain('Not served');
+    expect(html).not.toContain('aria-label="Keep ');
   });
 
-  test('on: his names, then Not served (folded, used ones counted), and the refused strip on top', async () => {
+  test('on: the virtual models in Virtual models; Provider models keeps its shape, each row Not served; the refused strip on top', async () => {
     await i18n.changeLanguage('en');
     const kept = ['claude-haiku-5-5'];
     const state = withSetting({ enabled: true, keep: kept });
@@ -569,9 +585,10 @@ describe('the switch on the page', () => {
       };
     });
     const served = [...answer.virtual_models.map((own) => own.name)];
-    const text = textOf(
-      renderBody(pageWith(state), boardNames(answer), { routes: routesServing(served) })
-    );
+    const virtualHtml = renderBody(pageWith(state), boardNames(answer), {
+      routes: routesServing(served),
+    });
+    const text = textOf(virtualHtml);
     expect(text).toContain('On: 14 names served, 27 not served.');
     expect(text).toContain("Show what isn't served");
     // A name kept since it was refused leaves the strip.
@@ -580,12 +597,39 @@ describe('the switch on the page', () => {
     ).toEqual(['gpt-6.1-codex']);
     expect(text).toContain("A tool asked for 1 name that isn't served");
     expect(text).toMatch(/gpt-6\.1-codex 14 times · last 2 minutes ago/);
-    expect(text).toContain('Virtual models 14');
-    expect(text).toContain('Not served 27');
-    expect(text).toContain("Show the 27 names that aren't served (4 used in 30 days)");
-    // No "used" or "other" parts while it is on: everything not his is under Not served.
-    expect(text).not.toContain('Used in the last 30 days 4');
-    expect(text).not.toMatch(/Show \d+ other models?/);
+    expect(tabsOf(virtualHtml)).toEqual([
+      ['Virtual models 14', true],
+      ['Provider models 27', false],
+      ['Excluded 0', false],
+    ]);
+    // Virtual models holds only what is served: no row that is not, and no section of them below.
+    const own = panelOf(virtualHtml)!;
+    expect(own).toContain('claude-haiku-5-5');
+    expect(own).not.toContain('Not served');
+    expect(own).not.toContain('Used in the last 30 days');
+    expect(own).not.toContain('Make a virtual model');
+    // The one Keep on the page is the refused strip's.
+    expect(virtualHtml.match(/aria-label="Keep [^"]+"/g)).toEqual([
+      'aria-label="Keep gpt-6.1-codex"',
+    ]);
+    // Provider models: the same two parts as with the switch off, each row saying it is not served, with Keep.
+    const providerHtml = renderBody(pageWith(state), boardNames(answer), {
+      routes: routesServing(served),
+      tab: 'provider',
+    });
+    const provider = panelOf(providerHtml)!;
+    expect(provider).toContain(
+      'Your accounts offer these, but tools asking for them are refused. Keep one to serve it under its own name.'
+    );
+    expect(provider).toContain('Used in the last 30 days 4');
+    expect(provider).toContain('Other models 23');
+    expect(provider).toContain('Show 23 other models');
+    expect(provider).toMatch(/gpt-6\.1-codex Not served/);
+    // The four used rows, and the refused strip's own.
+    expect(providerHtml.match(/aria-label="Keep [^"]+"/g)).toHaveLength(5);
+    expect(providerHtml).toContain('aria-label="Make a virtual model with gpt-6.1-codex"');
+    // What the owner keeps is not listed twice.
+    expect(provider).not.toContain('claude-haiku-5-5');
   });
 
   test('an account’s prefixed copy of his name is served: counted as served, never under Not served', async () => {
@@ -615,13 +659,19 @@ describe('the switch on the page', () => {
     const html = renderBody(pageWith(state), boardNames(answer), { routes });
     const text = textOf(html);
     expect(text).toContain('On: 15 names served, 27 not served.');
-    expect(text).toContain('Not served 27');
-    // The copy is drawn with the served names, in a section of its own after his names (8.4): neither "Used in the
-    // last 30 days" nor "Other models" is drawn while the switch is on.
+    // The copy is served, so Virtual models lists it and counts it; Provider models holds what is not.
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 15', true],
+      ['Provider models 27', false],
+      ['Excluded 0', false],
+    ]);
+    // The copy is drawn with the served names, in a section of its own after the virtual models (8.4).
     expect(text).toContain(`Virtual models under a prefix 1`);
     expect(text.indexOf(copy.id)).toBeGreaterThan(text.indexOf('Virtual models under a prefix'));
-    expect(text.indexOf('Virtual models under a prefix')).toBeLessThan(text.indexOf('Not served 27'));
     expect(text).not.toContain('Other models');
+    expect(
+      panelOf(renderBody(pageWith(state), boardNames(answer), { routes, tab: 'provider' }))
+    ).not.toContain(copy.id);
     // Used in the last 30 days (the run's `team/gpt-5.5`): still with the copies, not under "Used".
     const used = textOf(
       renderBody(pageWith(state), boardNames(answer), {
@@ -649,9 +699,15 @@ describe('the switch on the page', () => {
       raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
     expect(copyKeysOf(unlisted).size).toBe(0);
-    expect(textOf(renderBody(pageWith(state), boardNames(unlisted), { routes }))).toContain(
-      'Not served 28'
-    );
+    expect(
+      tabsOf(renderBody(pageWith(state), boardNames(unlisted), { routes, tab: 'provider' }))[1]
+    ).toEqual(['Provider models 28', true]);
+    const guessed = renderBody(pageWith(state), boardNames(unlisted), {
+      routes,
+      tab: 'provider',
+      filter: { ...EMPTY_MODELS_FILTER, query: 'team/' },
+    });
+    expect(panelOf(guessed)).toContain(`${copy.id} Not served`);
   });
 
   test('on with no names: it says nothing is served; Home: the switch is off and says why', async () => {
@@ -977,13 +1033,15 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
       raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
     const served = answer.virtual_models.map((own) => own.name);
-    const text = textOf(
-      renderBody(pageWith(state), boardNames(answer, undefined, { applying: 'applying' }), {
-        routes: routesServing(served),
-      })
+    const html = renderBody(
+      pageWith(state),
+      boardNames(answer, undefined, { applying: 'applying' }),
+      { routes: routesServing(served), tab: 'provider' }
     );
+    const text = textOf(html);
     expect(text).toContain('Applying your change.');
-    expect(text).toContain('Not served 28');
+    expect(tabsOf(html)[1]).toEqual(['Provider models 28', true]);
+    expect(panelOf(html)).toMatch(/gpt-6\.1-codex Not served/);
     expect(text).not.toContain('On: 13 names served');
   });
 
@@ -994,23 +1052,31 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
       raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
     const served = before.virtual_models.map((own) => own.name);
-    const pendingText = textOf(
-      renderBody(pageWith(state), boardNames(before, undefined, { applying: 'applying' }), {
-        routes: routesServing(served),
-      })
+    const pending = renderBody(
+      pageWith(state),
+      boardNames(before, undefined, { applying: 'applying' }),
+      { routes: routesServing(served), tab: 'provider' }
     );
-    expect(pendingText).toContain('Virtual models 13');
-    expect(pendingText).toContain('Not served 28');
+    expect(tabsOf(pending).map(([tab]) => tab)).toEqual([
+      'Virtual models 13',
+      'Provider models 28',
+      'Excluded 0',
+    ]);
+    expect(panelOf(pending)).toMatch(/gpt-6\.1-codex Not served/);
     const after = keptAnswer(['gpt-6.1-codex'], (raw) => {
       raw.only_virtual_models = { enabled: true, applies: true, not_applied: null };
     });
-    const appliedText = textOf(
-      renderBody(pageWith(state), boardNames(after), {
-        routes: routesServing([...served, 'gpt-6.1-codex']),
-      })
-    );
-    expect(appliedText).toContain('Virtual models 14');
-    expect(appliedText).toContain('Not served 27');
+    const applied = renderBody(pageWith(state), boardNames(after), {
+      routes: routesServing([...served, 'gpt-6.1-codex']),
+      tab: 'provider',
+    });
+    const appliedText = textOf(applied);
+    expect(tabsOf(applied).map(([tab]) => tab)).toEqual([
+      'Virtual models 14',
+      'Provider models 27',
+      'Excluded 0',
+    ]);
+    expect(panelOf(applied)).not.toContain('gpt-6.1-codex');
     expect(appliedText).toContain('On: 14 names served, 27 not served.');
   });
 });

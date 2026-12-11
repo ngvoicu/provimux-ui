@@ -16,9 +16,13 @@ import type { ProvimuxModelRoutesResponse } from '@/provimux/api/types';
 import { INITIAL_PAGE, pageStep, type PageState } from '@/provimux/pages/aliases/pageLogic';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasState } from '@/provimux/pages/aliases/types';
-import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
+import {
+  EMPTY_MODELS_FILTER,
+  initialModelsFilter,
+  type ModelsFilter,
+} from '@/provimux/pages/models/catalogFilter';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
-import { excludedAddress, tabOf } from '@/provimux/pages/models/address';
+import { excludedAddress, explicitViewOf, type ModelsView } from '@/provimux/pages/models/address';
 import {
   excludedModels,
   familyExcludes,
@@ -41,7 +45,14 @@ import {
   planExclusion,
 } from '@/provimux/pages/excluded/writes';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
-import { OWNER_NOW, ownerFixture, ownerLists, ownerRoutes } from './support/models';
+import {
+  OWNER_NOW,
+  ownerFixture,
+  ownerLists,
+  ownerRoutes,
+  panelOf,
+  tabsOf,
+} from './support/models';
 
 afterEach(restoreProxy);
 
@@ -578,14 +589,19 @@ describe('the view', () => {
     expect(textOf(renderView(stateOf(empty), null))).toContain('No model is excluded');
   });
 
-  test("Models: the tab is the address's, and a name excluded somewhere links there", async () => {
+  test("Models: the view is the address's, and a name excluded somewhere links there", async () => {
     await i18n.changeLanguage('en');
-    expect(tabOf(new URLSearchParams('tab=excluded'))).toBe('excluded');
-    expect(tabOf(new URLSearchParams('view=problems'))).toBe('names');
+    expect(explicitViewOf(new URLSearchParams('tab=excluded'))).toBe('excluded');
+    expect(explicitViewOf(new URLSearchParams('view=problems'))).toBeNull();
     expect(excludedAddress('claude-opus-4-1')).toBe('/provimux/models?tab=excluded&model=claude-opus-4-1');
+    // The link's model fills the page's one search, which narrows Excluded as it narrows the other views.
+    expect(initialModelsFilter(new URLSearchParams('tab=excluded&model=claude-opus-4-1'))).toEqual({
+      ...EMPTY_MODELS_FILTER,
+      query: 'claude-opus-4-1',
+    });
 
     const page = pageStep(INITIAL_PAGE, { type: 'read-answered', state: ownerState() });
-    const body = (tab: 'names' | 'excluded', query = '') =>
+    const body = (tab: ModelsView, filter: Partial<ModelsFilter> = {}) =>
       renderToStaticMarkup(
         createElement(
           MemoryRouter,
@@ -600,9 +616,9 @@ describe('the view', () => {
             lists: ownerLists(),
             usage: null,
             nowMs: OWNER_NOW,
-            filter: { ...EMPTY_MODELS_FILTER, query },
+            filter: { ...EMPTY_MODELS_FILTER, ...filter },
             onFilter: () => undefined,
-            edit: () => undefined,
+            onCommit: async () => 'saved' as const,
             devin: {
               logins: { enabled: 0, disabled: 0 },
               read: () => undefined,
@@ -613,17 +629,86 @@ describe('the view', () => {
           })
         )
       );
-    const names = body('names', 'claude-opus-4-1');
+    const names = body('provider', { query: 'claude-opus-4-1' });
     expect(names).toContain('href="/provimux/models?tab=excluded&amp;model=claude-opus-4-1"');
     expect(textOf(names)).toContain('Excluded in 1 place');
     // A name a pattern takes out is marked too; one no rule matches is not.
-    expect(textOf(body('names', 'gpt-6-mini'))).toContain('Excluded in 1 place');
-    expect(textOf(body('names', 'gemini-3-pro'))).not.toContain('Excluded in');
-    // The other tab shows the exclusions, not the names.
-    const excluded = textOf(body('excluded'));
-    expect(excluded).toContain('Every Claude subscription');
-    expect(excluded).toContain('gpt-6-*');
-    expect(excluded).not.toContain('Virtual models');
+    expect(textOf(body('provider', { query: 'gpt-6-mini' }))).toContain('Excluded in 1 place');
+    expect(textOf(body('provider', { query: 'gemini-3-pro' }))).not.toContain('Excluded in');
+
+    // The third view shows the exclusions, not the names; its tab counts its cards.
+    const excluded = body('excluded');
+    expect(tabsOf(excluded)[2]).toEqual(['Excluded 2', true]);
+    const panel = panelOf(excluded)!;
+    expect(panel).toContain('Every Claude subscription');
+    expect(panel).toContain('gpt-6-*');
+    expect(panel).toContain('Exclude a model');
+    expect(panel).not.toContain('Virtual model');
+    // No settings of the names below it, and no search of its own: the page's is the one.
+    expect(textOf(excluded)).not.toContain("Each login's own model list");
+    expect(excluded.match(/<input[^>]*type="search"/g)).toHaveLength(1);
+  });
+
+  test('Models: the page’s search and "Served by" narrow Excluded too, and an empty result names the view that holds matches', async () => {
+    await i18n.changeLanguage('en');
+    const page = pageStep(INITIAL_PAGE, { type: 'read-answered', state: ownerState() });
+    const body = (filter: Partial<ModelsFilter>) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ModelsBody, {
+            tab: 'excluded',
+            page,
+            routes: ownerRoutes(),
+            routesKnown: true,
+            routesError: null,
+            routesOffsetMs: OWNER_NOW - Date.now(),
+            lists: ownerLists(),
+            usage: null,
+            nowMs: OWNER_NOW,
+            filter: { ...EMPTY_MODELS_FILTER, ...filter },
+            onFilter: () => undefined,
+            onCommit: async () => 'saved' as const,
+            devin: {
+              logins: { enabled: 0, disabled: 0 },
+              read: () => undefined,
+            } as never,
+            onRoutesChanged: () => undefined,
+            onRetry: () => undefined,
+            onDismiss: () => undefined,
+          })
+        )
+      );
+    // A model a pattern takes out finds the pattern; the tab's count follows the search.
+    const mini = body({ query: 'gpt-6-mini' });
+    expect(tabsOf(mini)[2]).toEqual(['Excluded 1', true]);
+    expect(panelOf(mini)).toContain('gpt-6-*');
+    expect(panelOf(mini)).not.toContain('claude-opus-4-1');
+    // "Served by" a login type: only the exclusions of its subscriptions.
+    const claude = body({ provider: 'login:claude' });
+    expect(tabsOf(claude)[2]).toEqual(['Excluded 1', true]);
+    expect(panelOf(claude)).toContain('claude-opus-4-1');
+    expect(panelOf(claude)).not.toContain('gpt-6-*');
+    // Nothing excluded matches, a provider model does: the view says so, one press away.
+    const gemini = body({ query: 'gemini-3-pro' });
+    expect(tabsOf(gemini)).toEqual([
+      ['Virtual models 0', false],
+      ['Provider models 2', false],
+      ['Excluded 0', true],
+    ]);
+    expect(panelOf(gemini)).toContain('No excluded model matches the search and filters.');
+    expect(panelOf(gemini)).toContain('Show the 2 provider models that match');
+    expect(panelOf(gemini)).not.toContain('Nothing matches in the other views either.');
+    // Nothing matches anywhere: it says that too, and offers to clear the filters.
+    const nowhere = panelOf(body({ query: 'no-such-model-anywhere' }))!;
+    expect(nowhere).toContain('No excluded model matches the search and filters.');
+    expect(nowhere).toContain('Nothing matches in the other views either.');
+    expect(nowhere).toContain('Clear filters');
+    // A "Show" view asks about routes, which a rule does not have: none is listed, and the view says where.
+    const several = body({ view: 'several' });
+    expect(tabsOf(several)[2]).toEqual(['Excluded 0', true]);
+    expect(panelOf(several)).toMatch(/Show the \d+ virtual models that match/);
   });
 
   test('routes read from a real answer: a model still served elsewhere is named', async () => {

@@ -9,8 +9,8 @@ import { LostEdits } from '../aliases/LostEdits';
 import { canEdit, isDirty, type PageState } from '../aliases/pageLogic';
 import type { AliasDraft } from '../aliases/types';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
-import type { ExcludedFilter } from '../excluded/exclusions';
-import { ExcludedView, type ExclusionWriteRequest } from '../excluded/ExcludedView';
+import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
+import type { ModelsView } from './address';
 import type { ModelDetail } from './catalog';
 import type { ModelsFilter } from './catalogFilter';
 import type { Commit } from './commit';
@@ -18,21 +18,21 @@ import { ModelsBoard, type BoardNames } from './ModelsBoard';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
-/** The page's two views: its names, and the models accounts never serve. */
-export type ModelsTab = 'names' | 'excluded';
-
 export interface ModelsBodyProps {
-  /** Which view is shown; names when not given. */
-  tab?: ModelsTab;
-  excludedFilter?: ExcludedFilter;
-  onExcludedFilter?: (next: ExcludedFilter) => void;
+  /**
+   * Which of the three views is shown. Not given (or null): the page has not chosen yet, and the body shows the
+   * view its address lands on (`landing`; Virtual models for a bare address), then says so through `onView`.
+   */
+  tab?: ModelsView | null;
+  /** The address the page opened with: a link without a view lands on the view that holds its results. */
+  landing?: URLSearchParams;
+  /** The view changes: by a press, or once, when a link's results are known. `model`: Excluded, searched for it. */
+  onView?: (view: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => void;
   /** The exclusion being written: its id, or 'new'. */
   writing?: string | null;
   /** OpenAI-compatible entries have exclusions of their own (a server with self-refreshing key lists). */
   compatibleExclusions?: boolean;
   onWriteExclusion?: (request: ExclusionWriteRequest, writing: string) => Promise<boolean>;
-  /** A name's "excluded" mark: Excluded models, searched for that name. */
-  onShowExcluded?: (model: string) => void;
   page: PageState;
   routes: ProvimuxModelRoutesResponse | null;
   /** true: the proxy reports its routes; false: it has no such endpoint; null: not answered yet. */
@@ -40,6 +40,8 @@ export interface ModelsBodyProps {
   routesError: string | null;
   routesOffsetMs: number;
   lists: ProvimuxModelListsResponse | null;
+  /** The model lists have not answered yet: what a key learned is not known. */
+  listsReading?: boolean;
   usage: Record<string, number> | null;
   /** Per login, its models with where their limits come from. */
   details?: Record<string, Record<string, ModelDetail>>;
@@ -67,8 +69,8 @@ export interface ModelsBodyProps {
 /**
  * What the page shows below its header, always in this order (aliases-page.md 3.6): the edits not
  * confirmed saved, in every phase; while a read is held, the line that the page cannot save and the line
- * naming what it cannot read; then the skeleton, the load error with its retry, or the board. Plain values
- * only, so it renders in a test without a request.
+ * naming what it cannot read; then the skeleton, the load error with its retry, or the board with its three
+ * views. Plain values only, so it renders in a test without a request.
  */
 export function ModelsBody(props: ModelsBodyProps) {
   const { t } = useTranslation();
@@ -122,50 +124,34 @@ export function ModelsBody(props: ModelsBodyProps) {
               {t('provimux.aliases.reload_failed', { message: page.loadError })}
             </p>
           ) : null}
-          {props.tab === 'excluded' ? (
-            <div id="pmx-models-panel" role="tabpanel" aria-labelledby="pmx-models-tab-excluded">
-              <ExcludedView
-                state={draft.base}
-                locked={!canEdit(page)}
-                dirty={isDirty(page)}
-                writing={props.writing ?? null}
-                compatible={props.compatibleExclusions === true}
-                routes={props.routes}
-                routesKnown={props.routesKnown}
-                filter={props.excludedFilter ?? { query: '', service: 'all' }}
-                onFilter={props.onExcludedFilter ?? (() => undefined)}
-                onWrite={props.onWriteExclusion ?? (async () => false)}
-              />
-            </div>
-          ) : (
-            <div id="pmx-models-panel" role="tabpanel" aria-labelledby="pmx-models-tab-names">
-              <ModelsBoard
-                draft={draft}
-                locked={!canEdit(page)}
-                busy={page.reading || page.saving}
-                routes={props.routes}
-                routesKnown={props.routesKnown}
-                routesError={props.routesError}
-                routesOffsetMs={props.routesOffsetMs}
-                lists={props.lists}
-                usage={props.usage}
-                details={props.details}
-                nowMs={props.nowMs}
-                filter={props.filter}
-                onFilter={props.onFilter}
-                onCommit={props.onCommit}
-                onSheetDirty={props.onSheetDirty}
-                devin={props.devin}
-                onRoutesChanged={props.onRoutesChanged}
-                onShowExcluded={props.onShowExcluded}
-                compatibleExclusions={props.compatibleExclusions === true}
-                dirty={isDirty(page)}
-                writing={props.writing ?? null}
-                onWriteExclusion={props.onWriteExclusion}
-                names={props.names}
-              />
-            </div>
-          )}
+          <ModelsBoard
+            draft={draft}
+            locked={!canEdit(page)}
+            busy={page.reading || page.saving}
+            view={props.tab ?? null}
+            landing={props.landing}
+            onView={props.onView}
+            routes={props.routes}
+            routesKnown={props.routesKnown}
+            routesError={props.routesError}
+            routesOffsetMs={props.routesOffsetMs}
+            lists={props.lists}
+            listsReading={props.listsReading}
+            usage={props.usage}
+            details={props.details}
+            nowMs={props.nowMs}
+            filter={props.filter}
+            onFilter={props.onFilter}
+            onCommit={props.onCommit}
+            onSheetDirty={props.onSheetDirty}
+            devin={props.devin}
+            onRoutesChanged={props.onRoutesChanged}
+            compatibleExclusions={props.compatibleExclusions === true}
+            dirty={isDirty(page)}
+            writing={props.writing ?? null}
+            onWriteExclusion={props.onWriteExclusion}
+            names={props.names}
+          />
         </>
       )}
     </>

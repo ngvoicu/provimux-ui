@@ -584,7 +584,7 @@ describe('an open provider row', () => {
     const opus = cardOf(r, 'opus', {
       serve: undefined,
       excludedIn: r.exclusions.exclusions,
-      onShowExcluded: noop,
+      view: 'provider',
     });
     expect(switchesOf(opus)).toEqual([]);
     expect(textOf(opus)).not.toContain('Serve here');
@@ -887,7 +887,7 @@ describe('on the page', () => {
               routes,
               filter: { ...EMPTY_MODELS_FILTER, query: 'gemini-2.5-pro' },
               onWriteExclusion: async () => true,
-              onShowExcluded: noop,
+              view: 'provider',
               ...change,
             })
           )
@@ -903,7 +903,7 @@ describe('on the page', () => {
     expect(gemini).not.toContain('tab=excluded');
     // A virtual model whose model is excluded on an account: the link to Excluded models, as before.
     const opus = card(
-      board({ filter: { ...EMPTY_MODELS_FILTER, query: 'claude-opus-5-5' } }),
+      board({ view: 'virtual', filter: { ...EMPTY_MODELS_FILTER, query: 'claude-opus-5-5' } }),
       'opus'
     );
     expect(opus).toMatch(/<a[^>]*tab=excluded[^>]*>.*Excluded in 1 place/);
@@ -961,7 +961,7 @@ describe('on the page', () => {
             routes: page.routes,
             filter: { ...EMPTY_MODELS_FILTER, query: 'gemini-2.5' },
             onWriteExclusion,
-            onShowExcluded: noop,
+            view: 'provider',
           })
         )
       );
@@ -1114,7 +1114,7 @@ describe('on the page', () => {
             names,
             filter: { ...EMPTY_MODELS_FILTER, query: 'claude-opus-4' },
             onWriteExclusion,
-            onShowExcluded: noop,
+            view: 'provider',
           })
         )
       );

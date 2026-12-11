@@ -453,6 +453,17 @@
   &:first-child {
     border-top: 0;
   }
+
+  // A phone, and a row with two actions: they take their own line, so the name keeps the row's width.
+  @include mobile {
+    &[data-two-actions] {
+      grid-template-columns: minmax(0, 1fr);
+
+      > .rowActions {
+        justify-self: end;
+      }
+    }
+  }
 }
 
 // The name and who serves it: one line where there is room, two on a phone.
@@ -484,6 +495,14 @@
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
+}
+
+// "Not served" beside a provider model's name: where it stands, said on the row itself.
+.rowStatus {
+  align-self: center;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
 }
 
 .keep {
@@ -600,10 +619,71 @@
 
 /* ---------- not served ---------- */
 
-.notServed {
+// Provider models while only virtual models are served: the one line that says why none of them is.
+.providerHint {
+  margin-bottom: -12px;
+}
+
+// The same line on the list's own edge, not under the switch's title.
+.blocked[data-flush] {
+  margin-left: 0;
+}
+
+// "Served by" names an account none of whose models is served yet (a key just added): why, and the one
+// button that keeps them all. Calm: the brand's tint, not a warning.
+.nothingServed {
+  @include reveal;
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 -8px;
+  padding: 12px 14px;
+  border: 1px solid var(--pmx-brand-line);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: var(--pmx-brand-bg);
+
+  > svg {
+    align-self: start;
+    margin-top: 2px;
+    color: var(--pmx-brand);
+  }
+
+  @include mobile {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    .keepAll {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+}
+
+.nothingServedBody {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
   min-width: 0;
-  scroll-margin-top: 80px;
+}
+
+.nothingServedTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.nothingServedText {
+  margin: 0;
+  max-width: 84ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.keepAll {
+  white-space: nowrap;
 }

@@ -1,7 +1,7 @@
-// The Models page under a filter while "Serve only virtual models" is on: one filter drives the cards and "Not
-// served", so the empty message counts both. What the list says for an empty result (pure, every case), what "Not
-// served" lists under each view (the "Learned" view joined from the keys' model lists), and the board drawn from
-// the addresses Accounts links to: a key with no virtual model yet lands on its models, never on "no match".
+// The Models page under a filter while "Serve only virtual models" is on. What Provider models lists then (no model
+// is served under its own name, so none has a route: the search, "Served by" and "Learned" read the accounts that
+// offer it), and the page drawn from the addresses Accounts links to: a key with no virtual model yet lands on
+// Provider models, on its own models, with the one line that says why none is served and "Keep all".
 import { afterAll, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -26,11 +26,11 @@ import {
   initialModelsFilter,
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
+import type { ModelsView } from '@/provimux/pages/models/address';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
 import type { BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import {
   learnedNamesOf,
-  modelsEmptyState,
   notServedMatching,
   otherLearned,
 } from '@/provimux/pages/models/notServedFilter';
@@ -43,6 +43,8 @@ import {
   ownerLists,
   ownerRoutes,
   ownerUsage,
+  panelOf,
+  tabsOf,
   textOf,
 } from './support/models';
 
@@ -53,82 +55,15 @@ afterAll(async () => {
 
 type Doc = Record<string, unknown>;
 
-const NO_MATCH = 'No name matches the filters.';
-const HELD_BACK = 'No virtual model matches the filters.';
+const NO_VIRTUAL = 'No virtual model matches the search and filters.';
+const NO_PROVIDER = 'No provider model matches the search and filters.';
+const NOWHERE = 'Nothing matches in the other views either.';
+const WHY =
+  'Serve only virtual models is on, and no model of the account you filtered by is a virtual model yet. Keep the ones your tools should call by their own name, or put them behind a virtual model.';
 
-// --- what the list says for an empty result --------------------------------------------------------------
+// --- the models that are not served, under each view -------------------------------------------------------
 
-describe('what the list says when a filter leaves the cards empty', () => {
-  const on = {
-    narrowed: true,
-    onlyVirtual: true,
-    cards: 13,
-    cardsShown: 0,
-    notServed: 28,
-    notServedShown: 0,
-  };
-
-  test('nothing matches, served or not: "no match"', () => {
-    expect(modelsEmptyState(on)).toBe('no-match');
-    // The switch off: there is no "Not served" to count.
-    expect(modelsEmptyState({ ...on, onlyVirtual: false, notServed: 0 })).toBe('no-match');
-  });
-
-  test('no card matches but "Not served" holds matches while only virtual models are served: never "no match"', () => {
-    expect(modelsEmptyState({ ...on, notServedShown: 5 })).toBe('not-served');
-    expect(modelsEmptyState({ ...on, notServedShown: 1 })).toBe('not-served');
-    // Without the switch nothing is held back, whatever the counts say.
-    expect(modelsEmptyState({ ...on, onlyVirtual: false, notServedShown: 5 })).toBe('no-match');
-  });
-
-  test('a card matches: no message, whatever "Not served" holds', () => {
-    expect(modelsEmptyState({ ...on, cardsShown: 1 })).toBe('none');
-    expect(modelsEmptyState({ ...on, cardsShown: 2, notServedShown: 5 })).toBe('none');
-    expect(modelsEmptyState({ ...on, onlyVirtual: false, cardsShown: 3 })).toBe('none');
-  });
-
-  test('no filter narrows the list: no filter message', () => {
-    expect(modelsEmptyState({ ...on, narrowed: false, cardsShown: 13, notServedShown: 28 })).toBe(
-      'none'
-    );
-    expect(
-      modelsEmptyState({ ...on, narrowed: false, onlyVirtual: false, cardsShown: 13, notServed: 0 })
-    ).toBe('none');
-  });
-
-  test('"No model yet" only when no account offers anything: models held back are not "no model"', () => {
-    const none = { ...on, cards: 0, cardsShown: 0, notServed: 0, notServedShown: 0 };
-    expect(modelsEmptyState(none)).toBe('no-models');
-    expect(modelsEmptyState({ ...none, narrowed: false, onlyVirtual: false })).toBe('no-models');
-    // On, with no virtual model at all: everything is under "Not served".
-    const held = { ...none, notServed: 28 };
-    expect(modelsEmptyState({ ...held, narrowed: false, notServedShown: 28 })).toBe('none');
-    expect(modelsEmptyState({ ...held, notServedShown: 5 })).toBe('not-served');
-    expect(modelsEmptyState({ ...held, notServedShown: 0 })).toBe('no-match');
-  });
-
-  test('a read that can still add names has not answered: the list waits instead of saying "no match"', () => {
-    expect(modelsEmptyState({ ...on, notServedReading: true })).toBe('reading');
-    expect(modelsEmptyState({ ...on, routesReading: true })).toBe('reading');
-    expect(modelsEmptyState({ ...on, onlyVirtual: false, routesReading: true })).toBe('reading');
-    // What is drawn already is not held back by a read.
-    expect(modelsEmptyState({ ...on, cardsShown: 1, routesReading: true })).toBe('none');
-    expect(modelsEmptyState({ ...on, notServedShown: 5, routesReading: true })).toBe('not-served');
-    expect(
-      modelsEmptyState({ ...on, narrowed: false, cardsShown: 13, notServedReading: true })
-    ).toBe('none');
-    // "No model yet" waits for what the gateway holds back; without routes the page draws the
-    // configuration's own names, and says at once when it has none.
-    const none = { ...on, cards: 0, cardsShown: 0, notServed: 0, notServedShown: 0 };
-    expect(modelsEmptyState({ ...none, notServedReading: true })).toBe('reading');
-    expect(modelsEmptyState({ ...none, narrowed: false, notServedReading: true })).toBe('reading');
-    expect(modelsEmptyState({ ...none, narrowed: false, routesReading: true })).toBe('no-models');
-  });
-});
-
-// --- "Not served" under each view ------------------------------------------------------------------------
-
-describe('what "Not served" lists under a filter', () => {
+describe('which models that are not served a filter lists', () => {
   const account = (
     auth_index: string,
     kind: 'oauth' | 'apikey',
@@ -220,7 +155,7 @@ describe('what "Not served" lists under a filter', () => {
   });
 });
 
-// --- the board, from the addresses Accounts links to -------------------------------------------------------
+// --- the page, from the addresses Accounts links to --------------------------------------------------------
 
 const credentials = () =>
   normalizeAuthFilesResponse(ownerFixture('credentials') as AuthFilesResponse).files;
@@ -255,20 +190,33 @@ const devin = (): DevinCooling => ({
   read: async () => undefined,
   set: async () => ({ ok: true }),
 });
+const paramsOf = (address: string) =>
+  new URLSearchParams(address.includes('?') ? address.slice(address.indexOf('?') + 1) : '');
 
-function renderBoard(options: {
-  filter: ModelsFilter;
+/**
+ * The page as it opens from an address: its filter is the address's, and so is its view (`tab`, when the
+ * address names one; else the page has none yet and the board lands on the view that holds the results).
+ */
+function renderPage(options: {
+  address?: string;
+  /** The view a press chose, in place of the landing. */
+  tab?: ModelsView;
+  /** What the owner typed or picked since, over the address's filter. */
+  filter?: Partial<ModelsFilter>;
   answer?: ProvimuxVirtualModelsResponse | null;
   state?: AliasState;
-  lists?: ProvimuxModelListsResponse;
+  lists?: ProvimuxModelListsResponse | null;
+  listsReading?: boolean;
   /** The read of what the gateway holds back as the page hands it over, in place of an answer. */
   names?: Pick<BoardNames, 'answer' | 'error'>;
   /** The routes read: not answered yet (`null`), or failed with a message. */
   routes?: null | { error: string };
+  dirty?: boolean;
 }) {
   const answer = options.answer === undefined ? answerOn() : options.answer;
   const served =
     answer && answer.only_virtual_models.enabled ? routesServing(answer) : ownerRoutes();
+  const landing = paramsOf(options.address ?? '');
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -278,16 +226,19 @@ function renderBoard(options: {
           type: 'read-answered',
           state: options.state ?? stateWith(),
         }),
+        tab: options.tab,
+        landing,
         routes: options.routes === undefined ? served : null,
         routesKnown: options.routes === undefined ? true : null,
         routesError: options.routes?.error ?? null,
         routesOffsetMs: OWNER_NOW - Date.now(),
-        lists: options.lists ?? ownerLists(),
+        lists: options.lists === undefined ? ownerLists() : options.lists,
+        listsReading: options.listsReading,
         usage: ownerUsage(),
         nowMs: OWNER_NOW,
-        filter: options.filter,
+        filter: { ...initialModelsFilter(landing), ...options.filter },
         onFilter: noop,
-        edit: noop,
+        onCommit: async () => 'saved' as const,
         devin: devin(),
         onRoutesChanged: noop,
         onRetry: noop,
@@ -303,12 +254,11 @@ function renderBoard(options: {
   );
 }
 
-/** The "Not served" section of a drawn board, as text; null when it is not drawn. */
-const notServedOf = (html: string): string | null => {
-  const from = html.indexOf('<section id="pmx-models-not-served"');
-  if (from < 0) return null;
-  return textOf(html.slice(from, html.indexOf('</section>', from)));
-};
+/** The view shown: which tab is selected; null while the page still waits to know where to land. */
+const viewOf = (html: string): string | null =>
+  tabsOf(html).find(([, shown]) => shown)?.[0] ?? null;
+const WAITING = /<div[^>]*aria-busy="true"[^>]*aria-label="Loading…"/;
+const KEEP_ALL = /<button[^>]*><span>Keep all 5<\/span><\/button>/;
 
 /** The owner's accounts, as Accounts builds them; its links are the addresses under test. */
 const accounts = (): Account[] => {
@@ -326,9 +276,6 @@ const keyAccountOf = (family: string): Account => {
   if (!found) throw new Error(`no ${family} key`);
   return found;
 };
-/** The filter the Models page opens with from an address Accounts links to. */
-const filterOf = (address: string): ModelsFilter =>
-  initialModelsFilter(new URLSearchParams(address.slice(address.indexOf('?') + 1)));
 
 const GEMINI = [
   'gemini-2.5-flash',
@@ -343,103 +290,159 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
   // just added.
   const address = () => modelsAddressOf(keyAccountOf('gemini'), true);
 
-  test('a key with no virtual model yet: its models under Not served, each with Keep, and no "no match"', async () => {
+  test('a key with no virtual model yet lands on Provider models: its models, why none is served, and "Keep all 5"', async () => {
     await i18n.changeLanguage('en');
     expect(address()).toBe('/provimux/models?account=ak-gemini-1');
-    const html = renderBoard({ filter: filterOf(address()) });
-    const text = textOf(html);
-    expect(text).not.toContain(NO_MATCH);
-    expect(text).toContain(HELD_BACK);
-    expect(text).toContain(
-      'The models that match are not served: Serve only virtual models is on, and none of them is a virtual model yet. They are listed under Not served, right below, each with Keep.'
-    );
-    // The section is unfolded under a filter, right after the line that points at it.
-    const section = notServedOf(html)!;
-    expect(section).toStartWith('Not served 5');
+    const html = renderPage({ address: address() });
+    // The address names no view: the page opens on the one that holds the key's models, never on an empty one.
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 0', false],
+      ['Provider models 5', true],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(html)!;
+    expect(panel).not.toContain(NO_VIRTUAL);
+    expect(panel).not.toContain(NO_PROVIDER);
+    // One calm line says why nothing of the key is served yet, with one button that keeps them all.
+    expect(panel).toContain('None of the 5 models listed here is served yet');
+    expect(panel).toContain(WHY);
+    const keepAll = html.match(KEEP_ALL)?.[0] ?? '';
+    expect(keepAll).not.toBe('');
+    expect(keepAll).not.toContain('disabled');
+    expect(html.match(/role="note"/g)).toHaveLength(1);
+    // The view keeps its shape: each model is a row that says it is not served, with Keep and the sheet.
     for (const model of GEMINI) {
-      expect(section).toContain(model);
+      expect(panel).toContain(`${model} Not served`);
       expect(html).toContain(`aria-label="Keep ${model}"`);
+      expect(html).toContain(`aria-label="Make a virtual model with ${model}"`);
     }
-    expect(section).not.toContain('Show the 5 names');
-    expect(html.indexOf(HELD_BACK)).toBeLessThan(html.indexOf('id="pmx-models-not-served"'));
-    // No card is drawn, so nothing stands between the line and the section.
-    expect(text).not.toContain('Virtual models 0');
+    // Under a filter nothing is folded away.
+    expect(panel).not.toMatch(/Show \d+ other model/);
   });
 
-  test('the switch off: the same address draws the key’s models as cards, with no message', async () => {
+  test('a read the page cannot save over: "Keep all" waits with every Keep, and one line says why', async () => {
+    await i18n.changeLanguage('en');
+    const html = renderPage({ address: address(), state: { ...stateWith(), etag: null } });
+    expect(html.match(KEEP_ALL)?.[0]).toContain('disabled=""');
+    expect(panelOf(html)).toContain(
+      "The gateway sent no version tag with your configuration, so this page can't change this setting safely."
+    );
+    const keeps = html.match(/<button[^>]*aria-label="Keep [^"]+"[^>]*>/g) ?? [];
+    expect(keeps).toHaveLength(5);
+    expect(keeps.every((button) => button.includes('disabled=""'))).toBe(true);
+  });
+
+  test('the switch off: the same address lands on the key’s models as cards, with no line and nothing to keep', async () => {
     await i18n.changeLanguage('en');
     const off = readVirtualModels(ownerFixture('virtual-models'));
-    const html = renderBoard({ filter: filterOf(address()), answer: off });
-    const text = textOf(html);
-    expect(text).not.toContain(NO_MATCH);
-    expect(text).not.toContain(HELD_BACK);
-    expect(notServedOf(html)).toBeNull();
-    for (const model of GEMINI) expect(text).toContain(model);
+    const html = renderPage({ address: address(), answer: off });
+    expect(viewOf(html)).toBe('Provider models 5');
+    const panel = panelOf(html)!;
+    expect(panel).not.toContain(NO_PROVIDER);
+    expect(panel).not.toContain('Not served');
+    expect(panel).not.toContain('Keep all');
+    expect(html).not.toContain('aria-label="Keep ');
+    for (const model of GEMINI) {
+      expect(html).toMatch(new RegExp(`<article[^>]*aria-label="${model.replace(/\./g, '\\.')}"`));
+    }
   });
 
-  test('a key that answers a virtual model: the card, the rest under Not served, and no message', async () => {
+  test('a key that answers a virtual model lands on Virtual models; its other models are one tab away, with no "nothing served" line', async () => {
     await i18n.changeLanguage('en');
-    const html = renderBoard({ filter: filterOf(modelsAddressOf(keyAccountOf('claude'), true)) });
-    const text = textOf(html);
-    expect(text).not.toContain(NO_MATCH);
-    expect(text).not.toContain(HELD_BACK);
-    expect(text).toMatch(/Virtual models [1-9]/);
-    expect(notServedOf(html)).toStartWith('Not served 1');
-    expect(notServedOf(html)).toContain('claude-sonnet-5-5');
+    const claude = modelsAddressOf(keyAccountOf('claude'), true);
+    const html = renderPage({ address: claude });
+    const [virtual, provider] = tabsOf(html);
+    expect(virtual[0]).toMatch(/^Virtual models [1-9]/);
+    expect(virtual[1]).toBe(true);
+    expect(provider).toEqual(['Provider models 1', false]);
+    expect(panelOf(html)).not.toContain(NO_VIRTUAL);
+    expect(panelOf(html)).not.toContain('Not served');
+    // Its tab pressed: the one model the key offers that is not a virtual model.
+    const rest = renderPage({ address: claude, tab: 'provider' });
+    expect(panelOf(rest)).toContain('claude-sonnet-5-5 Not served');
+    // The key does serve something, so the line for an account that serves nothing is not drawn.
+    expect(panelOf(rest)).not.toContain('is served yet');
+    expect(panelOf(rest)).not.toContain('Keep all');
+    expect(panelOf(rest)).toContain(
+      'Your accounts offer these, but tools asking for them are refused.'
+    );
   });
 
-  test('a filter nothing answers, served or not: "no match", and no empty Not served', async () => {
+  test('a search on top that nothing answers anywhere: the view says so, with the way back', async () => {
     await i18n.changeLanguage('en');
-    const html = renderBoard({
-      filter: { ...filterOf(address()), query: 'no-such-model-anywhere' },
-    });
-    const text = textOf(html);
-    expect(text).toContain(NO_MATCH);
-    expect(text).not.toContain(HELD_BACK);
-    expect(notServedOf(html)).toBeNull();
+    const html = renderPage({ address: `${address()}&q=no-such-model-anywhere` });
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 0', false],
+      ['Provider models 0', true],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(html)!;
+    expect(panel).toContain(NO_PROVIDER);
+    expect(panel).toContain(NOWHERE);
+    expect(panel).toContain('Clear filters');
+    expect(panel).not.toContain('is served yet');
+    expect(html).not.toContain('pmx-models-rest');
   });
 
-  test('a view Not served cannot answer hides it, and says "no match" instead of pointing at it', async () => {
+  test('a view no model that is not served can answer: Provider models is empty, and says which view holds the matches', async () => {
     await i18n.changeLanguage('en');
-    const html = renderBoard({ filter: { ...filterOf(address()), view: 'cooling' } });
-    const text = textOf(html);
-    expect(text).toContain(NO_MATCH);
-    expect(text).not.toContain(HELD_BACK);
-    expect(notServedOf(html)).toBeNull();
+    // Cooling down asks about routes; a model that is not served has none.
+    const html = renderPage({ tab: 'provider', filter: { view: 'cooling' } });
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 1', false],
+      ['Provider models 0', true],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(html)!;
+    expect(panel).toContain(NO_PROVIDER);
+    expect(panel).toContain('Show the 1 virtual model that matches');
+    expect(panel).not.toContain(NOWHERE);
+    // The same search from the other side: Virtual models lists them.
+    const virtual = renderPage({ tab: 'virtual', filter: { view: 'cooling' } });
+    expect(panelOf(virtual)).not.toContain(NO_VIRTUAL);
+    expect(virtual.match(/<article /g)).toHaveLength(1);
   });
 
-  test('while a read that can add names has not answered, the list waits: no "no match" on the way in', async () => {
+  test('while a read that can add names has not answered, the page waits to land: no view chosen, no "no match" on the way in', async () => {
     await i18n.changeLanguage('en');
-    const WAITING = /<div[^>]*aria-busy="true"[^>]*aria-label="Loading…"/;
     // The configuration answered first; what the gateway holds back is still being read.
-    const pending = renderBoard({
-      filter: filterOf(address()),
-      names: { answer: null, error: null },
-    });
-    expect(textOf(pending)).not.toContain(NO_MATCH);
-    expect(textOf(pending)).not.toContain(HELD_BACK);
+    const pending = renderPage({ address: address(), names: { answer: null, error: null } });
+    expect(viewOf(pending)).toBeNull();
+    // A count that is not known yet is not shown.
+    expect(tabsOf(pending).map(([tab]) => tab)).toEqual([
+      'Virtual models',
+      'Provider models',
+      'Excluded 0',
+    ]);
+    expect(textOf(pending)).not.toContain(NO_VIRTUAL);
+    expect(textOf(pending)).not.toContain(NO_PROVIDER);
     expect(pending).toMatch(WAITING);
-    // That read failed: the page says so, and the filter's answer stands.
-    const failed = renderBoard({
-      filter: filterOf(address()),
-      names: { answer: null, error: 'timeout' },
-    });
-    expect(textOf(failed)).toContain(NO_MATCH);
+    // That read failed: the page says so, lands, and the filter's answer stands.
+    const failed = renderPage({ address: address(), names: { answer: null, error: 'timeout' } });
+    expect(viewOf(failed)).toBe('Provider models 0');
+    expect(panelOf(failed)).toContain(NO_PROVIDER);
     expect(failed).not.toMatch(WAITING);
     // The switch off and the routes not answered yet: the key's cards are still to come.
     const off = readVirtualModels(ownerFixture('virtual-models'));
-    const early = renderBoard({ filter: filterOf(address()), answer: off, routes: null });
-    expect(textOf(early)).not.toContain(NO_MATCH);
+    const early = renderPage({ address: address(), answer: off, routes: null });
+    expect(viewOf(early)).toBeNull();
+    expect(textOf(early)).not.toContain(NO_PROVIDER);
     expect(early).toMatch(WAITING);
-    const lost = renderBoard({
-      filter: filterOf(address()),
-      answer: off,
-      routes: { error: 'timeout' },
-    });
-    expect(textOf(lost)).toContain(NO_MATCH);
+    const lost = renderPage({ address: address(), answer: off, routes: { error: 'timeout' } });
+    expect(viewOf(lost)).toBe('Provider models 0');
+    expect(panelOf(lost)).toContain(NO_PROVIDER);
     expect(lost).not.toMatch(WAITING);
+    // A view a press chose is shown at once, and waits for its own rows only.
+    const pressed = renderPage({
+      address: address(),
+      tab: 'provider',
+      names: { answer: null, error: null },
+    });
+    expect(viewOf(pressed)).toBe('Provider models');
+    expect(pressed).toMatch(WAITING);
+    expect(textOf(pressed)).not.toContain(NO_PROVIDER);
     // Answered: the rows, and nothing waiting.
-    expect(renderBoard({ filter: filterOf(address()) })).not.toMatch(WAITING);
+    expect(renderPage({ address: address() })).not.toMatch(WAITING);
   });
 
   test('on with no virtual model at all: never "No model yet" while accounts offer models', async () => {
@@ -454,20 +457,29 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     const answer = answerOn((raw) => {
       raw.virtual_models = [];
     });
-    const whole = renderBoard({ filter: EMPTY_MODELS_FILTER, answer, state });
+    // A bare address: Virtual models, which says what one is and where the models are.
+    const whole = renderPage({ answer, state });
     expect(textOf(whole)).not.toContain('No model yet');
-    expect(textOf(whole)).toContain('Virtual models 0');
-    expect(textOf(whole)).toContain('No virtual model yet.');
-    expect(notServedOf(whole)).toStartWith('Not served 28');
+    expect(tabsOf(whole)).toEqual([
+      ['Virtual models 0', true],
+      ['Provider models 28', false],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(whole)!;
+    expect(panel).toContain('No virtual model yet');
+    expect(panel).toContain(
+      'Serve only virtual models is on, so nothing is served yet. Make a virtual model, or keep a provider model under its own name.'
+    );
+    expect(panel).toContain('New virtual model');
+    expect(panel).toContain('See provider models');
+    expect(panel).not.toContain('Clear filters');
     // The key's link lands on its models here too.
-    const linked = renderBoard({ filter: filterOf(address()), answer, state });
+    const linked = renderPage({ address: address(), answer, state });
     expect(textOf(linked)).not.toContain('No model yet');
-    expect(textOf(linked)).not.toContain(NO_MATCH);
-    expect(textOf(linked)).toContain(HELD_BACK);
-    expect(notServedOf(linked)).toStartWith('Not served 5');
+    expect(viewOf(linked)).toBe('Provider models 5');
+    expect(panelOf(linked)).toContain('None of the 5 models listed here is served yet');
     // An install with no account at all still says so.
-    const empty = renderBoard({
-      filter: EMPTY_MODELS_FILTER,
+    const empty = renderPage({
       answer: answerOn((raw) => {
         raw.virtual_models = [];
         raw.others = [];
@@ -528,75 +540,107 @@ describe('Accounts’ "See what it learned", with only virtual models served', (
   };
   const address = () => modelsAddressOf(keyAccountOf('claude'), true, 'learned');
 
-  test('the learned model it holds back is listed under Not served; the model its settings name is not', async () => {
+  test('it lands on Provider models, on the learned model the gateway holds back; the model its settings name is not listed', async () => {
     await i18n.changeLanguage('en');
     expect(address()).toBe('/provimux/models?account=ak-anthropic-1&view=learned');
-    expect(filterOf(address())).toEqual({
+    expect(initialModelsFilter(paramsOf(address()))).toEqual({
       query: '',
       provider: 'account:ak-anthropic-1',
       view: 'learned',
     });
-    const html = renderBoard({ filter: filterOf(address()), answer: answer(), lists: lists() });
-    const text = textOf(html);
-    expect(text).not.toContain(NO_MATCH);
-    expect(text).toContain(HELD_BACK);
-    const section = notServedOf(html)!;
-    expect(section).toStartWith('Not served 1');
-    expect(section).toContain(LEARNED);
-    expect(section).not.toContain('claude-sonnet-5-5');
+    // The learned model is not served, so no route says a key learned it: the key's own list does.
+    const html = renderPage({ address: address(), answer: answer(), lists: lists() });
+    expect(tabsOf(html)).toEqual([
+      ['Virtual models 0', false],
+      ['Provider models 1', true],
+      ['Excluded 0', false],
+    ]);
+    const panel = panelOf(html)!;
+    expect(panel).not.toContain(NO_PROVIDER);
+    expect(panel).toContain(`${LEARNED} Not served`);
+    expect(panel).not.toContain('claude-sonnet-5-5');
     expect(html).toContain(`aria-label="Keep ${LEARNED}"`);
+    // The "Learned" pill shows what narrows the list, though no served name was learned.
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Learned<\/button>/);
     // Without the view, the same key lists both.
-    const all = notServedOf(
-      renderBoard({
-        filter: { ...filterOf(address()), view: 'all' },
-        answer: answer(),
-        lists: lists(),
-      })
-    )!;
-    expect(all).toStartWith('Not served 2');
-    expect(all).toContain('claude-sonnet-5-5');
+    const all = renderPage({
+      address: address(),
+      tab: 'provider',
+      filter: { view: 'all' },
+      answer: answer(),
+      lists: lists(),
+    });
+    expect(viewOf(all)).toBe('Provider models 2');
+    expect(panelOf(all)).toContain('claude-sonnet-5-5 Not served');
   });
 
-  test('a key that learned nothing: "no match", and Not served stays hidden', async () => {
+  test('the model lists not answered yet: the page waits to land, since what a key learned comes from them', async () => {
+    await i18n.changeLanguage('en');
+    const html = renderPage({
+      address: address(),
+      answer: answer(),
+      lists: null,
+      listsReading: true,
+    });
+    expect(viewOf(html)).toBeNull();
+    expect(html).toMatch(WAITING);
+    expect(textOf(html)).not.toContain(NO_PROVIDER);
+  });
+
+  test('a key that learned nothing: Provider models says so, and nothing is listed', async () => {
     await i18n.changeLanguage('en');
     // The owner's lists carry no key rows: nothing is learned.
-    const html = renderBoard({ filter: filterOf(address()), answer: answer() });
-    const text = textOf(html);
-    expect(text).toContain(NO_MATCH);
-    expect(text).not.toContain(HELD_BACK);
-    expect(notServedOf(html)).toBeNull();
+    const html = renderPage({ address: address(), answer: answer() });
+    expect(viewOf(html)).toBe('Provider models 0');
+    const panel = panelOf(html)!;
+    expect(panel).toContain(NO_PROVIDER);
+    expect(panel).toContain(NOWHERE);
+    expect(panel).not.toContain('Not served');
   });
 });
 
-describe('the line in seven languages', () => {
-  test('each names its own "Not served" section and its own Keep', () => {
+describe('the words in seven languages', () => {
+  test('each names its own switch and its own Keep where the page points at them', () => {
     type Strings = Record<string, string>;
-    const blocks: Array<[string, Strings]> = [
-      [
-        'en',
-        (i18n.getResourceBundle('en', 'translation').provimux as Doc)
-          .only_virtual_models as Strings,
-      ],
-      ...Object.entries(PROVIMUX_TRANSLATIONS).map(([language, own]): [string, Strings] => [
-        language,
-        ((own as Doc).provimux as Doc).only_virtual_models as Strings,
-      ]),
+    const blocksOf = (doc: Doc): { models: Strings; only: Strings } => ({
+      models: (doc.provimux as Doc).models as Strings,
+      only: (doc.provimux as Doc).only_virtual_models as Strings,
+    });
+    const blocks: Array<[string, { models: Strings; only: Strings }]> = [
+      ['en', blocksOf(i18n.getResourceBundle('en', 'translation') as Doc)],
+      ...Object.entries(PROVIMUX_TRANSLATIONS).map(
+        ([language, own]): [string, { models: Strings; only: Strings }] => [
+          language,
+          blocksOf(own as Doc),
+        ]
+      ),
     ];
     expect(blocks.map(([language]) => language).sort()).toEqual(
       ['en', 'ko', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW'].sort()
     );
-    for (const [language, strings] of blocks) {
-      const text = strings.filter_not_served_text;
-      expect({ language, title: strings.filter_not_served_title.trim() !== '' }).toEqual({
+    const lower = (text: string) => text.toLowerCase();
+    for (const [language, { models, only }] of blocks) {
+      // The line for an account none of whose models is served names the switch as its title does.
+      expect({ language, title: only.nothing_served_text.includes(only.title) }).toEqual({
         language,
         title: true,
       });
-      expect({ language, section: text.includes(strings.section_not_served) }).toEqual({
+      // "Keep all N" says Keep as each row's button does.
+      expect({ language, keep: lower(only.keep_all_other).includes(lower(only.keep)) }).toEqual({
         language,
-        section: true,
+        keep: true,
       });
-      expect({ language, keep: text.includes(strings.keep) }).toEqual({ language, keep: true });
-      expect({ language, title: text.includes(strings.title) }).toEqual({ language, title: true });
+      // An empty Virtual models view, while only they are served, names the switch too.
+      expect({ language, title: models.virtual_none_text_on.includes(only.title) }).toEqual({
+        language,
+        title: true,
+      });
+      // Three tabs, three different names.
+      const tabs = [models.tab_virtual, models.tab_provider, models.tab_excluded];
+      expect({ language, tabs: new Set(tabs.map((tab) => tab.trim())).size }).toEqual({
+        language,
+        tabs: 3,
+      });
     }
   });
 });
