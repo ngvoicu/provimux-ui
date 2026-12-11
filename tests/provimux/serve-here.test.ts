@@ -637,6 +637,11 @@ describe('an open provider row', () => {
     expect(text).toContain(
       'Excluded: no Claude subscription serves it, under any name, unless its login file has a list of its own.'
     );
+    // That list is never read here: the subscriptions' line links to Subscriptions, as Excluded models does.
+    // The key's line has no such link.
+    const links = [...html.matchAll(/<button[^>]*>([^<]*in Subscriptions)<\/button>/g)];
+    expect(links).toHaveLength(1);
+    expect(links[0][1]).toMatch(/^See Claude.*s in Subscriptions$/);
     expect(switchesOf(html).map((s) => [s.checked, s.disabled])).toEqual([
       [false, false],
       [false, false],
@@ -1157,6 +1162,7 @@ describe('on the page', () => {
       expect(rows()).toEqual(before);
       expect(dom.props(toggle()).checked).toBe(false);
       expect(row().textContent).toContain('Excluded in 1 place');
+      expect(row().textContent).toContain("See Claude's in Subscriptions");
 
       await flip(true);
       expect((proxy.doc().oauth as Doc)['excluded-models']).toEqual({});
