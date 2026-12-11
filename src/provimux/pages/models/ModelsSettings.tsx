@@ -20,7 +20,7 @@ import styles from './ModelsPage.module.scss';
 type RefreshState =
   { phase: 'idle' } | { phase: 'sending' } | { phase: 'answered'; outcome: RefreshOutcome };
 
-interface ModelsSettingsProps {
+export interface ModelsSettingsProps {
   models: readonly ProvimuxModel[];
   offsetMs: number;
   nowMs: number;
@@ -37,34 +37,29 @@ interface ModelsSettingsProps {
 }
 
 /**
- * The settings that decide what the list holds, below it: Devin's quota pause (only with a Devin login),
- * OpenRouter built in (only with an OpenRouter entry), and the live model lists switch with its refresh.
+ * The settings that decide what the list holds, as the cards of the page's Settings sheet
+ * (`ModelsSettingsSheet`): the live model lists switch with its refresh, first; Devin's quota pause (only with
+ * a Devin login); OpenRouter built in (only with an OpenRouter entry). One under the other: a sheet is narrow.
  */
 export function ModelsSettings(props: ModelsSettingsProps) {
-  const { t } = useTranslation();
   const { withDevin, withOpenRouter, lists } = props;
   if (!withDevin && !withOpenRouter && !lists) return null;
   return (
-    <section className={styles.settings} aria-labelledby="pmx-models-settings">
-      <h2 id="pmx-models-settings" className={styles.sectionTitle}>
-        {t('provimux.models.settings_title')}
-      </h2>
-      <div className={shared.features}>
-        {lists ? <ListsCard lists={lists} nowMs={props.nowMs} onChanged={props.onListsChanged} /> : null}
-        {withDevin ? (
-          <DevinCoolingCard
-            models={props.models}
-            offsetMs={props.offsetMs}
-            nowMs={props.nowMs}
-            devin={props.devin}
-            onChanged={props.onRoutesChanged}
-          />
-        ) : null}
-        {withOpenRouter ? (
-          <OpenRouterCard models={props.models} onShowModels={props.onShowOpenRouter} />
-        ) : null}
-      </div>
-    </section>
+    <div className={`${shared.features} ${styles.settings}`}>
+      {lists ? <ListsCard lists={lists} nowMs={props.nowMs} onChanged={props.onListsChanged} /> : null}
+      {withDevin ? (
+        <DevinCoolingCard
+          models={props.models}
+          offsetMs={props.offsetMs}
+          nowMs={props.nowMs}
+          devin={props.devin}
+          onChanged={props.onRoutesChanged}
+        />
+      ) : null}
+      {withOpenRouter ? (
+        <OpenRouterCard models={props.models} onShowModels={props.onShowOpenRouter} />
+      ) : null}
+    </div>
   );
 }
 

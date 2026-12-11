@@ -35,7 +35,7 @@ import {
   initialModelsFilter,
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
-import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
+import type { BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import { learnedNamesOf } from '@/provimux/pages/models/notServedFilter';
 import type { VirtualModelsWrite } from '@/provimux/pages/models/OnlyVirtualModels';
 import { copyKeysOf, othersOf } from '@/provimux/pages/models/onlyVirtualModelsAnswer';
@@ -62,6 +62,7 @@ import {
 import { ViewTabs } from '@/provimux/pages/models/ViewTabs';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import {
+  BoardUnderHeader,
   OWNER_NOW,
   ownerFixture,
   ownerLists,
@@ -859,31 +860,34 @@ describe('pressed through', () => {
       return createElement(
         MemoryRouter,
         null,
-        createElement(ModelsBoard, {
-          draft: startDraft(state),
-          locked: false,
-          busy: false,
-          view: tab,
-          landing,
-          onView: (view, change) => {
-            told.push(change.model ? [view, change.by, change.model] : [view, change.by]);
-            if (change.by === 'landing') setTab((current) => current ?? view);
-            else setTab(view);
+        // Under the page's header, stood in for: "Settings" and "New virtual model" are pressed there.
+        createElement(BoardUnderHeader, {
+          board: {
+            draft: startDraft(state),
+            locked: false,
+            busy: false,
+            view: tab,
+            landing,
+            onView: (view: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => {
+              told.push(change.model ? [view, change.by, change.model] : [view, change.by]);
+              if (change.by === 'landing') setTab((current) => current ?? view);
+              else setTab(view);
+            },
+            routes: options.on ? routesServing(answer) : ownerRoutes(),
+            routesKnown: true,
+            routesError: null,
+            routesOffsetMs: 0,
+            lists: ownerLists(),
+            usage: ownerUsage(),
+            nowMs: OWNER_NOW,
+            filter,
+            onFilter: setFilter,
+            onCommit: async () => 'saved' as const,
+            devin: devin(),
+            onRoutesChanged: noop,
+            onWriteExclusion: async () => true,
+            names,
           },
-          routes: options.on ? routesServing(answer) : ownerRoutes(),
-          routesKnown: true,
-          routesError: null,
-          routesOffsetMs: 0,
-          lists: ownerLists(),
-          usage: ownerUsage(),
-          nowMs: OWNER_NOW,
-          filter,
-          onFilter: setFilter,
-          onCommit: async () => 'saved' as const,
-          devin: devin(),
-          onRoutesChanged: noop,
-          onWriteExclusion: async () => true,
-          names,
         })
       );
     }
@@ -966,12 +970,12 @@ describe('pressed through', () => {
         page.dom.findAll(
           (node) => node.tagName === 'BUTTON' && node.textContent.trim() === 'New virtual model'
         );
+      // The page's one "New virtual model" is its header's: in reach from every view, Excluded included.
       expect(newName()).toHaveLength(1);
       await page.dom.click(page.tab('Excluded'));
       expect(page.told.at(-1)).toEqual(['excluded', 'user']);
       expect(page.panel().getAttribute('aria-labelledby')).toBe(viewTabId('excluded'));
-      // One primary action a view: Excluded has its own ("Exclude a model"), so the bar's steps back.
-      expect(newName()).toHaveLength(0);
+      expect(newName()).toHaveLength(1);
       expect(page.panel().textContent).toContain(
         'No excluded model matches the search and filters.'
       );
@@ -1061,12 +1065,18 @@ describe('pressed through', () => {
       expect(page.writes).toHaveLength(2);
       expect(page.writes[1].names).toEqual(['gemini-3-pro']);
 
-      // The switch card's "Show what isn't served" is the same view, from anywhere.
+      // The policy line's "N not served" ("Show what isn't served") is the same view, from anywhere.
       await page.dom.click(page.tab('Virtual models'));
       expect(page.panel().textContent).toContain(
         'No virtual model matches the search and filters.'
       );
-      await page.dom.click(page.dom.button("Show what isn't served"));
+      await page.dom.click(
+        page.dom.find(
+          'the count of what is not served',
+          (node) =>
+            node.tagName === 'BUTTON' && node.getAttribute('title') === "Show what isn't served"
+        )
+      );
       expect(page.told.at(-1)).toEqual(['provider', 'user']);
       expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
     } finally {
@@ -1074,7 +1084,7 @@ describe('pressed through', () => {
     }
   });
 
-  test('"New virtual model" from the bar while on Provider models shows the new name where it is listed', async () => {
+  test('"New virtual model" from the header while on Provider models shows the new name where it is listed', async () => {
     await i18n.changeLanguage('en');
     const page = stage({ address: 'tab=provider', on: false });
     try {

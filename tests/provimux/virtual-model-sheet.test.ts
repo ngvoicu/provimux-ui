@@ -45,6 +45,7 @@ import { VirtualModelSheet } from '@/provimux/pages/models/VirtualModelSheet';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { ownerKeyLists } from './support/keyLists';
 import {
+  BoardUnderHeader,
   OWNER_NOW,
   existingNames,
   nameOf,
@@ -921,7 +922,9 @@ describe('on the page: one sheet, opened from the toolbar, a card, a model that 
     );
     expect(html).not.toContain('role="dialog"');
     expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*aria-label="Edit opus"/);
-    expect(textOf(html)).toContain('New virtual model');
+    // "New virtual model" is the page's button, in its header (models-policy.test.ts): the board draws none
+    // beside its tabs, and no composer.
+    expect(textOf(html)).not.toContain('New virtual model');
     expect(html).not.toMatch(/<form[^>]*aria-label="New virtual model"/);
   });
 
@@ -978,10 +981,10 @@ describe('on the page: one sheet, opened from the toolbar, a card, a model that 
       return createElement(
         MemoryRouter,
         null,
-        createElement(
-          ModelsBoard,
-          boardProps(draft, { routes: gatedRoutes(vm), names: namesOf(vm), onCommit })
-        )
+        // Under the page's header, stood in for: "New virtual model" is pressed there.
+        createElement(BoardUnderHeader, {
+          board: boardProps(draft, { routes: gatedRoutes(vm), names: namesOf(vm), onCommit }),
+        })
       );
     }
     const dialog = () => dom.findAll((node) => node.getAttribute('role') === 'dialog').at(-1)!;

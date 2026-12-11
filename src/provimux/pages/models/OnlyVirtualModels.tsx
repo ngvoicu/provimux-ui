@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle, IconInfo, IconShield } from '@/components/ui/icons';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import type { ProvimuxVirtualModelsResponse } from '../../api/types';
-import { switchState, type OtherItem, type UsageState } from './onlyVirtualModelsAnswer';
+import type { OtherItem, UsageState } from './onlyVirtualModelsAnswer';
 import { dropIgnoredBody, switchBody, type OnlyVirtualModelsSetting } from './onlyVirtualModelsSetting';
+import { policyOf } from './policyState';
 import type { RuleApplying } from './ruleApplied';
-import { PreviewPanel } from './OnlyVirtualModelsPreview';
-import shared from '../shared/Shared.module.scss';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 
@@ -47,39 +46,43 @@ export interface VirtualModelsState {
   nowMs: number;
 }
 
-// --- the switch -------------------------------------------------------------------------------------------
+// --- the policy line --------------------------------------------------------------------------------------
 
 export interface SwitchProps {
   state: VirtualModelsState;
-  /** Virtual models as the list shows them: kept chips can stop keeping there. */
+  /** Virtual models as the list shows them: kept chips can stop keeping in the preview. */
   virtualModels: ReadonlyArray<{ key: string; name: string; kept: boolean }>;
-  previewOpen: boolean;
-  onPreview: (open: boolean) => void;
-  /** "Show what isn't served": unfold that part of the list and bring it into view. */
+  /** How many names tools asked for and were refused: the line's warning, which opens their sheet. */
+  refused: number;
+  /** Turned on while it is off: the preview sheet, where it is confirmed. */
+  onPreview: () => void;
+  /** "Review": the refused names, in their sheet. */
+  onReview: () => void;
+  /** "N not served": the Provider models view, which lists them. */
   onShowNotServed: () => void;
 }
 
 /**
- * "Serve only virtual models": the switch, its state in one line, and, opened by turning it on, the
- * preview of what stops being served, where models tools use are kept in one click before anything is
- * switched. Turning it off asks nothing.
+ * "Serve only virtual models" in one line above the three views: what it is, where it stands and what that
+ * serves, a warning when tools were refused, and the switch. Turning it on opens the preview in a sheet, where
+ * it is confirmed; turning it off asks nothing. A change the gateway has not applied yet, a gateway where the
+ * setting does not apply, and what keeps the page from writing are said here, in words, never left out.
  */
 export function OnlyVirtualModelsSwitch({
   state,
   virtualModels,
-  previewOpen,
+  refused,
   onPreview,
+  onReview,
   onShowNotServed,
 }: SwitchProps) {
   const { t } = useTranslation();
   const titleId = useId();
+  const ledeId = useId();
   const { answer, setting, others } = state;
-  const applied = switchState(answer);
-  const pending = applied !== 'not-applied' ? (state.applying ?? null) : null;
-  const where = pending ? (setting.enabled ? 'on' : 'off') : applied;
+  const { applied, pending, where } = policyOf(state);
   const served = virtualModels.length;
   const total = served + state.alsoServed + others.length;
-  const preview = previewOpen && where === 'off' && applied === 'off';
   const switching = state.writing === 'switch';
 
   const toggle = (next: boolean) => {
@@ -91,30 +94,29 @@ export function OnlyVirtualModelsSwitch({
       void state.write({ body: switchBody(setting, true), kind: 'on', names: [], id: 'switch' });
       return;
     }
-    if (where === 'off') onPreview(next);
+    if (where === 'off' && next) onPreview();
   };
 
-  const stateText =
-    where === 'not-applied'
-      ? t('provimux.only_virtual_models.state_not_applied')
-      : pending === 'applying'
-        ? t('provimux.only_virtual_models.state_applying')
-        : pending === 'late'
-          ? t('provimux.only_virtual_models.state_late')
-          : where === 'on'
-            ? t('provimux.common.on')
-            : preview
-              ? t('provimux.only_virtual_models.state_preview')
-              : t('provimux.common.off');
-
-  const status = (() => {
-    if (pending === 'applying')
-      return { tone: 'busy', text: t('provimux.only_virtual_models.status_applying') };
-    if (pending === 'late')
-      return { tone: 'warning', text: t('provimux.only_virtual_models.status_late') };
+  // What the line says after its title: a word for where the switch stands, then what that serves, or the
+  // sentence that says why it is not simply on or off.
+  const status: { tone?: 'on' | 'busy' | 'warning'; word?: string; text?: string } = (() => {
+    if (pending === 'applying') {
+      return {
+        tone: 'busy',
+        word: t('provimux.only_virtual_models.state_applying'),
+        text: t('provimux.only_virtual_models.status_applying'),
+      };
+    }
+    if (pending === 'late') {
+      return {
+        tone: 'warning',
+        word: t('provimux.only_virtual_models.state_late'),
+        text: t('provimux.only_virtual_models.status_late'),
+      };
+    }
     if (where === 'not-applied') {
       return {
-        tone: undefined,
+        word: t('provimux.only_virtual_models.state_not_applied'),
         text:
           answer.only_virtual_models.not_applied === 'home'
             ? t('provimux.only_virtual_models.status_home')
@@ -124,45 +126,88 @@ export function OnlyVirtualModelsSwitch({
     if (where === 'on') {
       return served === 0
         ? { tone: 'warning', text: t('provimux.only_virtual_models.status_on_none') }
-        : {
-            tone: 'on',
-            text: t('provimux.only_virtual_models.status_on', {
-              count: served + state.alsoServed,
-              others: t('provimux.only_virtual_models.not_served_count', { count: others.length }),
-            }),
-          };
+        : { tone: 'on', word: t('provimux.common.on') };
     }
-    return {
-      tone: undefined,
-      text:
-        served === 0
-          ? t('provimux.only_virtual_models.status_off_none', { count: total })
-          : t('provimux.only_virtual_models.status_off', {
-              count: total,
-              virtual: t('provimux.only_virtual_models.virtual_count', { count: served }),
-            }),
-    };
+    return { word: t('provimux.common.off') };
   })();
+  // The counts stand only where the answer describes the rule the switch shows: not while a change waits.
+  const counts = !pending && where !== 'not-applied' && !(where === 'on' && served === 0);
+  const dot = (
+    <span className={styles.policyDot} aria-hidden="true">
+      ·
+    </span>
+  );
 
   return (
     <section
-      className={styles.switchCard}
-      data-state={where === 'on' ? 'on' : preview ? 'preview' : where}
+      className={styles.policy}
+      data-state={where}
+      data-tone={status.tone}
       aria-labelledby={titleId}
     >
-      <div className={styles.switchHead}>
-        <span className={styles.switchIcon} aria-hidden="true">
-          <IconShield size={17} />
+      <div className={styles.policyLine}>
+        <span className={styles.policyIcon} aria-hidden="true">
+          <IconShield size={15} />
         </span>
-        <div className={styles.switchTitles}>
-          <h2 id={titleId} className={styles.switchTitle}>
-            {t('provimux.only_virtual_models.title')}
-          </h2>
-          <p className={styles.switchLede}>{t('provimux.only_virtual_models.lede')}</p>
-        </div>
-        <div className={styles.switchControl}>
+        <h2
+          id={titleId}
+          className={styles.policyTitle}
+          title={t('provimux.only_virtual_models.lede')}
+        >
+          {t('provimux.only_virtual_models.title')}
+        </h2>
+        <p
+          className={styles.policyStatus}
+          data-tone={status.tone}
+          role="status"
+          aria-busy={pending === 'applying' || undefined}
+        >
+          {pending === 'late' || (where === 'on' && served === 0 && !pending) ? (
+            <IconAlertTriangle size={13} className={styles.statusIcon} aria-hidden="true" />
+          ) : pending === 'applying' ? (
+            <span className={styles.statusPulse} aria-hidden="true" />
+          ) : null}
+          {status.word ? <span className={styles.policyWord}>{status.word}</span> : null}
+          {status.word && status.text ? dot : null}
+          {status.text ? <span className={styles.policyText}>{status.text}</span> : null}
+          {counts ? (
+            <>
+              {dot}
+              <span>
+                {t('provimux.only_virtual_models.line_served', {
+                  count: where === 'on' ? served + state.alsoServed : total,
+                })}
+              </span>
+              {where === 'on' && others.length > 0 ? (
+                <>
+                  {dot}
+                  <button
+                    type="button"
+                    className={styles.policyLink}
+                    title={t('provimux.only_virtual_models.show_not_served')}
+                    onClick={onShowNotServed}
+                  >
+                    {t('provimux.only_virtual_models.not_served_count', { count: others.length })}
+                  </button>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </p>
+        {refused > 0 ? (
+          <button
+            type="button"
+            className={styles.policyRefused}
+            aria-haspopup="dialog"
+            onClick={onReview}
+          >
+            <IconAlertTriangle size={13} aria-hidden="true" />
+            <span>{t('provimux.only_virtual_models.refused_review', { count: refused })}</span>
+          </button>
+        ) : null}
+        <span className={styles.policySwitch}>
           <ToggleSwitch
-            checked={where === 'on' || preview}
+            checked={where === 'on'}
             onChange={toggle}
             disabled={
               where === 'not-applied' ||
@@ -171,35 +216,14 @@ export function OnlyVirtualModelsSwitch({
               (where === 'on' && (state.blocked !== null || state.busy))
             }
             ariaLabel={t('provimux.only_virtual_models.switch_label')}
-            labelPosition="left"
-            label={<span className={shared.switchState}>{stateText}</span>}
+            ariaDescribedBy={ledeId}
           />
-        </div>
+        </span>
+        {/* What the setting does: the switch's description, and the preview's first sentence. */}
+        <span id={ledeId} className="visually-hidden">
+          {t('provimux.only_virtual_models.lede')}
+        </span>
       </div>
-
-      {/* While the preview is open, its first line says it better; not a change still being applied. */}
-      {!preview || pending ? (
-        <p
-          className={styles.switchStatus}
-          data-tone={status.tone}
-          role="status"
-          aria-busy={pending === 'applying' || undefined}
-        >
-          <span>
-            {pending === 'late' ? (
-              <IconAlertTriangle size={13} className={styles.statusIcon} aria-hidden="true" />
-            ) : pending === 'applying' ? (
-              <span className={styles.statusPulse} aria-hidden="true" />
-            ) : null}
-            {status.text}
-          </span>
-          {where === 'on' && !pending && others.length > 0 ? (
-            <button type="button" className={page.textButton} onClick={onShowNotServed}>
-              {t('provimux.only_virtual_models.show_not_served')}
-            </button>
-          ) : null}
-        </p>
-      ) : null}
 
       {where === 'on' && state.blocked !== null ? (
         <p className={styles.blocked}>
@@ -209,14 +233,38 @@ export function OnlyVirtualModelsSwitch({
       ) : null}
 
       <IgnoredLine state={state} />
+    </section>
+  );
+}
 
-      {preview ? (
-        <PreviewPanel
-          state={state}
-          virtualModels={virtualModels}
-          onCancel={() => onPreview(false)}
-        />
-      ) : null}
+/**
+ * The line when the gateway's answer about the setting could not be read: the same place, saying so. The switch
+ * is not drawn: where it stands is not known.
+ */
+export function OnlyVirtualModelsUnread({ message }: { message: string }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  return (
+    <section
+      className={styles.policy}
+      data-state="unread"
+      data-tone="warning"
+      aria-labelledby={titleId}
+    >
+      <div className={styles.policyLine}>
+        <span className={styles.policyIcon} aria-hidden="true">
+          <IconShield size={15} />
+        </span>
+        <h2 id={titleId} className={styles.policyTitle}>
+          {t('provimux.only_virtual_models.title')}
+        </h2>
+        <p className={styles.policyStatus} data-tone="warning" role="alert">
+          <IconAlertTriangle size={13} className={styles.statusIcon} aria-hidden="true" />
+          <span className={styles.policyText}>
+            {t('provimux.only_virtual_models.read_failed', { message })}
+          </span>
+        </p>
+      </div>
     </section>
   );
 }

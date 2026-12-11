@@ -1,11 +1,12 @@
 @use '../../../styles/mixins' as *;
 
 /* ============================================================
- * "Serve only my names" (models-page.md 8): the switch and its
- * preview, the refused strip, and the rows of names that are not
- * his. The page's own tokens: brand for his names, the access
- * colours for who serves a name, upstream's warning tokens for
- * what is refused.
+ * "Serve only virtual models" (models-page.md 8): the policy line
+ * above the views, its two sheets (the preview and the refused
+ * names), and the rows of models that are not virtual models. The
+ * page's own tokens: brand for virtual models, the access colours
+ * for who serves a name, upstream's warning tokens for what is
+ * refused.
  * ============================================================ */
 
 @keyframes names-reveal {
@@ -28,29 +29,28 @@
   }
 }
 
-/* ---------- the switch ---------- */
+/* ---------- the policy line ---------- */
 
-.switchCard {
+// One line above the three views: what the setting is, where it stands, a warning when tools were refused,
+// and the switch. A second row only for what keeps the page from writing, or an entry the gateway ignores.
+.policy {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 14px 18px;
+  padding: 7px 12px 7px 14px;
   border: 1px solid var(--border-color);
   border-radius: 12px;
   background: var(--bg-primary);
-  box-shadow: var(--shadow);
-  // The board's parts below it sit in one flow without a gap of their own.
-  margin-bottom: 14px;
   transition: border-color var(--dur-hover) var(--ease-out-strong);
 
-  // The left edge, as on his names' cards: brand while only his names are served.
+  // The left edge, as on a virtual model's card: brand while only virtual models are served.
   &::before {
     content: '';
     position: absolute;
-    top: 12px;
-    bottom: 12px;
+    top: 9px;
+    bottom: 9px;
     left: 0;
     width: 3px;
     border-radius: 0 3px 3px 0;
@@ -58,101 +58,200 @@
     transition: background var(--dur-hover) var(--ease-out-strong);
   }
 
-  &[data-state='on']::before,
-  &[data-state='preview']::before {
+  &[data-state='on']::before {
     background: var(--pmx-brand);
   }
 
-  &[data-state='preview'] {
-    border-color: var(--pmx-brand-line);
-  }
+  &[data-tone='warning'] {
+    border-color: var(--warning-border);
 
-  @include mobile {
-    padding: 12px 14px;
+    &::before {
+      background: var(--warning-text);
+    }
   }
 }
 
-.switchHead {
+.policyLine {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 6px 12px;
   min-width: 0;
+  min-height: 30px;
+
+  // A phone: the title and the switch share the first row; what it says, and the warning, take the next ones.
+  @include mobile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon title switch'
+      'status status status'
+      'refused refused refused';
+    row-gap: 6px;
+  }
 }
 
-.switchIcon {
+.policyIcon {
   display: inline-flex;
   flex: none;
+  grid-area: icon;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
   transition:
     background var(--dur-hover) var(--ease-out-strong),
     color var(--dur-hover) var(--ease-out-strong);
 
-  .switchCard[data-state='on'] &,
-  .switchCard[data-state='preview'] & {
-    border-color: var(--pmx-brand-line);
+  .policy[data-state='on'] & {
     background: var(--pmx-brand-bg);
     color: var(--pmx-brand);
   }
-
-  @include mobile {
-    display: none;
-  }
 }
 
-.switchTitles {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.switchTitle {
+.policyTitle {
+  flex: none;
+  grid-area: title;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
-.switchLede {
-  margin: 2px 0 0;
-  max-width: 78ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.switchControl {
-  flex: none;
-  padding-top: 2px;
-}
-
-.switchStatus {
+// Where it stands and what that serves; or the sentence that says why it is not simply on or off.
+.policyStatus {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
+  grid-area: status;
   align-items: baseline;
-  gap: 2px 12px;
-  margin: 0 0 0 44px;
+  gap: 2px 7px;
+  min-width: 0;
+  margin: 0;
   font-size: 13px;
-  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-
-  &[data-tone='on'] {
-    color: var(--pmx-brand);
-  }
 
   &[data-tone='warning'] {
     color: var(--warning-text);
   }
+}
+
+.policyWord {
+  font-weight: 650;
+  color: var(--text-primary);
+
+  .policyStatus[data-tone='on'] & {
+    color: var(--pmx-brand);
+  }
+
+  .policyStatus[data-tone='warning'] & {
+    color: var(--warning-text);
+  }
+}
+
+.policyText {
+  // The sentence wraps as one piece, under the word that starts the line.
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.policyDot {
+  color: var(--text-tertiary);
+}
+
+// "N not served": the count is the way to the view that lists them.
+.policyLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pmx-link);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pmx-link) 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color var(--dur-hover) var(--ease-out-strong);
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pmx-brand);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+}
+
+// "2 names refused: Review": the one warning of the line, a button to the refused names' sheet.
+.policyRefused {
+  display: inline-flex;
+  flex: none;
+  grid-area: refused;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    box-shadow var(--dur-hover) var(--ease-out-strong),
+    transform var(--dur-press) var(--ease-out-strong);
+
+  svg {
+    flex: none;
+  }
+
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--warning-border);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pmx-brand);
+    outline-offset: 2px;
+  }
 
   @include mobile {
-    margin-left: 0;
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+    height: auto;
+    min-height: 28px;
+    padding: 4px 10px;
+    text-align: left;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+.policySwitch {
+  display: inline-flex;
+  flex: none;
+  grid-area: switch;
+  align-items: center;
+  justify-self: end;
 }
 
 /* A change the gateway has not applied yet: a quiet pulse while it is applying, the warning sign once it is late. */
@@ -203,6 +302,17 @@
     margin-top: 2px;
   }
 
+  // The warning sign and the applying pulse sit on the line's own gap.
+  .policyStatus .statusIcon {
+    align-self: center;
+    margin-right: 0;
+  }
+
+  .policyStatus .statusPulse {
+    align-self: center;
+    margin: 0 1px;
+  }
+
   code {
     font-family: var(--pmx-font-mono);
   }
@@ -212,9 +322,10 @@
   color: var(--warning-text);
 }
 
-.blocked,
-.ignored {
-  margin-left: 44px;
+// Under the policy line: in line with its title.
+.policy > .blocked,
+.policy > .ignored {
+  margin-left: 38px;
 
   @include mobile {
     margin-left: 0;
@@ -223,19 +334,16 @@
 
 /* ---------- the preview ---------- */
 
-.preview {
-  @include reveal;
+// The preview and the refused names open in a sheet (upstream's): it takes the width it is given.
+.sheet {
+  min-width: 0;
+}
 
+.preview {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  margin: 6px 0 0 44px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-color);
-
-  @include mobile {
-    margin-left: 0;
-  }
+  gap: 20px;
+  min-width: 0;
 }
 
 .previewLead {
@@ -371,26 +479,14 @@
   max-width: 420px;
 }
 
-// The confirming row stays in reach while the lists above grow.
+// The confirming row is the sheet's footer: in reach while the lists above it scroll.
 .previewFoot {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  margin: 0 -18px -14px -62px;
-  padding: 12px 18px 14px 62px;
-  border-top: 1px solid var(--border-color);
-  border-radius: 0 0 12px 12px;
-  background: color-mix(in srgb, var(--bg-primary) 94%, transparent);
-  backdrop-filter: blur(6px);
-
-  @include mobile {
-    margin: 0 -14px -12px;
-    padding: 12px 14px;
-  }
+  min-width: 0;
 }
 
 .footNote {
@@ -571,37 +667,30 @@
 
 /* ---------- what was refused ---------- */
 
+// The refused names' sheet: how many and since when, then one row a name.
 .refused {
-  @include reveal;
-
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--warning-border);
-  border-left-width: 3px;
-  border-radius: 10px;
-  background: var(--warning-bg);
-  margin-bottom: 14px;
+  gap: 12px;
+  min-width: 0;
 }
 
-.refusedHead {
+.refusedLead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 14px;
   color: var(--warning-text);
 
   svg {
     flex: none;
   }
-}
 
-.refusedTitle {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-  color: var(--warning-text);
+  strong {
+    font-weight: 650;
+  }
 }
 
 .refusedSince {

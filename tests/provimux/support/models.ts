@@ -1,6 +1,6 @@
 // The Models page's fixtures: an owner-like install (tests/provimux/fixtures/models), read as the page reads it.
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
+import { Fragment, createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
@@ -14,6 +14,7 @@ import type { AliasDraft, AliasState } from '@/provimux/pages/aliases/types';
 import type { NameItem } from '@/provimux/pages/models/catalog';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { usageByName } from '@/provimux/pages/models/catalogReads';
+import { ModelsBoard, type ModelsBoardProps } from '@/provimux/pages/models/ModelsBoard';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import type { SheetReads, SheetRequest, SheetState } from '@/provimux/pages/models/sheetForm';
 import { VirtualModelSheet } from '@/provimux/pages/models/VirtualModelSheet';
@@ -149,9 +150,45 @@ export const tabsOf = (html: string): Array<[string, boolean]> =>
 export const panelOf = (html: string): string | null => {
   const from = html.indexOf('<div id="pmx-models-panel"');
   if (from < 0) return null;
-  // Virtual models and Provider models are followed by the page's settings: the panel ends where they start.
-  const settings = html.indexOf('aria-labelledby="pmx-models-settings"', from);
-  return textOf(
-    html.slice(from, settings < 0 ? undefined : html.lastIndexOf('<section', settings))
-  );
+  // The panel is followed by the page's sheets when one is open: it ends at its own closing tag.
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = from;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+    depth += tag[0] === '</div>' ? -1 : 1;
+    if (depth === 0) return textOf(html.slice(from, tag.index));
+  }
+  return textOf(html.slice(from));
 };
+
+/** An open sheet as text (the last one drawn); null when none is open. */
+export const sheetOf = (html: string): string | null => {
+  const from = html.lastIndexOf('role="dialog"');
+  return from < 0 ? null : textOf(html.slice(html.lastIndexOf('<div', from)));
+};
+
+/**
+ * The board under the page's header, stood in for: "Settings" and "New virtual model" are the page's buttons,
+ * wired to the board as ModelsPage wires them (whether the settings are open, and how many times "New virtual
+ * model" was pressed).
+ */
+export function BoardUnderHeader({ board }: { board: Record<string, unknown> }) {
+  const [settings, setSettings] = useState(board.settings === true);
+  const [asked, setAsked] = useState(0);
+  return createElement(
+    Fragment,
+    null,
+    createElement('button', { type: 'button', onClick: () => setSettings(true) }, 'Settings'),
+    createElement(
+      'button',
+      { type: 'button', onClick: () => setAsked((presses) => presses + 1) },
+      'New virtual model'
+    ),
+    createElement(ModelsBoard, {
+      ...(board as unknown as ModelsBoardProps),
+      settings,
+      onSettings: setSettings,
+      createAsked: asked,
+    })
+  );
+}

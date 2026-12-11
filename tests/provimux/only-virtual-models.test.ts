@@ -7,7 +7,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
-import { createElement } from 'react';
+import { Fragment, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
@@ -75,7 +75,9 @@ import {
   type VirtualModelsState,
   type VirtualModelsWrite,
 } from '@/provimux/pages/models/OnlyVirtualModels';
-import { RefusedStrip } from '@/provimux/pages/models/OnlyVirtualModelsNotServed';
+import { RefusedSheet } from '@/provimux/pages/models/OnlyVirtualModelsNotServed';
+import { PreviewSheet } from '@/provimux/pages/models/OnlyVirtualModelsPreview';
+import { policyOf } from '@/provimux/pages/models/policyState';
 import { onlyVirtualModelsApi, SettingRequestError } from '@/provimux/pages/models/onlyVirtualModelsApi';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
@@ -165,6 +167,8 @@ function renderBody(
     held?: AliasDraft | null;
     /** The view shown; Virtual models (where a bare address lands) when not given. */
     tab?: ModelsView;
+    /** The preview or the refused names, open in their sheet (the page opens them from the policy line). */
+    policySheet?: 'preview' | 'refused';
   } = {}
 ) {
   return renderToStaticMarkup(
@@ -191,6 +195,7 @@ function renderBody(
         writing: options.writing ?? null,
         names,
         held: options.held,
+        policySheet: options.policySheet,
       })
     )
   );
@@ -385,8 +390,10 @@ describe('the preview: what stops being served, used names first', () => {
       for (const own of raw.virtual_models as Doc[]) others.push({ name: own.name, accounts: [] });
       raw.virtual_models = [];
     });
+    // Off, with no virtual model: the line says how many models are served, and the view that it has none.
     const off = textOf(renderBody(pageWith(state), boardNames(answer)));
-    expect(off).toContain('You have no virtual model yet');
+    expect(off).toContain('Off · 41 served');
+    expect(off).toContain('No virtual model yet');
     const html = renderPreview(pageWith(state), answer);
     expect(textOf(html)).toContain('Keep a name first: with none, nothing would be served.');
     expect(textOf(html)).toContain('Stay served 0');
@@ -550,11 +557,15 @@ describe('the switch on the page', () => {
     await i18n.changeLanguage('en');
     const html = renderBody(pageWith(ownerState()), boardNames(ownerAnswer()), { tab: 'provider' });
     const text = textOf(html);
-    expect(text).toContain('Serve only virtual models');
+    // One line: what it is, where it stands, how many models that serves. What it does is the switch's
+    // description (and the preview's first sentence).
+    expect(text).toContain('Serve only virtual models Off · 41 served');
     expect(text).toContain(
       'Tools can ask only for your virtual models. Every other model is refused.'
     );
-    expect(text).toContain('Off: all 41 names are served, 13 of them virtual models.');
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*aria-describedby="[^"]+"/);
+    expect(text).not.toContain('not served');
+    expect(text).not.toContain('refused: Review');
     expect(tabsOf(html)).toEqual([
       ['Virtual models 13', false],
       ['Provider models 28', true],
@@ -589,14 +600,31 @@ describe('the switch on the page', () => {
       routes: routesServing(served),
     });
     const text = textOf(virtualHtml);
-    expect(text).toContain('On: 14 names served, 27 not served.');
-    expect(text).toContain("Show what isn't served");
-    // A name kept since it was refused leaves the strip.
+    expect(text).toContain('Serve only virtual models On · 14 served · 27 not served');
+    // "27 not served" is the way to the view that lists them.
+    expect(virtualHtml).toMatch(
+      /<button[^>]*title="Show what isn(&#x27;|')t served"[^>]*>27 not served<\/button>/
+    );
+    // A name kept since it was refused leaves the refused names.
     expect(
       refusedOf(answer, virtualModelKeys(answer, readSetting(state.document))).map((r) => r.name)
     ).toEqual(['gpt-6.1-codex']);
-    expect(text).toContain("A tool asked for 1 name that isn't served");
-    expect(text).toMatch(/gpt-6\.1-codex 14 times · last 2 minutes ago/);
+    // The line warns, with the way to them; the names themselves are in their sheet, closed here.
+    expect(text).toContain('1 name refused: Review');
+    expect(virtualHtml).not.toContain('role="dialog"');
+    expect(text).not.toContain('14 times');
+    const refusedHtml = renderBody(pageWith(state), boardNames(answer), {
+      routes: routesServing(served),
+      policySheet: 'refused',
+    });
+    const sheet = textOf(refusedHtml.slice(refusedHtml.indexOf('role="dialog"')));
+    expect(sheet).toContain("A tool asked for 1 name that isn't served");
+    expect(sheet).toMatch(/gpt-6\.1-codex 14 times · last 2 minutes ago/);
+    // Its one Keep, and "Make it a virtual model", are in the sheet.
+    expect(refusedHtml.match(/aria-label="Keep [^"]+"/g)).toEqual([
+      'aria-label="Keep gpt-6.1-codex"',
+    ]);
+    expect(refusedHtml).toContain('aria-label="Make gpt-6.1-codex a virtual model"');
     expect(tabsOf(virtualHtml)).toEqual([
       ['Virtual models 14', true],
       ['Provider models 27', false],
@@ -608,10 +636,8 @@ describe('the switch on the page', () => {
     expect(own).not.toContain('Not served');
     expect(own).not.toContain('Used in the last 30 days');
     expect(own).not.toContain('Make a virtual model');
-    // The one Keep on the page is the refused strip's.
-    expect(virtualHtml.match(/aria-label="Keep [^"]+"/g)).toEqual([
-      'aria-label="Keep gpt-6.1-codex"',
-    ]);
+    // No Keep in this view: Keep is on a provider model's row, and in the refused names' sheet.
+    expect(virtualHtml).not.toContain('aria-label="Keep ');
     // Provider models: the same two parts as with the switch off, each row saying it is not served, with Keep.
     const providerHtml = renderBody(pageWith(state), boardNames(answer), {
       routes: routesServing(served),
@@ -625,8 +651,8 @@ describe('the switch on the page', () => {
     expect(provider).toContain('Other models 23');
     expect(provider).toContain('Show 23 other models');
     expect(provider).toMatch(/gpt-6\.1-codex Not served/);
-    // The four used rows, and the refused strip's own.
-    expect(providerHtml.match(/aria-label="Keep [^"]+"/g)).toHaveLength(5);
+    // The four used rows.
+    expect(providerHtml.match(/aria-label="Keep [^"]+"/g)).toHaveLength(4);
     expect(providerHtml).toContain('aria-label="Make a virtual model with gpt-6.1-codex"');
     // What the owner keeps is not listed twice.
     expect(provider).not.toContain('claude-haiku-5-5');
@@ -658,7 +684,7 @@ describe('the switch on the page', () => {
     expect([...copyKeysOf(answer)]).toEqual([copy.id.toLowerCase()]);
     const html = renderBody(pageWith(state), boardNames(answer), { routes });
     const text = textOf(html);
-    expect(text).toContain('On: 15 names served, 27 not served.');
+    expect(text).toContain('On · 15 served · 27 not served');
     // The copy is served, so Virtual models lists it and counts it; Provider models holds what is not.
     expect(tabsOf(html)).toEqual([
       ['Virtual models 15', true],
@@ -692,7 +718,7 @@ describe('the switch on the page', () => {
         { routes }
       )
     );
-    expect(offText).toContain('Off: all 42 names are served, 14 of them virtual models.');
+    expect(offText).toContain('Off · 42 served');
     // A name the routes list that the gateway names nowhere is not guessed to be a copy: with the switch on, it
     // is not his, so it is under Not served.
     const unlisted = keptAnswer(['claude-haiku-5-5'], (raw) => {
@@ -726,6 +752,10 @@ describe('the switch on the page', () => {
     expect(
       textOf(renderBody(pageWith(noAliases), boardNames(none), { routes: routesServing([]) }))
     ).toContain('On, and you have no virtual model: nothing is served.');
+    // Never "0 served" beside it: the sentence is the whole line.
+    expect(
+      textOf(renderBody(pageWith(noAliases), boardNames(none), { routes: routesServing([]) }))
+    ).not.toContain('0 served');
     const home = ownerAnswer((raw) => {
       raw.only_virtual_models = { enabled: true, applies: false, not_applied: 'home' };
     });
@@ -733,6 +763,8 @@ describe('the switch on the page', () => {
     expect(textOf(html)).toContain(
       "Home decides which names this gateway serves, so this setting doesn't apply here."
     );
+    expect(textOf(html)).toContain("Doesn't apply");
+    expect(textOf(html)).not.toMatch(/\d+ served/);
     expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*disabled=""/);
     // An unknown reason is read as not applying.
     expect(
@@ -1000,8 +1032,9 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     expect(text).toContain(
       'Applying your change. Until the gateway has, it serves the names as before.'
     );
-    expect(text).not.toContain('Off: all');
-    expect(text).not.toContain('On:');
+    // No count: the answer still describes the rule before the change.
+    expect(text).not.toMatch(/\d+ served/);
+    expect(text).not.toMatch(/\b(On|Off)\b/);
     // The switch stands where the file puts it, and waits.
     const input = html.match(/<input[^>]*type="checkbox"[^>]*>/)![0];
     expect(input).toContain('checked=""');
@@ -1020,7 +1053,7 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     // Not "On": the switch stands where the file puts it, and says it is not applied yet.
     expect(text).toContain('Not applied yet');
     expect(text).not.toMatch(/\bOn\b/);
-    expect(text).not.toContain("Show what isn't served");
+    expect(text).not.toMatch(/\d+ (not )?served/);
     // Late, the switch can be used again (to turn it off, for one).
     expect(html).not.toMatch(/<input[^>]*type="checkbox"[^>]*disabled=""/);
     expect(html).toMatch(/data-tone="warning"/);
@@ -1042,7 +1075,7 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     expect(text).toContain('Applying your change.');
     expect(tabsOf(html)[1]).toEqual(['Provider models 28', true]);
     expect(panelOf(html)).toMatch(/gpt-6\.1-codex Not served/);
-    expect(text).not.toContain('On: 13 names served');
+    expect(text).not.toContain('13 served');
   });
 
   test('a name kept while on, not applied yet, stays under Not served until the gateway serves it', async () => {
@@ -1077,7 +1110,7 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
       'Excluded 0',
     ]);
     expect(panelOf(applied)).not.toContain('gpt-6.1-codex');
-    expect(appliedText).toContain('On: 14 names served, 27 not served.');
+    expect(appliedText).toContain('On · 14 served · 27 not served');
   });
 });
 
@@ -1254,7 +1287,7 @@ describe('after a save: the panel stays while the page reads again', () => {
   });
 });
 
-describe('the refused strip', () => {
+describe('the refused names, in their sheet', () => {
   test('most refused first, then by name; the name is the one the gateway resolved', async () => {
     await i18n.changeLanguage('en');
     const answer = ownerAnswer((raw) => {
@@ -1278,7 +1311,9 @@ describe('the refused strip', () => {
     ]);
     const text = textOf(
       renderToStaticMarkup(
-        createElement(RefusedStrip, {
+        createElement(RefusedSheet, {
+          open: true,
+          onClose: noop,
           state: {
             answer,
             setting: readSetting(ownerState().document),
@@ -1314,7 +1349,9 @@ describe('the refused strip', () => {
     const setting = readSetting(ownerState().document);
     const yours = virtualModelKeys(answer, setting);
     const html = renderToStaticMarkup(
-      createElement(RefusedStrip, {
+      createElement(RefusedSheet, {
+        open: true,
+        onClose: noop,
         state: {
           answer,
           setting,
@@ -1436,7 +1473,10 @@ function CardWithUnkeep({ item }: { item: NameItem }) {
   });
 }
 
-/** The page with the switch off and its preview open (the board keeps the preview's state; it opens here). */
+/**
+ * The policy line with the switch off and, as the board draws them, the preview's sheet open beside it (the board
+ * keeps whether it is open; it opens here). `open: false`: the line alone.
+ */
 function renderPreview(
   page: PageState,
   answer: ProvimuxVirtualModelsResponse,
@@ -1465,26 +1505,39 @@ function PreviewHarness({
   const { open = true, usageMap, ...state } = extra;
   const others = othersOf(answer, yours, usage === 'known' ? (usageMap ?? ownerUsage()) : null);
   const yourNames = virtualChipsOf(answer, setNamesOf(answer, setting), yours);
-  return createElement(OnlyVirtualModelsSwitch, {
-    state: {
-      answer,
-      setting,
-      yours,
-      others,
-      usage,
-      blocked: isDirty(page) ? i18n.t('provimux.only_virtual_models.blocked_dirty') : null,
-      busy: false,
-      writing: null,
-      write: async () => true,
-      nowMs: OWNER_NOW,
-      alsoServed: 0,
-      ...state,
-    },
-    virtualModels: yourNames,
-    previewOpen: open,
-    onPreview: noop,
-    onShowNotServed: noop,
-  });
+  const held = {
+    answer,
+    setting,
+    yours,
+    others,
+    usage,
+    blocked: isDirty(page) ? i18n.t('provimux.only_virtual_models.blocked_dirty') : null,
+    busy: false,
+    writing: null,
+    write: async () => true,
+    nowMs: OWNER_NOW,
+    alsoServed: 0,
+    ...state,
+  } as unknown as VirtualModelsState;
+  return createElement(
+    Fragment,
+    null,
+    createElement(OnlyVirtualModelsSwitch, {
+      state: held,
+      virtualModels: yourNames,
+      refused: 0,
+      onPreview: noop,
+      onReview: noop,
+      onShowNotServed: noop,
+    }),
+    // As the board: the preview only while turning the switch on still asks first.
+    createElement(PreviewSheet, {
+      open: open && policyOf(held).previews,
+      state: held,
+      virtualModels: yourNames,
+      onClose: noop,
+    })
+  );
 }
 
 // --- virtual-models.md section 17: names his only if the config says so, compared exactly ---------------------------
@@ -1594,11 +1647,16 @@ describe('exact names, as the gateway compares them (virtual-models.md 17)', () 
     const text = textOf(
       renderBody(pageWith(state), boardNames(answer), { routes: routesServing(served) })
     );
-    // His 14, the offered spelling among the 28 not served, and in the refused strip.
-    expect(text).toContain('On: 14 names served, 28 not served.');
+    // The owner's 14, the offered spelling among the 28 not served, and among the refused names.
+    expect(text).toContain('On · 14 served · 28 not served');
     expect(text).toContain('Virtual models 14');
-    expect(text).toContain("A tool asked for 1 name that isn't served");
-    expect(text).toContain('gpt-6.1-codex 3 times');
+    expect(text).toContain('1 name refused: Review');
+    const refusedSheet = renderBody(pageWith(state), boardNames(answer), {
+      routes: routesServing(served),
+      policySheet: 'refused',
+    });
+    expect(textOf(refusedSheet)).toContain("A tool asked for 1 name that isn't served");
+    expect(textOf(refusedSheet)).toContain('gpt-6.1-codex 3 times');
     // The kept spelling is served through the offered one (upstream's lower-case lookup, virtual-models.md 18.3):
     // its card says so, never that nothing serves it.
     expect(text).toContain(
@@ -1653,7 +1711,7 @@ describe('exact names, as the gateway compares them (virtual-models.md 17)', () 
     });
     const text = textOf(renderBody(pageWith(state), boardNames(answer), { routes }));
     // As many as without it (the "on" case above): not a name served, not a copy section of its own.
-    expect(text).toContain('On: 14 names served, 27 not served.');
+    expect(text).toContain('On · 14 served · 27 not served');
     expect(text).toContain('Virtual models 14');
     expect(text).not.toContain('Virtual models under a prefix');
     expect(text).toContain(
@@ -1669,7 +1727,7 @@ describe('exact names, as the gateway compares them (virtual-models.md 17)', () 
           { routes }
         )
       )
-    ).toContain('Off: all 41 names are served, 14 of them virtual models.');
+    ).toContain('Off · 41 served');
   });
 
   test('a save that only changes a name’s case stops serving the old spelling while on', () => {

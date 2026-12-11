@@ -71,13 +71,17 @@ import {
   paysPerToken,
   priorityBelow,
 } from '@/provimux/pages/keyLists/keyLists';
+import { MODELS_LISTS_SETTINGS_ADDRESS } from '@/provimux/pages/models/address';
 import type { NameItem } from '@/provimux/pages/models/catalog';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import {
+  EMPTY_MODELS_FILTER,
   initialModelsFilter,
   matches,
   summarizeNames,
+  type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
+import { ModelsBoard } from '@/provimux/pages/models/ModelsBoard';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import { PaidOverlap } from '@/provimux/pages/models/NameCardParts';
 import { planCommit } from '@/provimux/pages/aliases/plan';
@@ -325,6 +329,36 @@ describe("a key's list state, in the owner's categories", () => {
       kind: 'not-asked',
       reason: 'home',
     });
+  });
+
+  test('live lists off: the panel links to Models with its settings open, where the switch is', async () => {
+    await i18n.changeLanguage('en');
+    const panel = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(KeyListStatus, {
+          rows: [row({ source: 'config', key: { not_asked: 'live_lists_off' } })],
+          prefix: null,
+          routes: null,
+          service: 'OpenAI',
+          nowMs: NOW,
+          busy: false,
+          learnedAddress: '/',
+          onLowerPriority: noop,
+          onExclude: noop,
+          onFix: noop,
+        })
+      )
+    );
+    expect(MODELS_LISTS_SETTINGS_ADDRESS).toBe('/provimux/models?settings=lists');
+    expect(panel).toMatch(
+      /<a[^>]*href="\/provimux\/models\?settings=lists"[^>]*>The switch is on Models, under its settings/
+    );
+    // The one link of the panel: it does not also open the page without them.
+    expect(panel.match(/href="\/provimux\/models[^"]*"/g)).toEqual([
+      'href="/provimux/models?settings=lists"',
+    ]);
   });
 
   test('asked but no list yet (a 404 from the gateway), and a list too old to count', () => {
@@ -1017,6 +1051,60 @@ describe('Models: a learned model is marked, and a subscription serving it too i
     ).toEqual(['gpt-5.5']);
     expect(initialModelsFilter(new URLSearchParams('view=learned')).view).toBe('learned');
     expect(initialModelsFilter(new URLSearchParams('view=paid')).view).toBe('paid');
+  });
+
+  test('the page: "Show" offers the view, and the bar’s one chip says how many are also paid per token', async () => {
+    await i18n.changeLanguage('en');
+    const board = (filter: ModelsFilter) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ModelsBoard, {
+            draft: startDraft({ ...readAliasState(config(), null), etag: '"t"' }),
+            locked: false,
+            busy: false,
+            routes: served(),
+            routesKnown: true,
+            routesError: null,
+            routesOffsetMs: 0,
+            lists: lists(),
+            usage: null,
+            nowMs: NOW,
+            filter,
+            onFilter: noop,
+            onCommit: async () => 'saved' as const,
+            devin: {
+              value: false,
+              readError: null,
+              logins: { enabled: 0, disabled: 0 },
+              saving: false,
+              read: async () => undefined,
+              set: async () => ({ ok: true }),
+            },
+            onRoutesChanged: noop,
+          })
+        )
+      );
+    const chips = (html: string) =>
+      [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>.*?<\/button>/gs)].map(
+        (chip) => [chip[0].replace(/<[^>]+>/g, ''), chip[1], /title="([^"]*)"/.exec(chip[0])?.[1]]
+      );
+    // Nothing needs a look and nothing is cooling down: the chip is the overlap, with what it means.
+    const all = board(EMPTY_MODELS_FILTER);
+    expect(chips(all)).toEqual([
+      [
+        '1 also paid per token',
+        'false',
+        'Models a key learned that a subscription also serves, while the key is tried first or shares the requests',
+      ],
+    ]);
+    // The view chosen (the chip pressed, "Show", or a link with ?view=paid): the select names it with its count.
+    const paid = board({ ...EMPTY_MODELS_FILTER, view: 'paid' });
+    expect(chips(paid).map((chip) => chip[1])).toEqual(['true']);
+    expect(paid).toMatch(
+      /aria-haspopup="listbox"[^>]*><span[^>]*>Also paid per token \(1\)<\/span>/
+    );
   });
 
   test("the key's priority set below the subscription's in the draft: no longer paid", () => {

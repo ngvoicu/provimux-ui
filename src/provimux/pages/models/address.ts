@@ -101,6 +101,29 @@ export function viewAddress(
   return params;
 }
 
+/**
+ * The part of the page's settings a link opens them on (`?settings=lists`: the live model lists, where
+ * Accounts sends "The switch is on Models, under its settings").
+ */
+export type ModelsSettingsPart = 'lists';
+
+/** The settings an address opens the page with; null when it names none. */
+export function settingsOf(params: URLSearchParams): ModelsSettingsPart | null {
+  return params.get('settings') === 'lists' ? 'lists' : null;
+}
+
+/** Models, with its settings open on the live model lists. */
+export const MODELS_LISTS_SETTINGS_ADDRESS = `${MODELS_PATH}?settings=lists`;
+
+/**
+ * The address once the settings are closed: everything else as it was, so a reload does not open them again.
+ */
+export function withoutSettings(current: URLSearchParams): URLSearchParams {
+  const params = new URLSearchParams(current);
+  params.delete('settings');
+  return params;
+}
+
 /** Models' excluded models, searched for one model (its name, or a pattern that takes it out). */
 export function excludedAddress(model?: string): string {
   const params = new URLSearchParams({ tab: 'excluded' });

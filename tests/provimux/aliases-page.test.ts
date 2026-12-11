@@ -135,7 +135,7 @@ describe('strings in seven languages', () => {
     for (const language of Object.keys(PROVIMUX_TRANSLATIONS)) {
       await i18n.changeLanguage(language);
       expect(i18n.t('provimux.models.lede')).not.toBe(
-        'Every model name your tools can send, and what serves it, in the order Provimux tries. Make virtual models: a name you set, with one model or several behind it. Each change is saved when you press its button.'
+        'Every model name your tools can send, and what serves it, in the order Provimux tries.'
       );
       expect(i18n.t('provimux.nav_meta.models')).not.toBe(
         'Every model name you can send, and what serves it'
