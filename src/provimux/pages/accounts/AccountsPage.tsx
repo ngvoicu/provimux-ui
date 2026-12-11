@@ -13,8 +13,7 @@ import {
   type OAuthProviderCard,
 } from '@/features/oauth/providers';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
-import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
+import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import { provimuxApi } from '../../api/provimuxApi';
 import { useProvimuxPresence } from '../../presence';
 import { useOpenInAuthFiles } from '../shared/authFilesLink';
@@ -30,23 +29,11 @@ import {
   type AccountsFilter,
   type KeyAccount,
 } from './accounts';
-import { accountsApi } from './accountsApi';
 import { AccountSheet } from './AccountSheet';
 import { AccountsBoard } from './AccountsBoard';
 import { AddAccountSheet } from './AddAccountSheet';
 import { firstStep } from './addSteps';
-import {
-  familyWithKeyAdded,
-  familyWithKeyOn,
-  familyWithKeyReplaced,
-  familyWithPriority,
-  familyWithoutKey,
-  type NewKey,
-} from './keyWrites';
-import { accountName, serviceLabel } from './labels';
-import { isChangedError, writeErrorMessage } from './writeErrors';
-import { summaryOf, type KeyDraft } from './keySettings';
-import { saveKeySettingsDraft } from './keySave';
+import { serviceLabel } from './labels';
 import { listSettingsIn } from './keyListSettings';
 import {
   accountKeyRows,
@@ -61,6 +48,7 @@ import { ReplaceKeyDialog } from './ReplaceKeyDialog';
 import { serviceById } from './services';
 import { useAccountsRead } from './useAccountsRead';
 import { useAccountSignIn } from './useAccountSignIn';
+import { useAccountWrites } from './useAccountWrites';
 import shared from '../shared/Shared.module.scss';
 import styles from './AccountsPage.module.scss';
 
@@ -225,177 +213,35 @@ export function AccountsPage() {
   }, [read, accounts, searchParams, setSearchParams]);
 
   // --- writes --------------------------------------------------------------------------------------------
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const writing = useRef(false);
-  const run = useCallback(
-    async (id: string, write: () => Promise<void>, done?: string): Promise<boolean> => {
-      // One write at a time: a key's write is conditional on the read before it.
-      if (writing.current) return false;
-      writing.current = true;
-      setBusy((prev) => new Set(prev).add(id));
-      try {
-        await write();
-        useConfigStore.getState().clearCache();
-        if (done) showNotification(done, 'success');
-        await Promise.all([load(), routes.load(), lists.load()]);
-        return true;
-      } catch (error) {
-        const changed = isChangedError(error);
-        showNotification(writeErrorMessage(t, error), changed ? 'warning' : 'error');
-        if (changed) await load();
-        return false;
-      } finally {
-        writing.current = false;
-        setBusy((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
-      }
-    },
-    [load, routes, lists, showNotification, t]
-  );
-
-  const writeKey = (account: KeyAccount, groups: (document: unknown) => unknown[]) => async () => {
-    if (!read) return;
-    await accountsApi.writeFamily(
-      account.entry.family,
-      groups(read.config.document),
-      read.config.etag
-    );
-  };
-
-  const toggle = (account: Account, on: boolean) =>
-    void run(
-      account.id,
-      account.kind === 'sub'
-        ? async () => {
-            await accountsApi.setLoginOn(
-              { name: account.fileName, authIndex: account.authIndexes[0] },
-              on
-            );
-          }
-        : writeKey(account, (doc) => familyWithKeyOn(doc, account.entry, on))
-    );
-
-  const savePriority = (account: Account, value: number) =>
-    run(
-      account.id,
-      account.kind === 'sub'
-        ? async () => {
-            await accountsApi.setLoginPriority(account.fileName, value);
-          }
-        : writeKey(account, (doc) => familyWithPriority(doc, account.entry, value)),
-      t('provimux.accounts.priority_saved', { name: accountName(t, account), value })
-    );
-
-  const remove = (account: Account) => {
-    const name = accountName(t, account);
-    showConfirmation({
-      title: t('provimux.accounts.remove_title', { name }),
-      message:
-        account.kind === 'sub'
-          ? t('provimux.accounts.remove_login')
-          : account.entry.keyIndex === null
-            ? t('provimux.accounts.remove_entry', { name: account.entryName ?? account.who })
-            : t('provimux.accounts.remove_key'),
-      confirmText: t('provimux.accounts.remove_confirm'),
-      cancelText: t('provimux.accounts.cancel'),
-      variant: 'danger',
-      onConfirm: async () => {
-        const removed = await run(
-          account.id,
-          account.kind === 'sub'
-            ? () => accountsApi.removeLogin(account.fileName)
-            : writeKey(account, (doc) => familyWithoutKey(doc, account.entry)),
-          t('provimux.accounts.removed', { name })
-        );
-        if (removed) {
-          setSheetOpen(false);
-          setOpenId(null);
-        }
-      },
-    });
-  };
-
-  const tryNow = (account: Account) => {
-    const index = account.authIndexes[0];
-    if (!index) return;
-    void run(
-      account.id,
-      async () => {
-        await accountsApi.tryLoginNow(index);
-      },
-      t('provimux.accounts.tried_now', { name: accountName(t, account) })
-    );
-  };
+  const {
+    busy,
+    toggle,
+    savePriority,
+    remove,
+    tryNow,
+    replaceKey,
+    saveKeySettings,
+    saveLoginSettings,
+    addKey,
+  } = useAccountWrites({
+    read,
+    load,
+    routes,
+    lists,
+    keyListsKnown,
+    showNotification,
+    showConfirmation,
+    t,
+    setSheetOpen,
+    setOpenId,
+    setAddOpen,
+  });
 
   const fix = (account: Account) => {
     if (account.kind === 'sub' && account.signIn) {
       startSignIn(account.signIn, account.service, account.who);
     }
     else if (account.kind === 'api') setReplacing(account);
-  };
-
-  const replaceKey = (account: KeyAccount, apiKey: string) =>
-    run(
-      account.id,
-      writeKey(account, (doc) => familyWithKeyReplaced(doc, account.entry, apiKey)),
-      t('provimux.accounts.replaced', { name: accountName(t, account) })
-    );
-
-  /** A key's settings: AI Providers' own save, then its list settings (keySave.ts). */
-  const saveKeyDraft = (draft: KeyDraft) =>
-    saveKeySettingsDraft(draft, {
-      document: read?.config.document,
-      listsShown: keyListsKnown === true,
-    });
-
-  const saveKeySettings = (account: Account, draft: KeyDraft) =>
-    run(
-      account.id,
-      () => saveKeyDraft(draft),
-      t('provimux.accounts.settings.saved', { name: accountName(t, account) })
-    );
-
-  const saveLoginSettings = (account: Account, patch: AuthFileFieldsPatch) =>
-    account.kind !== 'sub'
-      ? Promise.resolve(false)
-      : run(
-          account.id,
-          async () => {
-            await accountsApi.setLoginFields(account.fileName, patch);
-          },
-          t('provimux.accounts.settings.saved', { name: accountName(t, account) })
-        );
-
-  /** "Claude key added"; a key of a list-served service is told to pick its models, unless it listed some. */
-  const addedMessage = (serviceId: string, input: NewKey, settings: KeyDraft | null) => {
-    const service = serviceById(serviceId)?.key?.custom
-      ? (input.name ?? '').trim() || serviceLabel(t, serviceId)
-      : serviceLabel(t, serviceId);
-    const listed = settings !== null && summaryOf(settings).models > 0;
-    return (serviceId === 'openrouter' || serviceById(serviceId)?.key?.custom) && !listed
-      ? t('provimux.accounts.key_added_listed', { service })
-      : t('provimux.accounts.key_added', { service });
-  };
-
-  const addKey = async (serviceId: string, input: NewKey, settings: KeyDraft | null) => {
-    const service = serviceById(serviceId);
-    if (!service?.key || !read) return false;
-    const target = service.key;
-    const added = await run(
-      '__add__',
-      settings
-        ? () => saveKeyDraft(settings)
-        : async () => {
-            const { family, groups } = familyWithKeyAdded(read.config.document, target, input);
-            await accountsApi.writeFamily(family, groups, read.config.etag);
-          },
-      addedMessage(serviceId, input, settings)
-    );
-    if (added) setAddOpen(false);
-    return added;
   };
 
   const startAdd = (service?: string) => {
