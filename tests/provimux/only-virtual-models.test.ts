@@ -71,10 +71,10 @@ import {
 } from '@/provimux/pages/models/onlyVirtualModelsSetting';
 import {
   OnlyVirtualModelsSwitch,
-  RefusedStrip,
   type VirtualModelsState,
   type VirtualModelsWrite,
 } from '@/provimux/pages/models/OnlyVirtualModels';
+import { RefusedStrip } from '@/provimux/pages/models/OnlyVirtualModelsNotServed';
 import { onlyVirtualModelsApi, SettingRequestError } from '@/provimux/pages/models/onlyVirtualModelsApi';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';

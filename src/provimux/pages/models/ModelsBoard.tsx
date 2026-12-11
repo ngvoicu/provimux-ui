@@ -56,12 +56,11 @@ import {
   virtualModelKeys,
 } from './onlyVirtualModelsSetting';
 import {
-  NotServedSection,
   OnlyVirtualModelsSwitch,
-  RefusedStrip,
   type VirtualModelsState,
   type VirtualModelsWrite,
 } from './OnlyVirtualModels';
+import { NotServedSection, RefusedStrip } from './OnlyVirtualModelsNotServed';
 import { NameComposer } from './NameEditor';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
