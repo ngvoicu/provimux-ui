@@ -1,6 +1,7 @@
 import type { ProvimuxVirtualModelsResponse } from '../api/types';
 import { MODELS_PATH } from '../pages/models/address';
-import { switchState, thinkingBase } from '../pages/models/onlyVirtualModelsSetting';
+import { switchState } from '../pages/models/onlyVirtualModelsAnswer';
+import { thinkingBase } from '../pages/models/onlyVirtualModelsSetting';
 
 /**
  * What the Routing page says about "Serve only virtual models". Upstream's preview shows what an
