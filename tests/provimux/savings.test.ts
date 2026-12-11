@@ -11,7 +11,8 @@ import { readSavings, readSavingsUnavailable } from '../../src/provimux/api/norm
 import type { ProvimuxSavingsResponse, ProvimuxSavingsRow } from '../../src/provimux/api/types';
 import { ProvimuxPageGate } from '../../src/provimux/components/ProvimuxPageGate';
 import { useProvimuxPresence } from '../../src/provimux/presence';
-import { SavingsUnavailableView, SavingsView } from '../../src/provimux/pages/savings/SavingsPage';
+import { SavingsUnavailableView } from '../../src/provimux/pages/savings/SavingsUnavailable';
+import { SavingsView } from '../../src/provimux/pages/savings/SavingsView';
 import { trendGeometry } from '../../src/provimux/pages/savings/trend';
 import { Sparkline } from '../../src/features/dashboard/components/Sparkline';
 import {
@@ -730,7 +731,22 @@ describe('strings', () => {
           (node, part) => (node as Record<string, unknown> | undefined)?.[part],
           strings
         ) !== undefined;
-    const sources = ['SavingsPage.tsx', 'logic.ts', 'prices.ts', 'copy.ts', 'days.ts', 'format.ts']
+    const sources = [
+      'SavingsPage.tsx',
+      'SavingsUnavailable.tsx',
+      'SavingsView.tsx',
+      'SavingsHeadline.tsx',
+      'parts.tsx',
+      'SavingsValuations.tsx',
+      'SavingsCards.tsx',
+      'SavingsModelsDetails.tsx',
+      'SavingsDetails.tsx',
+      'logic.ts',
+      'prices.ts',
+      'copy.ts',
+      'days.ts',
+      'format.ts',
+    ]
       .map((file) => readFileSync(`src/provimux/pages/savings/${file}`, 'utf8'))
       .join('\n');
     const literal = [...sources.matchAll(/'(provimux\.[a-z0-9_.]+)'/g)].map((match) => match[1]);
