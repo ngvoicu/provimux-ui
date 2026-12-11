@@ -26,7 +26,7 @@ import {
 } from './onlyVirtualModelsSetting';
 import { providerName } from './labels';
 import type { RuleApplying } from './ruleApplied';
-import { formatDay } from '../savings/logic';
+import { formatDay } from '../savings/format';
 import shared from '../shared/Shared.module.scss';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';

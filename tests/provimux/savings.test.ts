@@ -16,27 +16,22 @@ import { trendGeometry } from '../../src/provimux/pages/savings/trend';
 import { Sparkline } from '../../src/features/dashboard/components/Sparkline';
 import {
   apiKeyCostOf,
-  copyAmount,
-  copyLine,
-  dayPoints,
-  dayValue,
-  floorAmount,
-  formatCompact,
-  formatDate,
-  formatDay,
-  formatRate,
-  isBaseRates,
-  isConditionalRates,
   headlineOf,
-  partValue,
-  trendValues,
   hitRateOf,
   keyLabel,
+  partValue,
+} from '../../src/provimux/pages/savings/logic';
+import {
+  isBaseRates,
+  isConditionalRates,
   savingsStates,
   unpricedModels,
   unpricedReasonsOf,
   zoneLabel,
-} from '../../src/provimux/pages/savings/logic';
+} from '../../src/provimux/pages/savings/prices';
+import { copyAmount, copyLine, floorAmount } from '../../src/provimux/pages/savings/copy';
+import { dayPoints, dayValue, trendValues } from '../../src/provimux/pages/savings/days';
+import { formatCompact, formatDate, formatDay, formatRate } from '../../src/provimux/pages/savings/format';
 import { createMiniDom } from './support/miniDom';
 
 const raw = (name: string): Record<string, unknown> =>
@@ -735,7 +730,7 @@ describe('strings', () => {
           (node, part) => (node as Record<string, unknown> | undefined)?.[part],
           strings
         ) !== undefined;
-    const sources = ['SavingsPage.tsx', 'logic.ts']
+    const sources = ['SavingsPage.tsx', 'logic.ts', 'prices.ts', 'copy.ts', 'days.ts', 'format.ts']
       .map((file) => readFileSync(`src/provimux/pages/savings/${file}`, 'utf8'))
       .join('\n');
     const literal = [...sources.matchAll(/'(provimux\.[a-z0-9_.]+)'/g)].map((match) => match[1]);
