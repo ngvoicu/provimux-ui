@@ -215,3 +215,7 @@ export const isBaseRates = (data: Pick<ProvimuxSavingsResponse, 'prices'>): bool
 /** A string key with `_base` when the answer says the rates are base. */
 export const ratesKey = (key: string, data: Pick<ProvimuxSavingsResponse, 'prices'>): string =>
   isBaseRates(data) ? `${key}_base` : key;
+
+/** A model's provider has no host in the answer; OpenRouter's own executor is named as OpenRouter. */
+export const hostOfProvider = (provider: string): string | undefined =>
+  provider === 'openrouter' ? 'openrouter.ai' : undefined;
