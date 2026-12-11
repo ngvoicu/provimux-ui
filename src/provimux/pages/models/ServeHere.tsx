@@ -14,7 +14,14 @@ import { useOpenAuthFilesOfType } from '../shared/authFilesLink';
 import type { NameItem } from './catalog';
 import { providerName } from './labels';
 import type { OtherItem } from './onlyVirtualModelsAnswer';
-import { asksFirst, excludedLines, serveImpact, writingIdOf, type ServeLine } from './serveLines';
+import {
+  asksFirst,
+  excludedLines,
+  serveImpact,
+  writingIdOf,
+  type ServeImpact,
+  type ServeLine,
+} from './serveLines';
 import page from './ModelsPage.module.scss';
 import styles from './ServeHere.module.scss';
 
@@ -55,17 +62,49 @@ function titleOf(t: TFunction, line: ServeLine): string {
 const inlineOf = (t: TFunction, line: ServeLine): string =>
   line.place ? placeInline(t, line.place) : titleOf(t, line);
 
-/** What an excluded line says: who never serves the model. */
-function excludedSentence(t: TFunction, line: ServeLine): string {
+/**
+ * What an excluded line says: who never serves the model. A key, or an OpenAI-compatible entry, that virtual models
+ * still send the model to serves it under their names (`keeping`): the line says so instead of "under any name".
+ */
+function excludedSentence(
+  t: TFunction,
+  line: ServeLine,
+  model: string,
+  keeping: readonly string[]
+): string {
   const { place } = line;
   if (place?.kind === 'logins') {
     return t('provimux.models.serve_excluded_logins', {
       service: serviceLabel(t, place.service),
     });
   }
+  if (keeping.length) {
+    return t('provimux.models.serve_excluded_own', { model, names: keeping.join(', ') });
+  }
   return place?.kind === 'key' && place.entry.keyIndex === null
     ? t('provimux.models.serve_excluded_entry')
     : t('provimux.models.serve_excluded_key');
+}
+
+/**
+ * What turning a line off asks, when no other account serves the model: on a login type the model goes under every
+ * name; on a key only under its own, while the virtual models that send it there keep doing so.
+ */
+function askSentence(t: TFunction, model: string, impact: ServeImpact): string {
+  if (impact.keeping.length) {
+    return [
+      t('provimux.models.serve_nowhere_own_name', { model }),
+      t('provimux.models.serve_keeps', { names: impact.keeping.join(', ') }),
+    ].join(' ');
+  }
+  return [
+    t('provimux.excluded.composer.preview_nowhere'),
+    impact.losing.length
+      ? t('provimux.models.serve_losing', { names: impact.losing.join(', ') })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /**
@@ -197,6 +236,11 @@ export function ServeHerePanel({
             ? pending[line.key]
             : line.status === 'on' || line.status === 'fixed';
           const impact = line.status === 'on' ? serveImpact(lines, line, serve.items) : null;
+          // An excluded key still sends the model to the virtual models that name it: the line says which.
+          const keeping =
+            line.status === 'off' && line.place?.kind === 'key'
+              ? serveImpact(lines, line, serve.items).keeping
+              : [];
           const isAsking = asking === line.key && impact !== null;
           const locked = line.status === 'pattern' || line.status === 'fixed';
           const detail = line.place ? placeDetail(t, line.place) : (line.host ?? '');
@@ -252,7 +296,7 @@ export function ServeHerePanel({
                   <p className={styles.note} data-tone="excluded">
                     <IconExcluded size={13} />
                     <span>
-                      {excludedSentence(t, line)}
+                      {excludedSentence(t, line, line.rule, keeping)}
                       {line.place?.kind === 'logins' ? (
                         <>
                           {' '}
@@ -297,6 +341,13 @@ export function ServeHerePanel({
                     </span>
                   </p>
                 ) : null}
+                {impact?.keeping.length && !isAsking ? (
+                  <p className={styles.note}>
+                    <span>
+                      {t('provimux.models.serve_keeps', { names: impact.keeping.join(', ') })}
+                    </span>
+                  </p>
+                ) : null}
                 {isAsking && impact ? (
                   <div
                     className={styles.ask}
@@ -308,18 +359,7 @@ export function ServeHerePanel({
                   >
                     <p className={styles.askText}>
                       <IconAlertTriangle size={14} />
-                      <span>
-                        {[
-                          t('provimux.excluded.composer.preview_nowhere'),
-                          impact.losing.length
-                            ? t('provimux.models.serve_losing', {
-                                names: impact.losing.join(', '),
-                              })
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                      </span>
+                      <span>{askSentence(t, name, impact)}</span>
                     </p>
                     <span className={styles.askActions}>
                       <Button variant="danger" size="sm" onClick={() => write(line, true)}>

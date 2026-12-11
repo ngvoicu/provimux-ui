@@ -107,7 +107,8 @@ export function filterAddress(
 /**
  * The address after a press that changes the view: the view named, every other parameter as it was, so a
  * reload opens the same view under the same link. With `model` (a name's "excluded" mark) it is that mark's own
- * link: Excluded, searched for that model alone.
+ * link: Excluded, searched for that model alone. Leaving such a link for another view keeps its search, which
+ * the page still shows: the model becomes the address's `q` (unless it has one, which is the search shown).
  */
 export function viewAddress(
   current: URLSearchParams,
@@ -118,7 +119,9 @@ export function viewAddress(
     return new URLSearchParams({ tab: 'excluded', model: model.trim() });
   }
   const params = new URLSearchParams(current);
+  const searched = params.get('model')?.trim();
   params.delete('model');
+  if (searched && !params.get('q')?.trim()) params.set('q', searched);
   params.set('tab', view);
   return params;
 }
@@ -133,6 +136,9 @@ export type ModelsSettingsPart = 'lists';
 export function settingsOf(params: URLSearchParams): ModelsSettingsPart | null {
   return params.get('settings') === 'lists' ? 'lists' : null;
 }
+
+/** Models on Provider models: the System page's "every model your accounts serve" (proposal 4). */
+export const MODELS_PROVIDER_ADDRESS = `${MODELS_PATH}?tab=provider`;
 
 /** Models, with its settings open on the live model lists. */
 export const MODELS_LISTS_SETTINGS_ADDRESS = `${MODELS_PATH}?settings=lists`;

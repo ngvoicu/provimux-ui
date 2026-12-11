@@ -40,6 +40,8 @@ export interface ModelsBodyProps {
   routesError: string | null;
   routesOffsetMs: number;
   lists: ProvimuxModelListsResponse | null;
+  /** `lists` is an earlier answer: the latest read of the lists failed. Nothing is decided from it. */
+  listsStale?: boolean;
   /** The model lists have not answered yet: what a key learned is not known. */
   listsReading?: boolean;
   usage: Record<string, number> | null;
@@ -52,8 +54,12 @@ export interface ModelsBodyProps {
   onCommit: Commit;
   /** The virtual model sheet holds edits (or no longer does). */
   onSheetDirty?: (dirty: boolean) => void;
+  /** "Exclude a model" holds a model typed or a place chosen (or no longer does). */
+  onExcludeDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
+  /** The settings sheet wrote the configuration: the page reads it again (its tag moved). */
+  onConfigWritten?: () => void;
   /** The load error's retry. */
   onRetry: () => void;
   onDismiss: (key: number) => void;
@@ -146,6 +152,7 @@ export function ModelsBody(props: ModelsBodyProps) {
             routesError={props.routesError}
             routesOffsetMs={props.routesOffsetMs}
             lists={props.lists}
+            listsStale={props.listsStale}
             listsReading={props.listsReading}
             usage={props.usage}
             details={props.details}
@@ -154,8 +161,10 @@ export function ModelsBody(props: ModelsBodyProps) {
             onFilter={props.onFilter}
             onCommit={props.onCommit}
             onSheetDirty={props.onSheetDirty}
+            onExcludeDirty={props.onExcludeDirty}
             devin={props.devin}
             onRoutesChanged={props.onRoutesChanged}
+            onConfigWritten={props.onConfigWritten}
             compatibleExclusions={props.compatibleExclusions === true}
             dirty={isDirty(page)}
             writing={props.writing ?? null}

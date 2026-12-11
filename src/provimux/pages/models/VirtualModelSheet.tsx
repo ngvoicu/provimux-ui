@@ -153,6 +153,21 @@ export function VirtualModelSheet(props: VirtualModelSheetProps) {
         };
       case 'conflict':
         return { tone: 'warn', text: t('provimux.models.name_conflict') };
+      case 'rename': {
+        const accounts = view.name.entries.map((entry) => sourceName(t, entry)).join(', ');
+        return {
+          tone: 'warn',
+          text:
+            view.name.why === 'prefixed'
+              ? view.name.suggestion
+                ? t('provimux.models.name_rename_prefixed', {
+                    accounts,
+                    suggestion: view.name.suggestion,
+                  })
+                : t('provimux.models.name_rename_prefixed_plain', { accounts })
+              : t('provimux.models.name_rename_taken', { accounts, name: view.target }),
+        };
+      }
       case 'empty':
         return { tone: 'warn', text: t('provimux.models.name_empty') };
       default:
@@ -172,7 +187,9 @@ export function VirtualModelSheet(props: VirtualModelSheetProps) {
           : view.block === 'models' || (view.block === 'unchanged' && creating)
             ? t('provimux.models.sheet_why_models')
             : view.block === 'conflict'
-              ? t('provimux.models.name_conflict')
+              ? view.name.kind === 'rename'
+                ? t('provimux.models.sheet_why_rename')
+                : t('provimux.models.name_conflict')
               : view.block === 'unchanged'
                 ? t('provimux.models.sheet_why_unchanged')
                 : null;

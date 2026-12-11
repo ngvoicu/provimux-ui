@@ -14,6 +14,11 @@ export interface ResourceState<T> {
   error: string | null;
   /** The raw failure object from the last failed load, when callers need status/body details (e.g. HTTP 503). */
   rawError: unknown;
+  /**
+   * `data` is an earlier answer: the latest load failed (not with a 404, which drops the data). A page that must
+   * not act on what is no longer known (a write decided from it) reads `data` only while this is false.
+   */
+  stale: boolean;
   loading: boolean;
   /** Server clock minus browser clock, from the last answer. */
   offsetMs: number;
@@ -45,6 +50,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
     data: null,
     error: null,
     rawError: null,
+    stale: false,
     loading: true,
     offsetMs: 0,
     loadedAt: null,
@@ -69,6 +75,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
         data,
         error: null,
         rawError: null,
+        stale: false,
         loading: false,
         offsetMs: clockOffset(data.observed_at, receivedAt),
         loadedAt: receivedAt,
@@ -84,6 +91,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
           data: null,
           error: null,
           rawError: null,
+          stale: false,
           loading: false,
         }));
       } else {
@@ -92,6 +100,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
           loading: false,
           error: getErrorMessage(error),
           rawError: error,
+          stale: prev.data !== null,
         }));
       }
       return { ok: false, error };
@@ -105,6 +114,7 @@ export function useProvimuxResource<T extends { observed_at: string | null }>(
         data: null,
         error: null,
         rawError: null,
+        stale: false,
         loading: false,
         offsetMs: 0,
         loadedAt: null,

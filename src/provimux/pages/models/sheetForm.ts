@@ -24,7 +24,9 @@ import type {
 import { nameKey, type NameItem, type RouteLine, type SetNames } from './catalog';
 import { buildNames } from './catalogBuild';
 import {
+  UNNAMED,
   addToName,
+  aliasRowsOf,
   candidatesFor,
   firstRowKeys,
   listlessKeys,
@@ -35,6 +37,7 @@ import {
   type Candidate,
   type PickableModels,
 } from './catalogEdits';
+import { rank } from './catalogLines';
 import { droppedBySave } from './onlyVirtualModelsAnswer';
 
 // --- what opens it, and what it holds ---------------------------------------------------------------------
@@ -154,6 +157,11 @@ export interface SheetReads {
   others?: readonly ProvimuxOtherModel[] | null;
   /** What each API key offers beyond its rows that can go behind a virtual model (the gate). */
   pickable?: PickableModels | null;
+  /**
+   * What each API key is known to serve by itself (`offeredOf`): names its rows must not take (rule 2). Wider
+   * than `pickable`, and read even from a list answer a later read could not renew.
+   */
+  offered?: PickableModels | null;
   lists?: ProvimuxModelListsResponse | null;
   nowMs: number;
   setNames?: SetNames;
@@ -165,15 +173,10 @@ export interface SheetReads {
  * model is that alone.
  */
 export function sheetDraft(draft: AliasDraft, state: SheetState, reads: SheetReads): AliasDraft {
-  let next = draft;
   if (state.mode === 'edit' && state.key !== null && state.removing) {
-    return removeName(next, state.key);
+    return removeName(draft, state.key);
   }
-  // A name typed that exists already shows its routes too: they take the same edits as in "Edit".
-  for (const [rowId, patch] of Object.entries(state.options)) {
-    next = changeRow(next, rowId, patch);
-  }
-  for (const rowId of state.removed) next = removeRow(next, rowId);
+  let next = memberEdits(draft, state);
   if (state.mode === 'edit' && state.key !== null) {
     next = renameName(next, state.key, state.name);
   }
@@ -185,7 +188,8 @@ export function sheetDraft(draft: AliasDraft, state: SheetState, reads: SheetRea
         reads.routes,
         nameKey(target),
         reads.others,
-        reads.pickable
+        reads.pickable,
+        reads.offered
       ).find((c) => c.key === key);
       if (candidate) next = addToName(next, candidate, target);
     }
@@ -194,6 +198,81 @@ export function sheetDraft(draft: AliasDraft, state: SheetState, reads: SheetRea
     next = setKeyPriority(next, entryId, value);
   }
   return next;
+}
+
+/** The members' options and the rows taken out: the edits a rename and the ticked models come after. */
+function memberEdits(draft: AliasDraft, state: SheetState): AliasDraft {
+  let next = draft;
+  // A name typed that exists already shows its routes too: they take the same edits as in "Edit".
+  for (const [rowId, patch] of Object.entries(state.options)) {
+    next = changeRow(next, rowId, patch);
+  }
+  for (const rowId of state.removed) next = removeRow(next, rowId);
+  return next;
+}
+
+/** A row a rename gives the new name, where its account cannot take it. */
+export interface RenameConflict {
+  row: AliasRow;
+  entry: AliasEntry;
+  /**
+   * `taken`: the account answers the new name with another model already, or (a key) serves a model of that
+   * name by itself (rule 2); `prefixed`: the key's prefix is forced, and the new name does not start with it.
+   */
+  why: 'taken' | 'prefixed';
+}
+
+/**
+ * Edit: the members a rename cannot take along. A rename gives every alias row of the name the new name, so
+ * each is checked as a model ticked under the new name is (`candidatesFor`), on the draft as it is before the
+ * rename: a key whose prefix is forced and that the name does not start with; another row of the account that
+ * answers the name with another model; a model the same key serves by itself under that name (rule 2, without
+ * case). None while the name is unchanged, empty, or the virtual model is being removed.
+ */
+export function renameConflicts(
+  draft: AliasDraft,
+  state: SheetState,
+  reads: SheetReads
+): RenameConflict[] {
+  const target = state.name.trim();
+  if (state.mode !== 'edit' || state.key === null || state.removing) return [];
+  if (!target || nameKey(target) === state.key) return [];
+  const before = memberEdits(draft, state);
+  const members = aliasRowsOf(before, state.key);
+  if (!members.length) return [];
+  const candidates = candidatesFor(
+    before,
+    reads.routes,
+    nameKey(target),
+    reads.others,
+    reads.pickable,
+    reads.offered
+  );
+  const entries = new Map(draftEntries(before).map((entry) => [entry.id, entry]));
+  return members.flatMap((row) => {
+    const entry = entries.get(row.entryId);
+    const why = candidates.find(
+      (candidate) => candidate.entryId === row.entryId && candidate.upstream === row.upstream.trim()
+    )?.blocked;
+    return entry && (why === 'taken' || why === 'prefixed') ? [{ row, entry, why }] : [];
+  });
+}
+
+/**
+ * The name's item in the order. Before a name is typed the models are shown under a stand-in (`UNNAMED`), which a
+ * key whose prefix is forced serves as `<prefix>/` it: those lines are the stand-in's too.
+ */
+function itemOf(names: readonly NameItem[], key: string, servedKnown: boolean): NameItem | null {
+  if (key !== UNNAMED) return names.find((name) => name.key === key) ?? null;
+  const found = names.filter((name) => name.key === key || name.key.endsWith(`/${UNNAMED}`));
+  if (found.length < 2) return found[0] ?? null;
+  return {
+    ...found[0],
+    lines: rank(
+      found.flatMap((name) => name.lines),
+      servedKnown
+    ),
+  };
 }
 
 // --- what it draws -------------------------------------------------------------------------------------------
@@ -260,6 +339,17 @@ export type NameFeedback =
   | { kind: 'exists'; name: string }
   /** Ticked models cannot go under it. */
   | { kind: 'conflict'; count: number }
+  /**
+   * Edit: accounts of the name cannot take the new name (`renameConflicts`): they answer it with another model
+   * or serve a model of that name by itself (`taken`), or their prefix is forced and the name lacks it
+   * (`prefixed`; `suggestion` is the name with the first such key's prefix).
+   */
+  | {
+      kind: 'rename';
+      why: 'taken' | 'prefixed';
+      entries: AliasEntry[];
+      suggestion: string | null;
+    }
   /** Edit: the name field is empty. */
   | { kind: 'empty' };
 
@@ -278,8 +368,14 @@ export interface SheetView {
   working: AliasDraft;
   /** The name the models go under, as typed (trimmed). */
   target: string;
-  /** The name can be renamed and removed here: an alias row gives it. */
+  /**
+   * The name can be renamed and removed here: an alias row gives it. Decided by the name the sheet was opened on,
+   * never by what is typed or ticked since: a provider model's name stays fixed when a model is ticked under it,
+   * and a virtual model's stays editable when its model's own name is typed.
+   */
   aliased: boolean;
+  /** Edit: members that cannot take the new name; the save waits while there is one. */
+  renameConflicts: RenameConflict[];
   /** Edit: routes that serve the name as a model's own name keep it through a rename. */
   keepsName: boolean;
   order: OrderRow[];
@@ -301,9 +397,6 @@ const wordsOf = (name: string) =>
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((word) => word.length >= 3 && !/^\d+$/.test(word));
-
-/** Stands in for a name not typed yet, so the ticked models can be shown in their order. Never saved. */
-const UNNAMED = '￿pmx-unnamed';
 
 /** How many logins of each login type the proxy reports (served or held back). */
 function loginCounts(reads: SheetReads): Map<string, number> {
@@ -351,7 +444,7 @@ export function sheetView(
     nowMs: reads.nowMs,
     setNames: reads.setNames,
   });
-  const item: NameItem | null = names.find((name) => name.key === listKey) ?? null;
+  const item = itemOf(names, listKey, reads.routes !== null);
   // Edit: what stays under the name as read whatever the field says (a rename moves the alias rows alone).
   const stays =
     state.mode === 'edit' && state.key !== null
@@ -408,7 +501,14 @@ export function sheetView(
 
   // The models, by account. What is under the name is ticked; a row the sheet took out can be ticked back.
   const hints = wordsOf(target);
-  const candidates = candidatesFor(shown, reads.routes, shownKey, reads.others, reads.pickable);
+  const candidates = candidatesFor(
+    shown,
+    reads.routes,
+    shownKey,
+    reads.others,
+    reads.pickable,
+    reads.offered
+  );
   const lineOf = (candidate: Candidate) =>
     (item?.lines ?? []).find(
       (line) =>
@@ -474,6 +574,17 @@ export function sheetView(
 
   const conflicts = groups.flatMap((group) => group.items).filter((pick) => pick.conflict).length;
   const renamed = state.mode === 'edit' && target !== '' && nameKey(target) !== state.key;
+  const renameBlocks = renameConflicts(draft, state, reads);
+  const renameWhy = renameBlocks.some((block) => block.why === 'prefixed') ? 'prefixed' : 'taken';
+  const renameEntries = [
+    ...new Map(
+      renameBlocks
+        .filter((block) => block.why === renameWhy)
+        .map((block) => [block.entry.id, block.entry])
+    ).values(),
+  ];
+  const prefixOf = (entry: AliasEntry | undefined) =>
+    entry?.store === 'api-key' ? (entry.prefix?.trim() ?? '') : '';
   const name: NameFeedback =
     target === ''
       ? state.mode === 'edit'
@@ -481,11 +592,21 @@ export function sheetView(
         : { kind: 'hint' }
       : conflicts > 0
         ? { kind: 'conflict', count: conflicts }
-        : (state.mode === 'create' || renamed) && page.existing.has(nameKey(target))
-          ? { kind: 'exists', name: target }
-          : state.mode === 'create' || renamed
-            ? { kind: 'free' }
-            : { kind: 'hint' };
+        : renameBlocks.length > 0
+          ? {
+              kind: 'rename',
+              why: renameWhy,
+              entries: renameEntries,
+              suggestion:
+                renameWhy === 'prefixed' && prefixOf(renameEntries[0])
+                  ? `${prefixOf(renameEntries[0])}/${target}`
+                  : null,
+            }
+          : (state.mode === 'create' || renamed) && page.existing.has(nameKey(target))
+            ? { kind: 'exists', name: target }
+            : state.mode === 'create' || renamed
+              ? { kind: 'free' }
+              : { kind: 'hint' };
 
   const issues = rowIssues(working);
   const blockedIds = new Set(blockedEntries(working));
@@ -503,7 +624,7 @@ export function sheetView(
     ? null
     : target === ''
       ? 'name'
-      : conflicts > 0
+      : conflicts > 0 || renameBlocks.length > 0
         ? 'conflict'
         : state.mode === 'create' && members === 0
           ? 'models'
@@ -513,11 +634,14 @@ export function sheetView(
               ? 'unchanged'
               : null;
 
-  const aliased = item?.aliased ?? false;
+  // Whether the name can be renamed: from the name the sheet was opened on, never from the edits since.
+  const aliased =
+    state.mode === 'edit' && state.key !== null ? aliasRowsOf(draft, state.key).length > 0 : true;
   return {
     working,
     target,
-    aliased: state.mode === 'edit' ? aliased : true,
+    aliased,
+    renameConflicts: renameBlocks,
     keepsName:
       aliased &&
       stays.some(

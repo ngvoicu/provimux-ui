@@ -435,7 +435,11 @@ describe('what turning a line off takes away', () => {
   test('the only account that serves the model asks first; one of two does not', () => {
     const r = read();
     const [gemini] = linesOf(r, 'gemini-2.5-pro');
-    expect(serveImpact([gemini], gemini, r.items)).toEqual({ nowhere: true, losing: [] });
+    expect(serveImpact([gemini], gemini, r.items)).toEqual({
+      nowhere: true,
+      losing: [],
+      keeping: [],
+    });
     expect(asksFirst(serveImpact([gemini], gemini, r.items))).toBe(true);
 
     const sonnet = linesOf(r, 'claude-sonnet-5-5');
@@ -469,7 +473,11 @@ describe('what turning a line off takes away', () => {
     expect(serveImpact(sonnet, sonnet[1], r.items).losing).toEqual([]);
     // Devin's own `swe-2` is behind `swe`, and it is the only account of the model.
     const [swe] = linesOf(r, 'swe-2');
-    expect(serveImpact([swe], swe, r.items)).toEqual({ nowhere: true, losing: ['swe'] });
+    expect(serveImpact([swe], swe, r.items)).toEqual({
+      nowhere: true,
+      losing: ['swe'],
+      keeping: [],
+    });
   });
 });
 
@@ -723,6 +731,125 @@ describe('an open provider row', () => {
     );
     expect(switchesOf(html).map((s) => [s.checked, s.disabled])).toEqual([[true, true]]);
     expect(textOf(html)).toContain('This entry has no exclusions on this server');
+  });
+});
+
+// --- an API key's model that a virtual model sends there: the exclusion stops its own name only --------------
+
+/**
+ * The owner's Claude API key with `{ name: claude-haiku-5-5 }` beside `{ name: claude-haiku-5-5, alias: haiku }`: the
+ * key serves the model under its own name and as `haiku`. The gateway builds the alias row as the model `haiku`
+ * sent upstream as claude-haiku-5-5, and matches an exclusion against that name (service_models.go): excluding
+ * claude-haiku-5-5 on the key stops only its own name, and `haiku` keeps sending it there.
+ */
+function keyWithBareAndAlias(excluded: string[] = []) {
+  const doc = ownerDoc(excluded.length ? { keys: { claude: excluded } } : {});
+  const claude = (doc['api-keys'] as Record<string, Array<Doc & { keys: Doc[] }>>).claude;
+  claude[0].keys[0].models = [
+    { name: 'claude-opus-5-5' },
+    { name: 'claude-sonnet-5-5' },
+    { name: 'claude-haiku-5-5' },
+    { name: 'claude-haiku-5-5', alias: 'haiku' },
+  ];
+  // The key's own route for claude-haiku-5-5, beside the subscription's (gone once it is excluded).
+  const routes = ownerRoutes();
+  const haiku = routes.models.find((model) => model.id === 'haiku')!.routes[0];
+  const served = {
+    ...routes,
+    models: routes.models.map((model) =>
+      model.id === 'claude-haiku-5-5' && !excluded.length
+        ? { ...model, routes: [...model.routes, { ...haiku }] }
+        : model
+    ),
+  };
+  return read(doc, { routes: served });
+}
+
+describe('an API key whose model a virtual model sends there: Serve here says what it really stops', () => {
+  test('the key keeps the virtual models (keeping), a subscription loses them (losing)', () => {
+    const r = keyWithBareAndAlias();
+    const lines = linesOf(r, 'claude-haiku-5-5');
+    const key = lines.find((line) => line.key === 'claude/0/0')!;
+    expect(serveImpact(lines, key, r.items)).toEqual({
+      nowhere: false,
+      losing: [],
+      keeping: ['haiku'],
+    });
+    // A subscription's exclusion runs before its logins' names: its virtual models do lose it.
+    const sonnet = linesOf(r, 'claude-sonnet-5-5');
+    expect(serveImpact(sonnet, sonnet[0], r.items)).toMatchObject({
+      losing: ['sonnet'],
+      keeping: [],
+    });
+  });
+
+  test('on: the key’s line never says haiku loses it, and says it still serves it as haiku', async () => {
+    await i18n.changeLanguage('en');
+    const r = keyWithBareAndAlias();
+    const text = textOf(cardOf(r, 'claude-haiku-5-5'));
+    expect(text).toContain(
+      'Turning it off only stops this account serving it under its own name: the account still serves it as haiku. To stop that too, take this account out of haiku with Edit.'
+    );
+    expect(text).not.toContain('takes this account from haiku');
+    expect(text).not.toContain('under any name');
+  });
+
+  test('the last account by its own name: it asks, and says the key still serves it as haiku', async () => {
+    await i18n.changeLanguage('en');
+    const r = keyWithBareAndAlias();
+    // The subscription excludes it already: the key is the last account serving it under its own name.
+    const lines = linesOf(r, 'claude-haiku-5-5').filter((line) => line.key === 'claude/0/0');
+    const html = renderToStaticMarkup(
+      createElement(ServeHerePanel, {
+        name: 'claude-haiku-5-5',
+        lines,
+        serve: serveOf(r),
+        asking: lines[0].key,
+      })
+    );
+    const text = textOf(html);
+    expect(text).toContain(
+      'No other account serves it under its own name now: a request for claude-haiku-5-5 will find no account. Turning it off only stops this account serving it under its own name: the account still serves it as haiku.'
+    );
+    expect(text).not.toContain('it will be served nowhere');
+    expect(text).not.toContain('takes this account from');
+  });
+
+  test('excluded: the dimmed line says the key still serves it as haiku, never "under any name"', async () => {
+    await i18n.changeLanguage('en');
+    const r = keyWithBareAndAlias(['claude-haiku-5-5']);
+    const html = cardOf(r, 'claude-haiku-5-5');
+    const text = textOf(html);
+    expect(text).toContain(
+      'Excluded under its own name only: this account no longer serves claude-haiku-5-5 as itself, but still serves it as haiku. To stop that too, take this account out of haiku with Edit.'
+    );
+    expect(text).not.toContain('this key never serves it, under any name');
+    // The write is the key's own list, the model alone, as before.
+    const line = linesOf(r, 'claude-haiku-5-5').find((l) => l.key === 'claude/0/0')!;
+    expect([line.status, line.rule]).toEqual(['off', 'claude-haiku-5-5']);
+  });
+
+  test('a subscription keeps its warning: excluding its model takes the account from its virtual models', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const lines = linesOf(r, 'swe-2');
+    const text = textOf(
+      renderToStaticMarkup(
+        createElement(ServeHerePanel, {
+          name: 'swe-2',
+          lines,
+          serve: serveOf(r),
+          asking: lines[0].key,
+        })
+      )
+    );
+    expect(text).toContain(
+      'No other account serves it now: it will be served nowhere. Turning it off also takes this account from swe.'
+    );
+    const off = read(ownerDoc({ logins: { claude: ['claude-sonnet-5-5'] } }));
+    expect(textOf(cardOf(off, 'claude-sonnet-5-5'))).toContain(
+      'Excluded: no Claude subscription serves it, under any name'
+    );
   });
 });
 

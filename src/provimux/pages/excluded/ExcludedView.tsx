@@ -1,8 +1,10 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Sheet } from '@/components/ui/Sheet/Sheet';
+import { useNotificationStore } from '@/stores';
 import {
   IconAlertTriangle,
   IconInfo,
@@ -70,6 +72,8 @@ export interface ExcludedViewProps {
    * it, and draws no search of its own. Without it the view filters itself (`filter`, `onFilter`).
    */
   pageFilter?: PageFilter;
+  /** "Exclude a model" holds a model typed or a place chosen (or no longer does): the page asks before leaving. */
+  onDirty?: (dirty: boolean) => void;
 }
 
 /** What Models' page-wide search and filters leave of this view. */
@@ -98,8 +102,44 @@ const UNREAD_SHOWN = 3;
 export function ExcludedView(props: ExcludedViewProps) {
   const { t } = useTranslation();
   const { state, locked, dirty, writing, routes, filter, onFilter } = props;
-  const [adding, setAdding] = useState<{ model: string } | null>(null);
+  // "Exclude a model", in its sheet: what it was opened with. It stays mounted while it slides out.
+  const [adding, setAdding] = useState<{ model: string; serial: number; open: boolean } | null>(
+    null
+  );
+  const [composerDirty, setComposerDirty] = useState(false);
   const openAuthFiles = useOpenAuthFilesOfType();
+  const showConfirmation = useNotificationStore((store) => store.showConfirmation);
+  const addingOpen = adding?.open === true;
+  const { onDirty } = props;
+  useEffect(() => {
+    onDirty?.(addingOpen && composerDirty);
+  }, [addingOpen, composerDirty, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
+  // Each close is the same function from one render to the next: a sliding Sheet starts over on a new one.
+  const closeAdding = useCallback(
+    () => setAdding((prev) => (prev ? { ...prev, open: false } : prev)),
+    []
+  );
+  // A model typed, or a place chosen, is the owner's: closing asks before it is dropped, as the virtual model
+  // sheet does. A write on its way cannot be closed over.
+  const writingNew = writing === 'new';
+  const confirmDiscard = useCallback(
+    (): Promise<boolean> =>
+      addingOpen && composerDirty && !writingNew
+        ? new Promise((resolve) =>
+            showConfirmation({
+              title: t('providersPage.unsavedChanges.title'),
+              message: t('providersPage.unsavedChanges.message'),
+              variant: 'danger',
+              confirmText: t('providersPage.unsavedChanges.discard'),
+              cancelText: t('providersPage.unsavedChanges.keepEditing'),
+              onConfirm: () => resolve(true),
+              onCancel: () => resolve(false),
+            })
+          )
+        : Promise.resolve(true),
+    [addingOpen, composerDirty, showConfirmation, t, writingNew]
+  );
 
   const compatibleExclusions = props.compatible === true;
   const read = useMemo(
@@ -146,7 +186,12 @@ export function ExcludedView(props: ExcludedViewProps) {
 
   const startAdding = () => {
     const query = (page ? page.query : filter.query).trim();
-    setAdding({ model: query && !/\s/.test(query) ? query : '' });
+    setComposerDirty(false);
+    setAdding((prev) => ({
+      model: query && !/\s/.test(query) ? query : '',
+      serial: (prev?.serial ?? 0) + 1,
+      open: true,
+    }));
   };
 
   const chips = (
@@ -236,7 +281,8 @@ export function ExcludedView(props: ExcludedViewProps) {
           size="sm"
           className={styles.withIcon}
           onClick={startAdding}
-          disabled={blocked || adding !== null}
+          disabled={blocked}
+          aria-haspopup="dialog"
         >
           <IconPlus size={14} />
           {t('provimux.excluded.add')}
@@ -244,22 +290,34 @@ export function ExcludedView(props: ExcludedViewProps) {
       </div>
 
       {adding ? (
-        <ExclusionComposer
-          places={read.places}
-          routes={routes}
-          initialModel={adding.model}
-          initialService={filter.service === 'all' ? null : filter.service}
-          locked={blocked}
-          writing={writing === 'new'}
-          onCancel={() => setAdding(null)}
-          onSubmit={async (change, words) => {
-            const done = await props.onWrite({ change, ...words }, 'new');
-            if (done) setAdding(null);
-          }}
-        />
+        // The form opens in a sheet (models-page.md 6.2), which gives focus back to what opened it once closed.
+        <Sheet
+          open={adding.open}
+          onClose={closeAdding}
+          title={t('provimux.excluded.composer.title')}
+          closeDisabled={writingNew}
+          confirmClose={confirmDiscard}
+        >
+          <ExclusionComposer
+            key={adding.serial}
+            heading={false}
+            places={read.places}
+            routes={routes}
+            initialModel={adding.model}
+            initialService={filter.service === 'all' ? null : filter.service}
+            locked={blocked}
+            writing={writingNew}
+            onDirty={setComposerDirty}
+            onCancel={() => void confirmDiscard().then((ok) => (ok ? closeAdding() : undefined))}
+            onSubmit={async (change, words) => {
+              const done = await props.onWrite({ change, ...words }, 'new');
+              if (done) closeAdding();
+            }}
+          />
+        </Sheet>
       ) : null}
 
-      {items.length === 0 && !adding && !(page && narrowed) ? (
+      {items.length === 0 && !(page && narrowed) ? (
         <EmptyState
           title={t('provimux.excluded.empty_title')}
           description={t('provimux.excluded.empty_text')}
@@ -269,6 +327,7 @@ export function ExcludedView(props: ExcludedViewProps) {
               className={styles.withIcon}
               onClick={startAdding}
               disabled={blocked}
+              aria-haspopup="dialog"
             >
               <IconPlus size={14} />
               {t('provimux.excluded.add')}

@@ -580,7 +580,7 @@ describe('the view', () => {
     await i18n.changeLanguage('en');
     const html = renderView(stateOf(config()), null, true);
     expect(textOf(html)).toContain('A change to your virtual models is being saved.');
-    expect(html).toMatch(/disabled=""><span><svg[^]*?<\/svg>Exclude a model/);
+    expect(html).toMatch(/disabled=""[^>]*><span><svg[^]*?<\/svg>Exclude a model/);
     expect(textOf(html)).toContain('Whether another account still serves it isn');
     const empty = config();
     delete (empty.oauth as Doc)['excluded-models'];

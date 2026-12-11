@@ -2,14 +2,14 @@ import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { MODELS_PATH } from '../pages/models/address';
+import { MODELS_PROVIDER_ADDRESS } from '../pages/models/address';
 import { IconModelRoutes } from './ProvimuxIcons';
 
 /**
  * The System page's "Available models" card, upstream's, is hidden by the theme (theme/_system.scss): the Models
  * page lists every model, with its routes, names and exclusions, and its "Refresh lists now" (or, with live lists
  * off, "Sync model catalog") sends the catalog update the card's button sent. In its place, one line linking to
- * Models.
+ * Models, on its Provider models view: the card listed the models the accounts serve.
  *
  * SystemPage.tsx is not edited: this renders from Provimux's seam in its Quick links card (ProvimuxLinks), and puts
  * the line right after the hidden card, in the page's own column of cards, through a portal. When the page no
@@ -49,7 +49,8 @@ export function ProvimuxSystemModels() {
   );
 }
 
-function ModelsLine() {
+/** The line itself: what Models holds, and the link to its Provider models view. */
+export function ModelsLine() {
   const { t } = useTranslation();
   return (
     <p className="pmx-system-models-line">
@@ -58,7 +59,7 @@ function ModelsLine() {
       </span>
       <span>
         {t('provimux.system.models_line')}{' '}
-        <Link to={MODELS_PATH} className="pmx-system-models-link">
+        <Link to={MODELS_PROVIDER_ADDRESS} className="pmx-system-models-link">
           {t('provimux.system.models_link')}
         </Link>
       </span>

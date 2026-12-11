@@ -50,6 +50,39 @@ export function clientNames(
 }
 
 /**
+ * The name to write in an entry's row so that clients reach it under `name`: the inverse of `clientNames`, worked
+ * out once for every write and every check (`applyModelPrefixes` in the gateway). A login's row, and a key without
+ * a prefix or whose prefix is not forced, takes the name as it is. A key whose prefix is forced serves its rows
+ * only as `<prefix>/<name>` (the prefix alone excepted): `team/opus` is written `opus`, and a name without the
+ * prefix cannot be served by that key at all (null).
+ */
+export function servedAlias(
+  name: string,
+  entry: AliasEntry,
+  forceModelPrefix: boolean
+): string | null {
+  const target = name.trim();
+  if (!target || entry.store === 'login') return target;
+  const prefix = entry.prefix?.trim();
+  if (!prefix || !forceModelPrefix || target === prefix) return target;
+  const lead = `${prefix}/`;
+  return target.startsWith(lead) && target.length > lead.length ? target.slice(lead.length) : null;
+}
+
+/**
+ * Whether a row's own name (its alias, else its model) is not among the names it is served under: a key whose
+ * prefix is forced serves `opus` only as `team/opus`. The names it is listed under are then the prefixed ones.
+ */
+export const servedOnlyPrefixed = (
+  row: Pick<AliasRow, 'alias' | 'upstream'>,
+  entry: AliasEntry,
+  forceModelPrefix: boolean
+): boolean => {
+  const own = nameKey(row.alias ?? row.upstream);
+  return !clientNames(row, entry, forceModelPrefix).some((name) => nameKey(name) === own);
+};
+
+/**
  * 4.4: whether the base state accounts for a route of a name: it has a row answering under that name in
  * the route's entry (API key: the entry whose `authIndexes` include the route's index; login: the channel
  * of the route's provider).

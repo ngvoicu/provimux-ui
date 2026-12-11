@@ -327,12 +327,20 @@ export interface PickableKey {
   hasRows: boolean;
   /** An OpenAI-compatible entry: without rows it serves its service's whole list, so a row only adds. */
   compatible: boolean;
-  /** A Gemini key's own list setting, to read its `logins` row as a key's; null for every other family. */
-  gemini: { fixed: boolean } | null;
+  /**
+   * A Gemini key, as the configuration read now says: its own list setting (`fixed-models`, to read its `logins`
+   * row as a key's), and whether it talks to Google's own host (no base URL, or Google's). null for every other
+   * family.
+   */
+  gemini: { fixed: boolean; googleHost: boolean } | null;
 }
 
 /** The reads the gate works from: all of them the Models page already holds. */
 export interface PickableReads {
+  /**
+   * GET /provimux/model-lists, only as its latest read answered it: a page whose last read of the lists failed
+   * passes null, never the answer before (it may describe a configuration that is gone).
+   */
   lists: Pick<ProvimuxModelListsResponse, 'keys' | 'logins' | 'options'> | null;
   routes: Pick<ProvimuxModelRoutesResponse, 'models'> | null;
   /** The models the gateway holds back (`others` of GET /provimux/virtual-models), each with who offers it. */
@@ -342,7 +350,15 @@ export interface PickableReads {
   }> | null;
   /** The server's now: a list a day old counts as failing. */
   nowMs: number;
+  /**
+   * `models.live-lists` in the configuration read now (unset is on). false: no key without rows is offered
+   * anything, whatever the lists say. Not given: the lists' own `options.live_lists` decides alone.
+   */
+  liveListsOn?: boolean | null;
 }
+
+/** Google's own host for a Gemini key: where its own list is read (key-model-lists.md 4). */
+export const GOOGLE_GEMINI_HOST = 'generativelanguage.googleapis.com';
 
 /** A name without the key's prefix (`team/gemini-3-pro` is `gemini-3-pro`): ids are given before the prefix. */
 const unprefixed = (name: string, prefix: string | null): string => {
@@ -369,6 +385,11 @@ const withLevel = (name: string): boolean => name.endsWith(')') && name.includes
  * - every other key without rows (Claude, Codex, xAI, Meta, a Gemini key with its own address, Interactions,
  *   Vertex), a key set to a fixed list, live lists off, and a server without key lists: nothing. Its first row
  *   would leave it with that row alone.
+ *
+ * A first row is checked twice: against the lists (a list held, in use and healthy, in the lists' latest
+ * answer), and against the configuration read now, which the lists may lag behind: the key is a Gemini key on
+ * Google's own host, not set to a fixed list, and `models.live-lists` is not off. A key that is not so now is
+ * offered nothing, whatever an older answer of the lists said of it.
  */
 export function pickableModels(
   keys: readonly PickableKey[],
@@ -382,42 +403,84 @@ export function pickableModels(
     const state = keyListState(row, reads.nowMs);
     return state.kind === 'live' && (!healthy || (!state.old && state.failure === null));
   };
+  const liveListsOn = reads.liveListsOn !== false && lists.options.live_lists !== false;
   for (const key of keys) {
     const own = keyRowsOf(rows, key.authIndexes);
     const models = new Set<string>();
+    // A key without rows gets its first row from a pick: only the one case that keeps everything else it serves.
+    const firstRow = !key.hasRows && !key.compatible;
+    if (firstRow && !(key.gemini?.googleHost && !key.gemini.fixed && liveListsOn)) continue;
     if (own.length) {
-      // A built-in key without rows has no keys row; should a server send one, its list must be healthy too.
-      const healthy = !key.hasRows && !key.compatible;
       for (const row of own) {
-        if (usable(row, healthy)) for (const id of learnedOf(row)) models.add(id);
+        if (usable(row, firstRow)) for (const id of learnedOf(row)) models.add(id);
       }
-    } else if (key.gemini && !key.hasRows) {
+    } else if (firstRow && key.gemini) {
       const held = accountKeyRows(lists, rows, key.authIndexes, key.gemini);
       if (held.length && held.every((row) => usable(row, true))) {
-        const mine = new Set(key.authIndexes);
-        const add = (name: string) => {
-          const id = unprefixed(name.trim(), key.prefix);
-          if (id && !withLevel(id)) models.add(id);
-        };
-        for (const model of reads.routes?.models ?? []) {
-          const served = model.routes.some(
-            (route) =>
-              route.kind === 'apikey' && route.auth_index !== null && mine.has(route.auth_index)
-          );
-          if (served) add(model.id);
-        }
-        for (const other of reads.others ?? []) {
-          const offered = other.accounts.some(
-            (account) =>
-              account.kind === 'apikey' &&
-              account.auth_index !== null &&
-              mine.has(account.auth_index)
-          );
-          if (offered) add(other.name);
-        }
+        for (const id of servedByKey(key, reads)) models.add(id);
       }
     }
     if (models.size) out.set(key.id, [...models].sort());
+  }
+  return out;
+}
+
+/** The ids a key's auth indexes serve now or the gateway holds back for them, without the key's prefix. */
+function servedByKey(
+  key: Pick<PickableKey, 'authIndexes' | 'prefix'>,
+  reads: Pick<PickableReads, 'routes' | 'others'>
+): Set<string> {
+  const ids = new Set<string>();
+  const mine = new Set(key.authIndexes);
+  const add = (name: string) => {
+    const id = unprefixed(name.trim(), key.prefix);
+    if (id && !withLevel(id)) ids.add(id);
+  };
+  for (const model of reads.routes?.models ?? []) {
+    const served = model.routes.some(
+      (route) => route.kind === 'apikey' && route.auth_index !== null && mine.has(route.auth_index)
+    );
+    if (served) add(model.id);
+  }
+  for (const other of reads.others ?? []) {
+    const offered = other.accounts.some(
+      (account) =>
+        account.kind === 'apikey' && account.auth_index !== null && mine.has(account.auth_index)
+    );
+    if (offered) add(other.name);
+  }
+  return ids;
+}
+
+/** An API-key entry as the name check reads it: the picker's, and the names its rows give as read. */
+export interface OfferedKey extends Pick<PickableKey, 'id' | 'authIndexes' | 'prefix'> {
+  /** The names the rows of its settings give, as read (lower case, without its prefix). */
+  rowNames: ReadonlySet<string>;
+}
+
+/**
+ * Every model each API key is known to serve by itself, beyond the names its rows give: what a virtual model's
+ * name must not take on that key (rule 2: the gateway would answer the name with the row's model, and drop the
+ * key's own). Unlike the gate, this errs wide: it reads every source the page holds, an older one included, so
+ * a key keeps its protection while one read lags behind another. What its lists say it learned (whatever their
+ * state), and what its auth indexes serve or the gateway holds back for them now, less the names its own rows give.
+ * By entry id, sorted; an entry with nothing has no item.
+ */
+export function offeredModels(
+  keys: readonly OfferedKey[],
+  reads: Pick<PickableReads, 'routes' | 'others'> & {
+    lists: Pick<ProvimuxModelListsResponse, 'keys'> | null;
+  }
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const rows = keyRowsByIndex(reads.lists);
+  for (const entry of keys) {
+    const ids = servedByKey(entry, reads);
+    for (const row of keyRowsOf(rows, entry.authIndexes)) {
+      for (const id of row.key.learned) if (id.trim() && !withLevel(id.trim())) ids.add(id.trim());
+    }
+    const models = [...ids].filter((id) => !entry.rowNames.has(key(id)));
+    if (models.length) out.set(entry.id, models.sort());
   }
   return out;
 }
