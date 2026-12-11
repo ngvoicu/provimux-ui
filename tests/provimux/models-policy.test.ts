@@ -62,6 +62,7 @@ import {
   tabsOf,
   textOf,
 } from './support/models';
+import { mountModelsPage } from './support/modelsPage';
 import { createSheetDom } from './support/sheetDom';
 
 const initialLanguage = i18n.language;
@@ -215,6 +216,28 @@ const chipsOf = (html: string) =>
 // --- the settings' address ------------------------------------------------------------------------------------
 
 describe('the address that opens the settings', () => {
+  test('closing a deep-linked sheet returns focus to Settings without a prior button press', async () => {
+    await i18n.changeLanguage('en');
+    const { dom, router, teardown } = await mountModelsPage(MODELS_LISTS_SETTINGS_ADDRESS);
+    const previous = globalThis.requestAnimationFrame;
+    const frames: FrameRequestCallback[] = [];
+    try {
+      globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+      const settings = dom.button('Settings');
+      Object.assign(settings, { focus: () => (dom.document.activeElement = settings) });
+      await dom.click(dom.button('Close'));
+      await dom.actAsync(() => wait(SHEET_OUT));
+      expect(dom.findAll((node) => node.getAttribute('role') === 'dialog')).toHaveLength(0);
+      expect(router.state.location.search).toBe('');
+      for (const frame of frames) frame(0);
+      expect(dom.document.activeElement === settings).toBe(true);
+    } finally {
+      if (previous) globalThis.requestAnimationFrame = previous;
+      else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+      teardown();
+    }
+  });
+
   test('?settings=lists names them; any other value, or none, does not', () => {
     expect(settingsOf(params('settings=lists'))).toBe('lists');
     expect(settingsOf(params('tab=provider&settings=lists&q=opus'))).toBe('lists');

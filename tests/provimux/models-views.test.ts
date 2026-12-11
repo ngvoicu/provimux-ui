@@ -19,9 +19,11 @@ import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasState } from '@/provimux/pages/aliases/types';
 import { excludedModels, readExclusions } from '@/provimux/pages/excluded/exclusions';
 import {
+  MODELS_PATH,
   MODELS_VIEWS,
   excludedAddress,
   explicitViewOf,
+  filterAddress,
   landingView,
   landingWaits,
   modelsAddressFor,
@@ -72,6 +74,7 @@ import {
   tabsOf,
   textOf,
 } from './support/models';
+import { mountModelsPage } from './support/modelsPage';
 import { createSheetDom } from './support/sheetDom';
 
 const initialLanguage = i18n.language;
@@ -90,6 +93,55 @@ const counts = (virtual: number, provider: number, excluded = 0): ViewCounts => 
 // --- which view an address opens ---------------------------------------------------------------------------
 
 describe('the view an address opens', () => {
+  test('filter changes replace every old spelling and round-trip the search, Show and Served by', () => {
+    const original = params(
+      'tab=excluded&settings=lists&account=old&family=claude&provider=old&channel=codex&store=login&view=learned&q=old&model=old'
+    );
+    for (const provider of [
+      'all',
+      'logins',
+      'keys',
+      'openrouter',
+      'account:ak:gemini-1',
+      'family:gemini',
+      'login:claude',
+      'id:custom:provider',
+    ]) {
+      const filter: ModelsFilter = { query: 'opus + sonnet', view: 'paid', provider };
+      const next = filterAddress(original, filter);
+      expect(initialModelsFilter(next)).toEqual(filter);
+      expect(next.has('model')).toBe(false);
+      expect(explicitViewOf(next)).toBe('excluded');
+    }
+    expect(filterAddress(original, EMPTY_MODELS_FILTER).toString()).toBe(
+      'tab=excluded&settings=lists'
+    );
+    expect(original.get('account')).toBe('old');
+  });
+
+  test('clearing an account and switching tabs keeps the account out of the reload address', async () => {
+    await i18n.changeLanguage('en');
+    const { dom, router, teardown } = await mountModelsPage(
+      `${MODELS_PATH}?account=ak-gemini-1&tab=provider`
+    );
+    try {
+      await dom.click(dom.button('Clear filters'));
+      expect(router.state.location.search).toBe('?tab=provider');
+      await dom.click(
+        dom.find(
+          'Virtual models',
+          (node) => node.getAttribute('role') === 'tab' && node.textContent.startsWith('Virtual')
+        )
+      );
+      const reload = params(router.state.location.search);
+      expect(initialModelsFilter(reload)).toEqual(EMPTY_MODELS_FILTER);
+      expect(explicitViewOf(reload)).toBe('virtual');
+      expect(router.state.historyAction).toBe('REPLACE');
+    } finally {
+      teardown();
+    }
+  });
+
   test('a bare address opens Virtual models, whatever the views hold', () => {
     expect(landingView(params(''), null)).toBe('virtual');
     expect(landingView(params(''), counts(0, 547, 3))).toBe('virtual');
