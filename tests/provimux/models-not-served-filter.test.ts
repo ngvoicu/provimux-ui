@@ -212,6 +212,8 @@ function renderPage(options: {
   /** The routes read: not answered yet (`null`), or failed with a message. */
   routes?: null | { error: string };
   dirty?: boolean;
+  /** Every row drawn open (what a row holds); closed, as the page starts them, when not given. */
+  open?: boolean;
 }) {
   const answer = options.answer === undefined ? answerOn() : options.answer;
   const served =
@@ -228,6 +230,7 @@ function renderPage(options: {
         }),
         tab: options.tab,
         landing,
+        rowsOpen: options.open,
         routes: options.routes === undefined ? served : null,
         routesKnown: options.routes === undefined ? true : null,
         routesError: options.routes?.error ?? null,
@@ -239,6 +242,7 @@ function renderPage(options: {
         filter: { ...initialModelsFilter(landing), ...options.filter },
         onFilter: noop,
         onCommit: async () => 'saved' as const,
+        onWriteExclusion: async () => true,
         devin: devin(),
         onRoutesChanged: noop,
         onRetry: noop,
@@ -310,11 +314,30 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     expect(keepAll).not.toBe('');
     expect(keepAll).not.toContain('disabled');
     expect(html.match(/role="note"/g)).toHaveLength(1);
-    // The view keeps its shape: each model is a row that says it is not served, with Keep and the sheet.
+    // The view keeps its shape: each model is a row that says it is not served, closed, with Keep as its one
+    // action and a chevron that opens it.
     for (const model of GEMINI) {
       expect(panel).toContain(`${model} Not served`);
       expect(html).toContain(`aria-label="Keep ${model}"`);
-      expect(html).toContain(`aria-label="Make a virtual model with ${model}"`);
+      expect(html).toContain(`aria-label="Accounts that offer ${model}"`);
+      expect(html).not.toContain(`aria-label="Make a virtual model with ${model}"`);
+    }
+    // Accounts names the view when it knows the key's models are held back ("Choose which to serve on
+    // Models"): the same page, without waiting to know where to land.
+    const named = modelsAddressOf(keyAccountOf('gemini'), true, undefined, 'provider');
+    expect(named).toBe('/provimux/models?account=ak-gemini-1&tab=provider');
+    const straight = renderPage({ address: named, tab: 'provider' });
+    expect(viewOf(straight)).toBe('Provider models 5');
+    expect(panelOf(straight)).toBe(panel);
+    // Opened, a row holds the rest: where it is served (the key's switch) and the sheet.
+    const opened = renderPage({ address: '?account=ak-gemini-1', open: true });
+    for (const model of GEMINI) {
+      expect(opened).toContain(`aria-label="Make a virtual model with ${model}"`);
+      expect(opened).toMatch(
+        new RegExp(
+          `<input[^>]*type="checkbox"[^>]*aria-label="Serve ${model.replace(/\./g, '\\.')} on `
+        )
+      );
     }
     // Under a filter nothing is folded away.
     expect(panel).not.toMatch(/Show \d+ other model/);

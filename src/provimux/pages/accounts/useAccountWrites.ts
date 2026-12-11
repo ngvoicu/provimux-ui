@@ -23,14 +23,16 @@ type Notifications = ReturnType<typeof useNotificationStore.getState>;
 /**
  * What the Accounts page writes, one write at a time: turning an account on or off, its priority,
  * removing it, trying a login now, replacing a key, saving a key's or a login's settings, adding a
- * key. Each write is followed by a fresh read of the accounts, the routes and the key lists, which
- * is why the hook is given their `load`. It closes the page's panels after a removal or an addition.
+ * key. Each write is followed by a fresh read of the accounts, the routes, the key lists and what is
+ * served, which is why the hook is given their `load`. It closes the page's panels after a removal or an
+ * addition.
  */
 export function useAccountWrites({
   read,
   load,
   routes,
   lists,
+  served,
   keyListsKnown,
   showNotification,
   showConfirmation,
@@ -43,6 +45,8 @@ export function useAccountWrites({
   load: () => Promise<void>;
   routes: { load: () => Promise<unknown> };
   lists: { load: () => Promise<unknown> };
+  /** What is served under "Serve only virtual models": a write can change what an account's sheet says of it. */
+  served: { load: () => Promise<unknown> };
   keyListsKnown: boolean | null;
   showNotification: Notifications['showNotification'];
   showConfirmation: Notifications['showConfirmation'];
@@ -63,7 +67,7 @@ export function useAccountWrites({
         await write();
         useConfigStore.getState().clearCache();
         if (done) showNotification(done, 'success');
-        await Promise.all([load(), routes.load(), lists.load()]);
+        await Promise.all([load(), routes.load(), lists.load(), served.load()]);
         return true;
       } catch (error) {
         const changed = isChangedError(error);
@@ -79,7 +83,7 @@ export function useAccountWrites({
         });
       }
     },
-    [load, routes, lists, showNotification, t]
+    [load, routes, lists, served, showNotification, t]
   );
 
   const writeKey = (account: KeyAccount, groups: (document: unknown) => unknown[]) => async () => {

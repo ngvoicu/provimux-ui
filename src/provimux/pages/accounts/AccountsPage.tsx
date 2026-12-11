@@ -58,6 +58,8 @@ const fetchRoutes = (client: Parameters<typeof provimuxApi.modelRoutes>[0]) =>
   provimuxApi.modelRoutes(client);
 const fetchLists = (client: Parameters<typeof provimuxApi.modelLists>[0]) =>
   provimuxApi.modelLists(client);
+const fetchServed = (client: Parameters<typeof provimuxApi.virtualModels>[0]) =>
+  provimuxApi.virtualModels(client);
 
 /**
  * Accounts (design accounts-page.md): every subscription and API key in one list, whether each works now,
@@ -93,6 +95,11 @@ export function AccountsPage() {
   const listsStatus = useProvimuxPresence((state) => state.modelLists.status);
   const keyListsKnown = keyListsSupported(lists.data, listsStatus);
   const keyRows = useMemo(() => keyRowsByIndex(lists.data), [lists.data]);
+  // What is served under "Serve only virtual models", for "What it serves" in an account's sheet. A gateway
+  // without the answer (404) leaves it null, and the sheet then says nothing of numbers.
+  const virtualModels = useProvimuxResource('virtualModels', fetchServed, POLL_MS, undefined, {
+    headerRefresh: false,
+  });
   const clock = usePageClock();
   const serverNowMs = screenNow(clock, routes.loadedAt, routes.offsetMs);
 
@@ -146,8 +153,8 @@ export function AccountsPage() {
   }, [accounts, keyListsKnown, keyRows, routes.data]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([load(), routes.refresh(), lists.load()]);
-  }, [load, routes, lists]);
+    await Promise.all([load(), routes.refresh(), lists.load(), virtualModels.load()]);
+  }, [load, routes, lists, virtualModels]);
   useHeaderRefresh(refresh);
 
   // --- filter, panels ------------------------------------------------------------------------------------
@@ -228,6 +235,7 @@ export function AccountsPage() {
     load,
     routes,
     lists,
+    served: virtualModels,
     keyListsKnown,
     showNotification,
     showConfirmation,
@@ -257,7 +265,8 @@ export function AccountsPage() {
     setAddOpen(true);
   };
 
-  const showModels = (account: Account) => navigate(modelsAddressOf(account, routesKnown === true));
+  const showModels = (account: Account, tab?: 'provider') =>
+    navigate(modelsAddressOf(account, routesKnown === true, undefined, tab));
   const moreSettings = (account: Account) => {
     if (account.kind === 'sub') openInAuthFiles(account.fileName);
     else openInProviders(account.entry.family, account.entry.groupName ?? account.who);
@@ -362,6 +371,7 @@ export function AccountsPage() {
               : [],
         }}
         routes={routes.data}
+        virtualModels={virtualModels.data}
         learnedAddress={(account) => modelsAddressOf(account, true, 'learned')}
         settingsFirst={settingsFirst}
         file={

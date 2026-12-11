@@ -11,10 +11,15 @@ import {
   formatExcludedRulesText,
   parseExcludedRulesText,
 } from '@/components/excludedModels';
-import type { ProvimuxModelListKeyRow, ProvimuxModelRoutesResponse } from '../../api/types';
-import { learnedOf } from '../keyLists/keyLists';
+import type {
+  ProvimuxModelListKeyRow,
+  ProvimuxModelRoutesResponse,
+  ProvimuxVirtualModelsResponse,
+} from '../../api/types';
+import { keyListState, learnedOf } from '../keyLists/keyLists';
 import { AccessBadge } from '../shared/AccessBadge';
 import type { Account } from './accounts';
+import { accountServes } from './accountServes';
 import { fixOf, keyIssuerLabel, serviceLabel, stateLabel } from './labels';
 import { parsePriority, statusSentence } from './sheetLogic';
 import { ServiceIcon } from './ServiceIcon';
@@ -41,6 +46,7 @@ import {
 } from './loginSettings';
 import { settingsStatus } from './settingsSummary';
 import { modelsAddressOf } from './links';
+import { WhatItServes } from './WhatItServes';
 import styles from './AccountsPage.module.scss';
 
 export interface AccountSheetProps {
@@ -58,6 +64,12 @@ export interface AccountSheetProps {
   keyLists?: { shown: boolean; rows: readonly ProvimuxModelListKeyRow[] };
   /** The served routes: a model the key learned that a subscription also serves. */
   routes?: ProvimuxModelRoutesResponse | null;
+  /**
+   * What the gateway says of "Serve only virtual models" (GET /provimux/virtual-models): how many models of
+   * the account are served, and how many are held back. null or absent: not known (a gateway without it, or
+   * a read that has not answered), and "What it serves" says nothing of numbers.
+   */
+  virtualModels?: ProvimuxVirtualModelsResponse | null;
   /** Models, showing what an account learned by itself. */
   learnedAddress?: (account: Account) => string;
   /** Open on the settings view (a link from Models: "Fix the key's list"). */
@@ -76,7 +88,8 @@ export interface AccountSheetProps {
   /** OAuth Login's Sign in with ChatGPT binding. */
   onSiwc: () => void;
   onRemove: (account: Account) => void;
-  onShowModels: (account: Account) => void;
+  /** Models, filtered to the account; `provider`: on Provider models, where held-back models can be kept. */
+  onShowModels: (account: Account, tab?: 'provider') => void;
   onMoreSettings: (account: Account) => void;
 }
 
@@ -161,6 +174,24 @@ export function AccountSheet(props: AccountSheetProps) {
   const keyLists = props.keyLists ?? { shown: false, rows: [] };
   const keyRows = account.kind === 'api' && keyLists.shown ? keyLists.rows : [];
   const learned = keyRows.flatMap(learnedOf);
+  const serves = accountServes({
+    authIndexes: account.authIndexes,
+    answer: props.virtualModels ?? null,
+    routes: props.routes ?? null,
+    document: props.document,
+  });
+  // "Google listed 48 models": only of a key whose models are its service's list, all of them (none in its
+  // settings, and as many offered as listed), so the number said is the one the service gave.
+  const listStates = keyRows.map((row) => keyListState(row, props.serverNowMs));
+  const listed = listStates.reduce(
+    (sum, state) => sum + (state.kind === 'live' ? (state.listed ?? 0) : 0),
+    0
+  );
+  const listedByService =
+    listStates.length > 0 &&
+    listStates.every((state) => state.kind === 'live' && !state.configured) &&
+    serves !== null &&
+    listed === serves.provider + serves.virtual;
 
   const service = serviceLabel(t, account.service);
   const parsed = parsePriority(text);
@@ -506,6 +537,12 @@ export function AccountSheet(props: AccountSheetProps) {
 
         <section className={styles.sheetSection}>
           <h3 className={styles.sheetHeading}>{t('provimux.accounts.sheet.models_heading')}</h3>
+          <WhatItServes
+            account={account}
+            serves={serves}
+            listedBy={listedByService ? keyIssuerLabel(t, account.service) : null}
+            onShowModels={props.onShowModels}
+          />
           {account.kind === 'api' && keyRows.length ? (
             <KeyListStatus
               rows={keyRows}
@@ -522,11 +559,6 @@ export function AccountSheet(props: AccountSheetProps) {
               onFix={() => openSettings((draft) => withLists(draft, { fixed: true }), 'lists')}
             />
           ) : null}
-          <button type="button" className={styles.sheetLink} onClick={() => props.onShowModels(account)}>
-            {t('provimux.accounts.sheet.models_link')}
-            <span aria-hidden="true">→</span>
-          </button>
-          <p className={styles.fieldHint}>{t('provimux.accounts.sheet.models_hint')}</p>
         </section>
 
         <section className={styles.sheetSection}>

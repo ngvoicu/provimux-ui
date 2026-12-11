@@ -941,7 +941,8 @@ describe('on the page: one sheet, opened from the toolbar, a card, a model that 
           boardProps(draft, {
             routes: gatedRoutes(answer),
             names: namesOf(answer),
-            // Provider models, under the page's search: the model's row, not served.
+            // Provider models, under the page's search: the model's row, not served, drawn open.
+            rowsOpen: true,
             view: 'provider',
             filter: { ...EMPTY_MODELS_FILTER, query: 'gpt-6.2-sol' },
             sheet: { mode: 'create', query: 'gpt-6.2-sol' },
@@ -953,7 +954,7 @@ describe('on the page: one sheet, opened from the toolbar, a card, a model that 
     expect(html).toMatch(/<input[^>]*type="search"[^>]*value="gpt-6.2-sol"/);
     const sheet = html.slice(html.indexOf('role="dialog"'));
     expect(textOf(sheet)).toMatch(/Codex subscription gpt-6\.2-sol/);
-    // A provider model that is not served offers the same on its row.
+    // A provider model that is not served offers the same in its open row.
     expect(html).toContain('aria-label="Make a virtual model with gpt-6.2-sol"');
   });
 

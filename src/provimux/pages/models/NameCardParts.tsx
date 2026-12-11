@@ -54,7 +54,7 @@ export function ExcludedMark({
  * providers.dev's values for the entries its routes name, and its reasoning levels. A login's own list and the
  * built-in list only shape the requests sent upstream (the route's tag says so); they are never shown here.
  */
-export function NameDetails({ id, item }: { id: string; item: NameItem }) {
+export function NameDetails({ id, item }: { id?: string; item: NameItem }) {
   const { t, i18n } = useTranslation();
   const size = (value: number | null | undefined) =>
     value ? (

@@ -53,12 +53,16 @@ export const nameOf = (items: readonly NameItem[], key: string): NameItem => {
 
 const noop = () => undefined;
 
-/** One name's card, as the page draws it. Its edits are made in the virtual model sheet (`renderSheet`). */
+/**
+ * One name's row, as the page draws it once it is opened: its routes, its details and what needs a look. A row
+ * starts closed on the page (`closed: true` draws that). Its edits are made in the virtual model sheet
+ * (`renderSheet`).
+ */
 export function renderCard(
   item: NameItem,
   _draft: AliasDraft,
   routes: ProvimuxModelRoutesResponse | null = ownerRoutes(),
-  options: { locked?: boolean; offsetMs?: number } = {}
+  options: { locked?: boolean; offsetMs?: number; closed?: boolean } = {}
 ): string {
   return renderToStaticMarkup(
     createElement(
@@ -70,6 +74,7 @@ export function renderCard(
         routesKnown: routes !== null,
         offsetMs: options.offsetMs ?? OWNER_NOW - Date.now(),
         locked: options.locked ?? false,
+        open: options.closed !== true,
         onNewName: noop,
         onEdit: noop,
         onCommit: async () => 'saved' as const,
@@ -160,6 +165,35 @@ export const panelOf = (html: string): string | null => {
   }
   return textOf(html.slice(from));
 };
+
+/**
+ * A locked page (`!canEdit`: a read or a write runs, or the configuration came without a tag): the list says so
+ * and no control that writes can be pressed. What can still be pressed is what only shows or leads somewhere:
+ * a row's chevron and its "Excluded in N places" mark (`aria-expanded`), a login's link to Accounts, and the
+ * buttons that fold or lengthen a list.
+ */
+export function lockOf(html: string): { locked: boolean; canWrite: string[] } {
+  const from = html.indexOf('<div id="pmx-models-panel"');
+  const panel = from < 0 ? html : html.slice(from);
+  const canWrite: string[] = [];
+  for (const control of panel.matchAll(/<(button|input)\b[^>]*>(.*?<\/button>)?/gs)) {
+    const tag = control[0].slice(0, control[0].indexOf('>') + 1);
+    if (/\sdisabled=""/.test(tag) || /\saria-expanded="/.test(tag)) continue;
+    if (/\srole="tab"/.test(tag)) continue;
+    const name =
+      /\saria-label="([^"]*)"/.exec(tag)?.[1] ??
+      /\stitle="([^"]*)"/.exec(tag)?.[1] ??
+      textOf(control[0]);
+    if (/^Open .* on Accounts$/.test(name) || /Change it on Accounts\.$/.test(name)) continue;
+    if (/^(Show \d+ more|Show \d+ other model|Hide the other models)/.test(name)) continue;
+    canWrite.push(name);
+  }
+  return { locked: /<div[^>]*data-locked="true"/.test(panel), canWrite };
+}
+
+/** A row's routes as text (its numbered lines), without its header and its details. */
+export const linesOf = (html: string): string =>
+  textOf(/<ol\b[^>]*>.*?<\/ol>/s.exec(html)?.[0] ?? '');
 
 /** An open sheet as text (the last one drawn); null when none is open. */
 export const sheetOf = (html: string): string | null => {

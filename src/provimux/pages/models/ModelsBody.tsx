@@ -71,6 +71,8 @@ export interface ModelsBodyProps {
   createAsked?: number;
   /** The preview or the refused names, open from the start (a test's static render). */
   policySheet?: 'preview' | 'refused';
+  /** Every row is open from the start (a test's static render of what an open row holds). */
+  rowsOpen?: boolean;
 }
 
 /**
@@ -163,6 +165,7 @@ export function ModelsBody(props: ModelsBodyProps) {
             onSettings={props.onSettings}
             createAsked={props.createAsked}
             policySheet={props.policySheet}
+            rowsOpen={props.rowsOpen}
           />
         </>
       )}

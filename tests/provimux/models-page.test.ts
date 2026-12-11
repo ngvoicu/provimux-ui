@@ -36,11 +36,11 @@ import {
   initialModelsFilter,
   matches,
   sections,
-  summarizeNames,
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
 import { detailsByLogin, loginsToDetail } from '@/provimux/pages/models/catalogReads';
 import { ModelsBody } from '@/provimux/pages/models/ModelsBody';
+import { showCounts } from '@/provimux/pages/models/showViews';
 import { ModelsPage } from '@/provimux/pages/models/ModelsPage';
 import { modelsAddressFor, type ModelsView } from '@/provimux/pages/models/address';
 import { ModelsRedirect } from '@/provimux/pages/models/ModelsRedirect';
@@ -52,6 +52,8 @@ import { PROVIMUX_ROUTES } from '@/provimux/routes';
 import { buildModelRulesPath } from '@/features/authFiles/modelRules/useModelRulesRoute';
 import {
   OWNER_NOW,
+  linesOf,
+  lockOf,
   nameOf,
   ownerFixture,
   ownerLists,
@@ -105,13 +107,20 @@ describe('the list', () => {
       'swe-2-flash',
     ]);
     expect(parts.rest).toHaveLength(23);
-    expect(summarizeNames(items)).toMatchObject({
-      names: 41,
-      virtual: 13,
-      several: 4,
-      cooling: 2,
-      problems: 1,
-    });
+    expect(parts.virtual).toHaveLength(13);
+    // What "Show" counts for each of its views, on the same names.
+    expect(
+      showCounts({
+        items,
+        onlyVirtual: false,
+        alsoServed: new Set(),
+        levelKeys: new Set(),
+        others: [],
+        filter: EMPTY_MODELS_FILTER,
+        entries: [],
+        learned: new Map(),
+      })
+    ).toMatchObject({ several: 4, cooling: 2, problems: 1 });
     expect(nameOf(items, 'opus').requests).toBe(1840);
   });
 
@@ -223,7 +232,19 @@ describe('how many accounts a name is sent to', () => {
     const card = textOf(renderCard(nameOf(items, 'claude-opus-5-5'), draft));
     expect(card).toContain('4 accounts');
     expect(card).not.toMatch(/\d+ routes?\b/);
-    expect(textOf(renderCard(nameOf(items, 'deepseek'), draft))).toContain('1 account');
+    // One account is said by the one group that serves the name, without a count beside it.
+    const deepseek = textOf(
+      renderCard(nameOf(items, 'deepseek'), draft, undefined, { closed: true })
+    );
+    expect(deepseek).toContain('Served by: OpenRouter paid per token');
+    expect(deepseek).not.toMatch(/\d+ accounts?\b/);
+    // The closed row says the same of opus as its open one.
+    const closed = textOf(
+      renderCard(nameOf(items, 'claude-opus-5-5'), draft, undefined, { closed: true })
+    );
+    expect(closed).toContain(
+      'Served by: Claude subscription Devin subscription Claude API key paid per token OpenRouter paid per token 4 accounts'
+    );
   });
 
   test('each account once, as Accounts counts them: every login; an OpenAI-compatible entry with all its keys', () => {
@@ -290,7 +311,9 @@ describe('how many accounts a name is sent to', () => {
     ]);
     expect(sonnet.accounts).toBe(1);
     const card = textOf(renderCard(sonnet, draft, routes));
-    expect(card).toContain('1 account');
+    // The key that no longer serves it is not among the accounts the row names.
+    expect(card).toContain('Served by: Claude subscription Make a virtual model');
+    expect(card).not.toMatch(/\d+ accounts?\b/);
     expect(card).toContain("Provimux doesn't serve this route now");
     expect(several(items, draft)).not.toContain('claude-sonnet-5-5');
 
@@ -358,13 +381,15 @@ describe('where a limit comes from, said plainly (owner: “wtf is this”, “w
     const html = renderCard(flash, startDraft(ownerState()));
     expect(textOf(html)).toContain('request values: defaults');
     expect(textOf(html)).not.toContain('new: request values');
-    expect(textOf(html)).not.toMatch(/context|262K|\boutput\b/i);
+    expect(linesOf(html)).toContain('request values: defaults');
+    expect(linesOf(html)).not.toMatch(/context|262K|\boutput\b/i);
     expect(html.replace(/&#x27;/g, "'")).toContain(
       'title="No list states some of this model\'s values, so Provimux sends its requests upstream with defaults (not providers.dev, not the model\'s limits): Context: a default; output: a default; reasoning levels: a default."'
     );
     // A model whose limits a list states says nothing about limits on its row.
     const terra = renderCard(nameOf(items, 'terra'), startDraft(ownerState()));
-    expect(textOf(terra)).not.toMatch(/context|estimated|400K/i);
+    expect(linesOf(terra)).toContain('sends gpt-6.1-terra');
+    expect(linesOf(terra)).not.toMatch(/context|estimated|400K/i);
   });
 
   test('the sizes in the details are providers.dev’s, never a login’s list or the built-in list', async () => {
@@ -830,6 +855,8 @@ function renderBody(
     usage?: Record<string, number> | null;
     /** The page's settings, open in their sheet (the header's "Settings", or `?settings=lists`). */
     settings?: boolean;
+    /** The rows as the page starts them, closed; open when not given (these tests read what a row holds). */
+    closed?: boolean;
   } = {}
 ) {
   const known = options.routesKnown === undefined ? true : options.routesKnown;
@@ -841,6 +868,7 @@ function renderBody(
         page,
         tab: options.tab,
         settings: options.settings,
+        rowsOpen: options.closed !== true,
         routes: known ? ownerRoutes() : null,
         routesKnown: known,
         routesError: null,
@@ -939,12 +967,17 @@ describe('the page', () => {
   test('not editable while reading or without a tag; the line that the page cannot save', async () => {
     await i18n.changeLanguage('en');
     const reading = pageStep(pageWith(ownerState()), { type: 'read-started' });
-    expect(renderBody(reading)).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(lockOf(renderBody(reading))).toEqual({ locked: true, canWrite: [] });
     expect(textOf(renderBody(reading))).toContain('Reading the configuration');
     const untagged = renderBody(pageWith(ownerState(null)));
-    expect(untagged).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(lockOf(untagged)).toEqual({ locked: true, canWrite: [] });
+    // Its rows still open: what is served, and in which order, stays readable on a page that cannot write.
+    expect(untagged).toMatch(
+      /<button[^>]*aria-expanded="true"[^>]*aria-label="Routes and details of opus"/
+    );
+    expect(untagged).not.toMatch(/<button[^>]*disabled=""[^>]*aria-expanded/);
     expect(textOf(untagged)).toContain('This page cannot save');
-    expect(renderBody(pageWith(ownerState()))).not.toMatch(/<fieldset[^>]*disabled/);
+    expect(lockOf(renderBody(pageWith(ownerState()))).locked).toBe(false);
   });
 
   test('on a proxy without the endpoints, one line says what is missing', async () => {

@@ -102,7 +102,10 @@ import styles from './ModelsPage.module.scss';
 
 export interface ModelsBoardProps {
   draft: AliasDraft;
-  /** Nothing can be edited (`!canEdit`): the names' fieldset is disabled; filters still work. */
+  /**
+   * Nothing can be edited (`!canEdit`): the list is marked locked and every control that writes is disabled.
+   * Filters still work, and so does a row's chevron: its routes stay readable on a page that cannot write.
+   */
   locked: boolean;
   busy: boolean;
   routes: ProvimuxModelRoutesResponse | null;
@@ -161,6 +164,8 @@ export interface ModelsBoardProps {
    * the policy line).
    */
   policySheet?: 'preview' | 'refused';
+  /** Every row is open from the start (a test's static render of what an open row holds). */
+  rowsOpen?: boolean;
 }
 
 /** What the page read of "Serve only virtual models", and its one write. */
@@ -756,6 +761,14 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [afterSheet, openSheet, sheetBlocked]
   );
 
+  // A row starts closed. Under a view that asks what is wrong ("Needs a look", "Also paid per token", "Cooling
+  // down") the rows it lists start open: what the view is about is inside them.
+  const rowsOpen =
+    props.rowsOpen === true ||
+    filter.view === 'problems' ||
+    filter.view === 'paid' ||
+    filter.view === 'cooling';
+
   const card = (item: NameItem) => (
     <NameCard
       key={item.key}
@@ -787,6 +800,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       servedOnlyVirtual={onlyVirtual}
       levels={levelsByBase.get(item.key)}
       reaches={item.lines.length === 0 ? reachesOf(item.key) : undefined}
+      open={rowsOpen}
     />
   );
 
@@ -894,9 +908,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
         {drawn.virtual > 0 ? (
-          <fieldset
+          <div
             className={styles.namesBox}
-            disabled={locked}
+            data-locked={locked || undefined}
             aria-busy={props.busy || undefined}
           >
             {rows.virtual.length ? (
@@ -910,7 +924,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
               </section>
             ) : null}
             {rows.copies.length ? section('copies', rows.copies) : null}
-          </fieldset>
+          </div>
         ) : null}
       </>
     );
@@ -939,9 +953,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
         {drawn.provider > 0 ? (
-          <fieldset
+          <div
             className={styles.namesBox}
-            disabled={locked}
+            data-locked={locked || undefined}
             aria-busy={props.busy || undefined}
           >
             {onlyVirtual && namesState ? (
@@ -956,6 +970,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
                 make={makeFromRow}
                 serve={serve}
                 nothingServed={nothingServed}
+                rowsOpen={rowsOpen}
               />
             ) : (
               <>
@@ -1012,7 +1027,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
                   : null}
               </>
             )}
-          </fieldset>
+          </div>
         ) : null}
       </>
     );

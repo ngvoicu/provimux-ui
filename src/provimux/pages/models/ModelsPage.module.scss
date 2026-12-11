@@ -350,7 +350,8 @@
   border: 0;
   transition: opacity var(--dur-hover) var(--ease-out-strong);
 
-  &:disabled {
+  // Nothing can be written now: the list steps back. Its rows still open.
+  &[data-locked] {
     opacity: 0.6;
   }
 }
@@ -404,11 +405,16 @@
   color: var(--text-tertiary);
 }
 
+// The names of a section: one list, a row each.
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
 .fold {
@@ -471,18 +477,20 @@
 .name {
   position: relative;
   min-width: 0;
-  padding: 12px 16px 10px 18px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: var(--bg-primary);
-  box-shadow: var(--shadow);
+  padding: 5px 10px 5px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+  transition: background var(--dur-hover) var(--ease-out-strong);
+
+  &:first-child {
+    border-top: 0;
+  }
 
   // The left edge says whose name it is, or that it needs a look.
   &::before {
     content: '';
     position: absolute;
-    top: 10px;
-    bottom: 10px;
+    top: 8px;
+    bottom: 8px;
     left: 0;
     width: 3px;
     border-radius: 0 3px 3px 0;
@@ -498,74 +506,179 @@
   }
 
   &[data-open] {
-    border-color: var(--pmx-brand-line);
+    padding-bottom: 12px;
+    background: color-mix(in srgb, var(--bg-secondary) 45%, var(--bg-primary));
   }
 
   @include mobile {
-    padding: 12px 12px 10px 14px;
+    padding: 6px 8px 6px 10px;
   }
 }
 
+// A closed row, in one line: its chevron, the name and its marks, who serves it and how much, one action.
 .nameHead {
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-areas: 'open title info actions';
   align-items: center;
-  gap: 4px 14px;
+  gap: 2px 12px;
+  min-height: 34px;
 
   @media (max-width: 1100px) {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'open title actions'
+      '. info info';
+  }
 
-    .nameMeta {
-      grid-column: 1 / -1;
-      grid-row: 2;
+  // A phone: a long action ("Make a virtual model") takes the last line, so the name keeps the width.
+  @include mobile {
+    &[data-action='make'] {
+      grid-template-areas:
+        'open title title'
+        '. info info'
+        '. actions actions';
+
+      .nameActions {
+        justify-content: flex-start;
+        margin-left: -9px;
+      }
+    }
+  }
+}
+
+// The chevron that opens a row: a button of its own, so the row is no click target.
+.opener {
+  display: inline-flex;
+  flex: none;
+  grid-area: open;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover) var(--ease-out-strong),
+    color var(--dur-hover) var(--ease-out-strong);
+
+  &:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pmx-brand);
+    outline-offset: 1px;
+  }
+
+  // One chevron: pointing right while the row is closed, down once it is open.
+  svg {
+    transform: rotate(-90deg);
+    transition: transform var(--dur-hover) var(--ease-out-strong);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
   }
 
-  // A phone: the actions get a row of their own, so the name keeps the width.
-  @include mobile {
-    grid-template-columns: minmax(0, 1fr);
+  &[aria-expanded='true'] {
+    color: var(--pmx-brand);
 
-    .nameActions {
-      flex-wrap: wrap;
-      justify-content: flex-start;
-      margin-left: -9px;
+    svg {
+      transform: none;
     }
   }
 }
 
 .nameTitle {
   display: flex;
+  grid-area: title;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
 .nameText {
   margin: 0;
   font-family: var(--pmx-font-mono);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.nameMeta {
-  margin: 0;
+// Who serves it, then how much it was used: the use keeps to the row's end where there is room.
+.nameInfo {
+  display: flex;
+  grid-area: info;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
   min-width: 0;
+}
+
+.nameMeta {
+  margin-left: auto;
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+
+  @media (max-width: 1100px) {
+    margin-left: 0;
+  }
+}
+
+.nameNone {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
 }
 
 .nameActions {
   display: flex;
+  grid-area: actions;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+}
+
+// The open row: its routes in order, its accounts, its details, what needs a look, its other actions. Set in
+// under the name, past the chevron.
+.nameBody {
+  min-width: 0;
+  margin: 2px 2px 0 34px;
+  animation: name-open var(--dur-hover) var(--ease-out-strong) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+
+  @include mobile {
+    margin-left: 4px;
+  }
+}
+
+@keyframes name-open {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.nameFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .tag {
@@ -596,6 +709,7 @@
   }
 
   &[data-tone='problem'],
+  &[data-tone='cooling'],
   &[data-tone='removed'] {
     border-color: var(--warning-border);
     background: var(--warning-bg);

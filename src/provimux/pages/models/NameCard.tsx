@@ -3,17 +3,22 @@ import { useTranslation } from 'react-i18next';
 import {
   IconAlertTriangle,
   IconChevronDown,
-  IconChevronUp,
   IconPencil,
   IconPlus,
+  IconTimer,
   IconX,
 } from '@/components/ui/icons';
+import { IconLiveLists } from '../../components/ProvimuxIcons';
 import type { Exclusion } from '../excluded/exclusions';
 import { paysPerToken } from '../keyLists/keyLists';
 import type { NameItem, RouteLine } from './catalog';
+import { coolingNow } from './catalogFilter';
 import type { Commit } from './commit';
+import { providerName } from './labels';
 import { ExcludedMark, NameDetails, PaidOverlap } from './NameCardParts';
 import { Line } from './NameLine';
+import { WhoGroups } from './OnlyVirtualModelsRows';
+import { lineGroups } from './rowGroups';
 import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
 import { excludedLines, offersOfHeldLines, offersOfLines, serveLines } from './serveLines';
 import styles from './ModelsPage.module.scss';
@@ -47,7 +52,10 @@ export interface NameCardProps {
    * is open. Given for a model served under its own name only: a virtual model is edited in its sheet.
    */
   serve?: ServeContext;
-  /** The card is open from the start (a test's static render). */
+  /**
+   * The row is open unless its chevron was pressed: a view that asks for the rows' insides ("Needs a look"),
+   * or a test's static render.
+   */
   open?: boolean;
   /**
    * "Stop keeping", for a model kept under its own name (`models.only-virtual-models.keep`): written at once.
@@ -72,24 +80,41 @@ export interface NameCardProps {
   reaches?: string;
 }
 
-/** One name: its routes in the order they are tried, and what needs a look. It is edited in the sheet. */
+/**
+ * One name, as a row of the list. Closed, it is one line: the chevron that opens it, the name with its marks,
+ * who serves it, how much it was used, and one action (Edit for a virtual model, "Make a virtual model" for a
+ * provider model). Open, it shows its routes in the order they are tried, its accounts with their "Serve here"
+ * switches, its details, what needs a look, and its other actions. It is edited in the sheet.
+ */
 export const NameCard = memo(function NameCard(props: NameCardProps) {
   const { t } = useTranslation();
   const { item, locked } = props;
-  const meta = [
+  const groups = useMemo(
+    () => lineGroups(item.lines, props.routesKnown),
+    [item.lines, props.routesKnown]
+  );
+  const unserved =
     item.accounts === 0
       ? props.reaches && item.lines.length === 0
         ? t('provimux.only_virtual_models.accounts_reaches', { name: props.reaches })
         : t('provimux.models.accounts_none')
-      : t('provimux.models.accounts_count', { count: item.accounts }),
+      : null;
+  // One account is said by the one group that serves the name; more than one are also counted.
+  const meta = [
+    item.accounts > 1 ? t('provimux.models.accounts_count', { count: item.accounts }) : null,
     item.requests !== null && item.requests > 0
       ? t('provimux.models.requests', { count: item.requests })
       : null,
-  ].filter(Boolean);
-  const [details, setDetails] = useState(props.open === true);
-  const detailsId = `${props.id}-details`;
-  const serveId = `${props.id}-serve`;
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const details = toggled ?? props.open === true;
+  const toggle = () => setToggled(!details);
+  const bodyId = `${props.id}-body`;
   const { serve } = props;
+  const paid = item.paid !== null && paysPerToken(item.paid);
+  const learnedLine = item.lines.find((line) => line.learned && line.state !== 'removed');
   // Its accounts, and the places that take it out: read from the configuration, so a line stays after its route
   // has gone.
   const held = serve?.heldCards.get(item.key);
@@ -112,9 +137,20 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
       className={styles.name}
       data-own={item.virtual || undefined}
       data-problem={item.problems.length > 0 || undefined}
+      data-open={details || undefined}
       aria-label={item.name}
     >
-      <header className={styles.nameHead}>
+      <header className={styles.nameHead} data-action={item.virtual ? 'edit' : 'make'}>
+        <button
+          type="button"
+          className={styles.opener}
+          aria-expanded={details}
+          aria-controls={bodyId}
+          aria-label={t('provimux.models.row_open_label', { name: item.name })}
+          onClick={toggle}
+        >
+          <IconChevronDown size={14} />
+        </button>
         <div className={styles.nameTitle}>
           <h3 className={styles.nameText}>{item.name}</h3>
           {item.fresh ? (
@@ -142,16 +178,11 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             </span>
           ) : null}
           {serve ? (
-            <ServeMark
-              lines={serveRows}
-              expanded={details}
-              controls={serveId}
-              onOpen={() => setDetails((shown) => !shown)}
-            />
+            <ServeMark lines={serveRows} expanded={details} controls={bodyId} onOpen={toggle} />
           ) : props.excludedIn?.length ? (
             <ExcludedMark name={item.name} in={props.excludedIn} onShow={props.onShowExcluded} />
           ) : null}
-          {item.paid !== null && paysPerToken(item.paid) ? (
+          {paid ? (
             <span
               className={styles.tag}
               data-tone="paid"
@@ -160,140 +191,175 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               <IconAlertTriangle size={12} />
               {t('provimux.models.tag_paid')}
             </span>
+          ) : learnedLine ? (
+            // A closed row hides its routes: what a key learned by itself is marked on the row too.
+            <span
+              className={styles.learned}
+              title={t('provimux.models.learned_hint', {
+                provider: providerName(t, learnedLine.provider, learnedLine.host),
+              })}
+            >
+              <IconLiveLists size={11} aria-hidden="true" />
+              {t('provimux.models.tag_learned')}
+            </span>
+          ) : null}
+          {coolingNow(item) ? (
+            <span
+              className={styles.tag}
+              data-tone="cooling"
+              title={t('provimux.models.tag_cooling_title')}
+            >
+              <IconTimer size={12} />
+              {t('provimux.models.view_cooling')}
+            </span>
           ) : null}
         </div>
-        <p className={styles.nameMeta}>{meta.join(' · ')}</p>
+        <div className={styles.nameInfo}>
+          {groups.length ? <WhoGroups groups={groups} /> : null}
+          {unserved ? <span className={styles.nameNone}>{unserved}</span> : null}
+          {meta ? <span className={styles.nameMeta}>{meta}</span> : null}
+        </div>
         <div className={styles.nameActions}>
-          <button
-            type="button"
-            className={styles.ghost}
-            aria-expanded={details}
-            aria-controls={serveRows.length ? `${serveId} ${detailsId}` : detailsId}
-            onClick={() => setDetails((shown) => !shown)}
-          >
-            {details ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
-            {t('provimux.models.details')}
-          </button>
-          {!item.virtual ? (
+          {item.virtual ? (
             <button
               type="button"
               className={styles.ghost}
               disabled={locked}
               aria-haspopup="dialog"
+              aria-label={t('provimux.models.editor_label', { name: item.name })}
+              onClick={() => props.onEdit(item)}
+            >
+              <IconPencil size={13} />
+              {t('provimux.models.edit')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={locked}
+              aria-haspopup="dialog"
+              aria-label={t('provimux.models.make_virtual_label', { name: item.name })}
               onClick={() => props.onNewName(item)}
             >
               <IconPlus size={13} />
               {t('provimux.models.make_virtual')}
             </button>
-          ) : null}
-          {item.kept && props.onUnkeep ? (
-            <button
-              type="button"
-              className={styles.ghost}
-              data-danger
-              disabled={props.keepBlocked != null || props.keepWriting}
-              aria-busy={props.keepWriting || undefined}
-              aria-label={t('provimux.only_virtual_models.unkeep_label', { name: item.name })}
-              title={
-                props.keepBlocked ??
-                t(
-                  props.servedOnlyVirtual
-                    ? 'provimux.only_virtual_models.unkeep_title_on'
-                    : 'provimux.only_virtual_models.unkeep_title',
-                  { name: item.name }
-                )
-              }
-              onClick={() => props.onUnkeep!(item.name)}
-            >
-              <IconX size={13} />
-              {t('provimux.only_virtual_models.unkeep')}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={styles.ghost}
-            disabled={locked}
-            aria-haspopup="dialog"
-            aria-label={
-              item.virtual
-                ? t('provimux.models.editor_label', { name: item.name })
-                : t('provimux.models.add_title', { name: item.name })
-            }
-            onClick={() => props.onEdit(item)}
-          >
-            <IconPencil size={13} />
-            {item.virtual ? t('provimux.models.edit') : t('provimux.models.add_models')}
-          </button>
+          )}
         </div>
       </header>
 
-      {item.lines.length === 0 ? (
-        <p className={styles.noLines}>
-          {excludedLines(serveRows).length
-            ? t('provimux.models.serve_nowhere')
-            : props.reaches
-              ? t('provimux.only_virtual_models.no_account_reaches', { name: props.reaches })
-              : t('provimux.only_virtual_models.no_account')}
-        </p>
-      ) : null}
-      {props.levels?.length ? (
-        <p className={styles.noLines}>
-          {t('provimux.only_virtual_models.levels', {
-            ids: props.levels.join(', '),
-            name: item.name,
-          })}
-        </p>
-      ) : null}
-      <ol
-        className={styles.lines}
-        aria-label={t('provimux.models.lines_label', { name: item.name })}
-      >
-        {item.lines
-          .filter((line) => line.poolOf === null)
-          .map((line) => (
-            <Line
-              key={line.key}
-              line={line}
-              pool={item.lines.filter((mate) => mate.poolOf === line.key)}
+      {details ? (
+        <div id={bodyId} className={styles.nameBody}>
+          {item.lines.length === 0 ? (
+            <p className={styles.noLines}>
+              {excludedLines(serveRows).length
+                ? t('provimux.models.serve_nowhere')
+                : props.reaches
+                  ? t('provimux.only_virtual_models.no_account_reaches', { name: props.reaches })
+                  : t('provimux.only_virtual_models.no_account')}
+            </p>
+          ) : null}
+          {props.levels?.length ? (
+            <p className={styles.noLines}>
+              {t('provimux.only_virtual_models.levels', {
+                ids: props.levels.join(', '),
+                name: item.name,
+              })}
+            </p>
+          ) : null}
+          <ol
+            className={styles.lines}
+            aria-label={t('provimux.models.lines_label', { name: item.name })}
+          >
+            {item.lines
+              .filter((line) => line.poolOf === null)
+              .map((line) => (
+                <Line
+                  key={line.key}
+                  line={line}
+                  pool={item.lines.filter((mate) => mate.poolOf === line.key)}
+                  name={item.name}
+                  routesKnown={props.routesKnown}
+                  offsetMs={props.offsetMs}
+                  locked={locked}
+                  onCommit={props.onCommit}
+                />
+              ))}
+          </ol>
+          {serve && serveRows.length ? (
+            <ServeHerePanel
               name={item.name}
-              routesKnown={props.routesKnown}
-              offsetMs={props.offsetMs}
+              lines={serveRows}
+              serve={serve}
+              onPress={() => serve.holdCard(item)}
+            />
+          ) : null}
+          <NameDetails item={item} />
+
+          {paid ? (
+            <PaidOverlap
+              item={item}
               locked={locked}
               onCommit={props.onCommit}
+              onExclude={props.onExclude}
+              excludeBlocked={props.excludeBlocked ?? null}
             />
-          ))}
-      </ol>
-      {details && serve && serveRows.length ? (
-        <ServeHerePanel
-          id={serveId}
-          name={item.name}
-          lines={serveRows}
-          serve={serve}
-          onPress={() => serve.holdCard(item)}
-        />
-      ) : null}
-      {details ? <NameDetails id={detailsId} item={item} /> : null}
+          ) : null}
 
-      {item.paid !== null && paysPerToken(item.paid) ? (
-        <PaidOverlap
-          item={item}
-          locked={locked}
-          onCommit={props.onCommit}
-          onExclude={props.onExclude}
-          excludeBlocked={props.excludeBlocked ?? null}
-        />
-      ) : null}
+          {item.problems.includes('mixed') ? (
+            <p className={styles.problem}>
+              <IconAlertTriangle size={13} />
+              <span>
+                {t('provimux.models.problem_mixed', {
+                  name: item.name,
+                  models: [...new Set(item.lines.map((l) => l.upstream))].join(', '),
+                })}
+              </span>
+            </p>
+          ) : null}
 
-      {item.problems.includes('mixed') ? (
-        <p className={styles.problem}>
-          <IconAlertTriangle size={13} />
-          <span>
-            {t('provimux.models.problem_mixed', {
-              name: item.name,
-              models: [...new Set(item.lines.map((l) => l.upstream))].join(', '),
-            })}
-          </span>
-        </p>
+          {!item.virtual || (item.kept && props.onUnkeep) ? (
+            <div className={styles.nameFoot}>
+              {!item.virtual ? (
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  data-tone="action"
+                  disabled={locked}
+                  aria-haspopup="dialog"
+                  aria-label={t('provimux.models.add_title', { name: item.name })}
+                  onClick={() => props.onEdit(item)}
+                >
+                  <IconPencil size={13} />
+                  {t('provimux.models.add_under_name')}
+                </button>
+              ) : null}
+              {item.kept && props.onUnkeep ? (
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  data-danger
+                  disabled={props.keepBlocked != null || props.keepWriting}
+                  aria-busy={props.keepWriting || undefined}
+                  aria-label={t('provimux.only_virtual_models.unkeep_label', { name: item.name })}
+                  title={
+                    props.keepBlocked ??
+                    t(
+                      props.servedOnlyVirtual
+                        ? 'provimux.only_virtual_models.unkeep_title_on'
+                        : 'provimux.only_virtual_models.unkeep_title',
+                      { name: item.name }
+                    )
+                  }
+                  onClick={() => props.onUnkeep!(item.name)}
+                >
+                  <IconX size={13} />
+                  {t('provimux.only_virtual_models.unkeep')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </article>
   );

@@ -135,7 +135,9 @@ export function lineProviderKeys(
   return keys;
 }
 
-const coolingNow = (item: NameItem) => item.lines.some((line) => line.cooldown !== null);
+/** A route of the name has a cooldown recorded: what the "Cooling down" view lists and a closed row marks. */
+export const coolingNow = (item: Pick<NameItem, 'lines'>) =>
+  item.lines.some((line) => line.cooldown !== null);
 
 /** Whether a name passes the filter. A name with an edit not saved always does, so it never vanishes. */
 export function matches(
@@ -164,29 +166,4 @@ export function matches(
     .join(' ')
     .toLowerCase();
   return words.every((word) => text.includes(word));
-}
-
-export interface NamesSummary {
-  names: number;
-  virtual: number;
-  /** Names Provimux can send to more than one account. */
-  several: number;
-  cooling: number;
-  problems: number;
-  /** Names a key learned from its service's list. */
-  learned: number;
-  /** Of them, those a subscription serves too while the key is tried first or shares the requests. */
-  paid: number;
-}
-
-export function summarizeNames(items: readonly NameItem[]): NamesSummary {
-  return {
-    names: items.length,
-    virtual: items.filter((item) => sectionOf(item) === 'virtual').length,
-    several: items.filter((item) => item.accounts > 1).length,
-    cooling: items.filter(coolingNow).length,
-    problems: items.filter((item) => item.problems.length > 0).length,
-    learned: items.filter((item) => item.learned).length,
-    paid: items.filter(paysWhileSubscribed).length,
-  };
 }
