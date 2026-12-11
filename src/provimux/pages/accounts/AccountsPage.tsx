@@ -62,7 +62,7 @@ import {
   keyRowsOf,
   paysPerToken,
 } from '../keyLists/keyLists';
-import { modelsAddressOf } from './links';
+import { configFieldAddress, modelsAddressOf } from './links';
 import { ReplaceKeyDialog } from './ReplaceKeyDialog';
 import { serviceById } from './services';
 import shared from '../shared/Shared.module.scss';
@@ -706,7 +706,7 @@ export function AccountsPage() {
           onViewAuthFiles={closeSignIn}
           onConfigure={(fieldId) => {
             closeSignIn();
-            void navigate(`/config?field=${encodeURIComponent(fieldId)}`);
+            void navigate(configFieldAddress(fieldId));
           }}
           onClose={closeSignIn}
         />

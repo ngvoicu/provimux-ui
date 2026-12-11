@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AxiosHeaders } from 'axios';
 import i18n from '../../src/i18n/index';
+import { findConfigFieldById } from '@/features/config/searchIndex';
 import { apiClient } from '@/services/api/client';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
@@ -44,7 +45,7 @@ import {
   validBaseUrl,
 } from '@/provimux/pages/accounts/keyWrites';
 import { fixOf } from '@/provimux/pages/accounts/labels';
-import { modelsAddressOf } from '@/provimux/pages/accounts/links';
+import { configFieldAddress, modelsAddressOf } from '@/provimux/pages/accounts/links';
 import {
   OPENROUTER_BASE_URL,
   SERVICES,
@@ -760,6 +761,24 @@ describe('links between the pages', () => {
     expect(accountsRoute?.element.type.name).toBe('AccountsPage');
     // No upstream page file is changed by the menu: the seam is provimuxNav, already in MainLayout.
     expect(read('src/components/layout/MainLayout.tsx')).not.toContain('/provimux/accounts');
+  });
+
+  test('OAuth setup configure opens Config on the missing field after closing the dialog', () => {
+    expect(configFieldAddress('googleUltraClientId')).toBe('/config?field=googleUltraClientId');
+    expect(configFieldAddress('a b&c=1')).toBe('/config?field=a%20b%26c%3D1');
+    for (const fieldId of [
+      'googleUltraClientId',
+      'googleUltraClientSecret',
+      'googleUltraClientVersion',
+    ]) {
+      expect(findConfigFieldById(fieldId)?.fieldId).toBe(fieldId);
+    }
+    const oauthPage = read('src/features/oauth/OAuthPage.tsx');
+    expect(oauthPage).toContain('void navigate(`/config?field=${encodeURIComponent(fieldId)}`);');
+    const accountsPage = read('src/provimux/pages/accounts/AccountsPage.tsx');
+    expect(accountsPage).toMatch(
+      /onConfigure=\{\(fieldId\) => \{\s*closeSignIn\(\);\s*void navigate\(configFieldAddress\(fieldId\)\);\s*\}\}/
+    );
   });
 });
 
