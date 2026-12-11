@@ -73,7 +73,13 @@ import type { RowMake } from './OnlyVirtualModelsRows';
 import { policyOf } from './policyState';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettingsSheet } from './ModelsSettingsSheet';
-import { SHOW_VIEWS, attentionOf, showCounts, type AttentionView } from './showViews';
+import {
+  ATTENTION_VIEWS,
+  SHOW_VIEWS,
+  attentionOf,
+  showCounts,
+  type AttentionView,
+} from './showViews';
 import { ViewEmpty } from './ViewEmpty';
 import { ViewTabs } from './ViewTabs';
 import {
@@ -761,17 +767,13 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [afterSheet, openSheet, sheetBlocked]
   );
 
-  // A row starts closed. Under a view that asks what is wrong ("Needs a look", "Also paid per token", "Cooling
-  // down") the rows it lists start open: what the view is about is inside them.
-  const rowsOpen =
-    props.rowsOpen === true ||
-    filter.view === 'problems' ||
-    filter.view === 'paid' ||
-    filter.view === 'cooling';
+  // Each attention view starts with its rows open. Scope the chevron's state to that visit so a
+  // manual collapse survives a search or refresh, but entering another attention view opens it again.
+  const rowsOpen = props.rowsOpen === true || ATTENTION_VIEWS.some((view) => view === filter.view);
 
   const card = (item: NameItem) => (
     <NameCard
-      key={item.key}
+      key={`${rowsOpen ? filter.view : ''}:${item.key}`}
       id={cardIdOf(item.key)}
       item={item}
       excludedIn={excludedByName.get(item.key)}

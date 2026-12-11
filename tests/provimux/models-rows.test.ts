@@ -553,6 +553,42 @@ describe('a locked page', () => {
 });
 
 describe('the views that ask for a look', () => {
+  test('entering each view opens a previously closed row, which can still be closed in that view', async () => {
+    await i18n.changeLanguage('en');
+    const dom = createSheetDom();
+    try {
+      const board = boardProps({ tab: 'virtual' });
+      // Give the problem row a cooling route too, so both views keep the same row on screen.
+      const routes = board.routes.models;
+      routes.find((row) => row.id === 'sonnet')!.routes[0].recorded_cooldown = routes
+        .flatMap((row) => row.routes)
+        .find((route) => route.recorded_cooldown)!.recorded_cooldown;
+      const show = (view: ModelsFilter['view'], query = '') =>
+        dom.render(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(ModelsBoard, { ...board, filter: { ...board.filter, view, query } })
+          )
+        );
+      const chevron = () => dom.button('Routes and details of sonnet');
+      const expanded = () => chevron().getAttribute('aria-expanded');
+      show('all');
+      await dom.click(chevron());
+      await dom.click(chevron());
+      expect(expanded()).toBe('false');
+      for (const view of ['problems', 'cooling', 'problems'] as const) {
+        show(view);
+        expect(expanded()).toBe('true');
+        await dom.click(chevron());
+        show(view, 'sonnet');
+        expect(expanded()).toBe('false');
+      }
+    } finally {
+      dom.teardown();
+    }
+  });
+
   test('"Cooling down", "Needs a look" and "Also paid per token" draw their rows open: what is wrong is in sight', async () => {
     await i18n.changeLanguage('en');
     const cooling = renderBoard({ tab: 'virtual', filter: { view: 'cooling' } });

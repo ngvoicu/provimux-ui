@@ -49,6 +49,7 @@ import type { VirtualModelsWrite } from './OnlyVirtualModels';
 import { SettingRequestError, onlyVirtualModelsApi } from './onlyVirtualModelsApi';
 import {
   explicitViewOf,
+  filterAddress,
   settingsOf,
   viewAddress,
   withoutSettings,
@@ -121,6 +122,13 @@ export function ModelsPage() {
     },
     [setSearchParams]
   );
+  const changeFilter = useCallback(
+    (next: ModelsFilter) => {
+      setFilter(next);
+      writeAddress((current) => filterAddress(current, next));
+    },
+    [writeAddress]
+  );
   const showView = useCallback(
     (next: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => {
       if (change.by === 'landing') {
@@ -137,10 +145,15 @@ export function ModelsPage() {
   // Accounts' "The switch is on Models, under its settings"). Closed, the address forgets it, so a reload
   // does not open it again.
   const [settingsOpen, setSettingsOpen] = useState(() => settingsOf(searchParams) !== null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const showSettings = useCallback(
     (open: boolean) => {
       setSettingsOpen(open);
-      if (!open) writeAddress(withoutSettings);
+      if (!open) {
+        writeAddress(withoutSettings);
+        // A deep link has no trigger for Sheet to restore. Focus the header after its close commits.
+        requestAnimationFrame(() => settingsButton.current?.focus({ preventScroll: true }));
+      }
     },
     [writeAddress]
   );
@@ -580,6 +593,7 @@ export function ModelsPage() {
   // The board is drawn (the configuration is read, or the last read is held while the next one runs): its
   // sheets can open. Until then the header's two buttons that open them wait.
   const boardDrawn = (draft ?? (page.reading ? held : null)) !== null;
+  const settingsTrigger = { ref: settingsButton, onClick: () => showSettings(true) };
   return (
     <div className={`${shared.page} ${styles.page}`}>
       <header className={`${shared.header} ${styles.header}`}>
@@ -611,7 +625,7 @@ export function ModelsPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => showSettings(true)}
+            {...settingsTrigger}
             disabled={!boardDrawn}
             aria-haspopup="dialog"
           >
@@ -649,7 +663,7 @@ export function ModelsPage() {
         details={details}
         nowMs={now}
         filter={filter}
-        onFilter={setFilter}
+        onFilter={changeFilter}
         onCommit={commit}
         onSheetDirty={setSheetDirty}
         devin={devin}

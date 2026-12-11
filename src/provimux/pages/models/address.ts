@@ -1,5 +1,5 @@
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
-import { initialModelsFilter } from './catalogFilter';
+import { initialModelsFilter, type ModelsFilter } from './catalogFilter';
 
 export const MODELS_PATH = '/provimux/models';
 
@@ -80,6 +80,28 @@ export function landingView(params: URLSearchParams, counts: ViewCounts | null):
   if (!narrowed) return 'virtual';
   if (!counts) return fallback;
   return MODELS_VIEWS.find((view) => counts[view] > 0) ?? fallback;
+}
+
+/** Replace all spellings of the filters, including an excluded mark's search, keeping the tab and settings. */
+export function filterAddress(
+  current: URLSearchParams,
+  { query, provider, view }: ModelsFilter
+): URLSearchParams {
+  const params = new URLSearchParams(current);
+  for (const key of ['account', 'family', 'provider', 'channel', 'store', 'view', 'q', 'model']) {
+    params.delete(key);
+  }
+  if (query.trim()) params.set('q', query.trim());
+  if (view !== 'all') params.set('view', view);
+  if (provider === 'logins') params.set('store', 'login');
+  else if (provider === 'keys') params.set('store', 'api-key');
+  else if (provider === 'openrouter') params.set('provider', provider);
+  else if (provider.startsWith('account:'))
+    params.set('account', provider.slice('account:'.length));
+  else if (provider.startsWith('login:')) params.set('channel', provider.slice('login:'.length));
+  else if (provider.startsWith('family:')) params.set('family', provider.slice('family:'.length));
+  else if (provider.startsWith('id:')) params.set('provider', provider.slice('id:'.length));
+  return params;
 }
 
 /**
