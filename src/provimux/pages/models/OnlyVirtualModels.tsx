@@ -168,7 +168,11 @@ export function OnlyVirtualModelsSwitch({
             <span className={styles.statusPulse} aria-hidden="true" />
           ) : null}
           {status.word ? <span className={styles.policyWord}>{status.word}</span> : null}
-          {status.word && status.text ? dot : null}
+          {status.word && status.text ? (
+            <span className={`${styles.policyDot} ${styles.policyDotText}`} aria-hidden="true">
+              ·
+            </span>
+          ) : null}
           {status.text ? <span className={styles.policyText}>{status.text}</span> : null}
           {counts ? (
             <>
