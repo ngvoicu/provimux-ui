@@ -326,9 +326,12 @@ describe('9. Auth Files opens on a login with its file name as the ordinary sear
     const link = read('src/provimux/pages/shared/authFilesLink.ts');
     expect(link).not.toMatch(/provimuxAuthTarget|setAuthFilesTarget|authIndex/);
     // A route opens its login on Accounts; Accounts opens it on Auth Files for its other settings.
-    expect(read('src/provimux/pages/models/NameCard.tsx')).toContain(
-      'openInAccounts(line.loginFile!)'
-    );
+    expect(
+      [
+        read('src/provimux/pages/models/NameLine.tsx'),
+        read('src/provimux/pages/models/NameLineParts.tsx'),
+      ].every((file) => file.includes('openInAccounts(line.loginFile!)'))
+    ).toBe(true);
     expect(read('src/provimux/pages/accounts/AccountsPage.tsx')).toContain(
       'openInAuthFiles(account.fileName)'
     );

@@ -48,7 +48,7 @@ import { ModelsPage } from '@/provimux/pages/models/ModelsPage';
 import { modelsAddressFor } from '@/provimux/pages/models/address';
 import { ModelsRedirect } from '@/provimux/pages/models/ModelsRedirect';
 import { ModelsSettings } from '@/provimux/pages/models/ModelsSettings';
-import { NameDetails } from '@/provimux/pages/models/NameCard';
+import { NameDetails } from '@/provimux/pages/models/NameCardParts';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { PROVIMUX_PAGES } from '@/provimux/nav';
 import { PROVIMUX_ROUTES } from '@/provimux/routes';
