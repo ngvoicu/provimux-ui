@@ -1422,6 +1422,8 @@
       "refused_truncated": "More than 256 different names were refused: only the first 256 are counted.",
       "section_not_served": "Not served",
       "section_not_served_hint": "Your accounts offer these, but tools asking for them are refused. Keep one to serve it under its own name.",
+      "filter_not_served_title": "No virtual model matches the filters.",
+      "filter_not_served_text": "The models that match are not served: Serve only virtual models is on, and none of them is a virtual model yet. They are listed under Not served, right below, each with Keep.",
       "not_served_show_one": "Show the {{count}} name that isn't served",
       "not_served_show_other": "Show the {{count}} names that aren't served",
       "not_served_show_used_one": "Show the {{count}} name that isn't served ({{used}})",

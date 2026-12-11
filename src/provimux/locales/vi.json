@@ -1422,6 +1422,8 @@
       "refused_truncated": "Hơn 256 tên khác nhau đã bị từ chối: chỉ 256 tên đầu được đếm.",
       "section_not_served": "Không được phục vụ",
       "section_not_served_hint": "Tài khoản của bạn cung cấp các model này, nhưng công cụ yêu cầu chúng sẽ bị từ chối. Giữ một tên để phục vụ nó dưới tên gốc.",
+      "filter_not_served_title": "Không có model ảo nào khớp bộ lọc.",
+      "filter_not_served_text": "Các model khớp bộ lọc không được phục vụ: Chỉ phục vụ model ảo đang bật và chưa model nào trong số đó là model ảo. Chúng được liệt kê ngay bên dưới, trong mục Không được phục vụ, mỗi model có nút Giữ.",
       "not_served_show_one": "Hiện {{count}} tên không được phục vụ",
       "not_served_show_other": "Hiện {{count}} tên không được phục vụ",
       "not_served_show_used_one": "Hiện {{count}} tên không được phục vụ ({{used}})",

@@ -241,6 +241,49 @@
   color: var(--text-secondary);
 }
 
+// A filter whose every match is held back by "Serve only virtual models": not an empty result, so it reads as
+// a note leading into "Not served" right below (pulled closer than the sections' gap).
+.matchesNotServed {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 -12px;
+  padding: 12px 14px;
+  border: 1px solid var(--pmx-brand-line);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: var(--pmx-brand-bg);
+
+  > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--pmx-brand);
+  }
+}
+
+.matchesNotServedBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.matchesNotServedTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.matchesNotServedText {
+  margin: 0;
+  max-width: 88ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 .fold {
   display: flex;
   flex-direction: column;

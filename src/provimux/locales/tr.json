@@ -1422,6 +1422,8 @@
       "refused_truncated": "256'dan fazla farklı ad reddedildi: yalnızca ilk 256 tanesi sayılıyor.",
       "section_not_served": "Sunulmayanlar",
       "section_not_served_hint": "Hesaplarınız bunları sunuyor ama bunları isteyen araçlar reddedilir. Kendi adıyla sunmak için birini tutun.",
+      "filter_not_served_title": "Filtrelere uyan sanal model yok.",
+      "filter_not_served_text": "Eşleşen modeller sunulmuyor: Yalnızca sanal modelleri sun açık ve bunların hiçbiri henüz sanal model değil. Hemen aşağıda, Sunulmayanlar altında listeleniyorlar; her birinin yanında Tut var.",
       "not_served_show_one": "Sunulmayan {{count}} adı göster",
       "not_served_show_other": "Sunulmayan {{count}} adı göster",
       "not_served_show_used_one": "Sunulmayan {{count}} adı göster ({{used}})",

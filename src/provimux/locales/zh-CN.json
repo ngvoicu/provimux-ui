@@ -1338,6 +1338,8 @@
       "refused_truncated": "被拒绝的不同名称超过 256 个：只统计前 256 个。",
       "section_not_served": "不提供",
       "section_not_served_hint": "你的账号提供这些模型，但请求它们的工具会被拒绝。保留一个即可以原名提供它。",
+      "filter_not_served_title": "没有符合筛选条件的虚拟模型。",
+      "filter_not_served_text": "符合条件的模型未被提供：“只提供虚拟模型”已开启，而它们都还不是虚拟模型。它们列在正下方的“不提供”中，每个都可以“保留”。",
       "not_served_show_other": "显示 {{count}} 个不提供的名称",
       "not_served_show_used_other": "显示 {{count}} 个不提供的名称（{{used}}）",
       "used_count_other": "30 天内用过 {{count}} 个",

@@ -40,7 +40,6 @@ import {
   copyKeysOf,
   levelCopiesOf,
   servedCopiesOf,
-  otherMatches,
   offeredSpellingsOf,
   othersOf,
   refusedOf,
@@ -61,6 +60,7 @@ import {
   type VirtualModelsWrite,
 } from './OnlyVirtualModels';
 import { NotServedSection, RefusedStrip } from './OnlyVirtualModelsNotServed';
+import { learnedNamesOf, modelsEmptyState, notServedMatching } from './notServedFilter';
 import { NameComposer } from './NameComposer';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
@@ -481,10 +481,22 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const showOther = narrowed || otherOpen;
   const otherShown = parts.rest.slice(0, otherLimit);
 
+  // "Not served" under the filter: by the search and "Served by", and under "Learned" by what a key learned
+  // (joined from the model lists: a held-back model has no route to carry the mark). The section and the empty
+  // message both read this one list.
+  const learnedNames = useMemo(() => learnedNamesOf(lists, entries), [lists, entries]);
   const notServedShown = useMemo(
-    () => (narrowed ? notServed.filter((item) => otherMatches(item, filter, entries)) : notServed),
-    [entries, filter, narrowed, notServed]
+    () => (narrowed ? notServedMatching(notServed, filter, entries, learnedNames) : notServed),
+    [entries, filter, learnedNames, narrowed, notServed]
   );
+  const emptyState = modelsEmptyState({
+    narrowed,
+    onlyVirtual,
+    cards: items.length,
+    cardsShown: visible.length,
+    notServed: notServed.length,
+    notServedShown: notServedShown.length,
+  });
 
   return (
     <>
@@ -651,7 +663,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
 
-        {items.length === 0 && !composing ? (
+        {emptyState === 'no-models' && !composing ? (
           <EmptyState
             title={
               draft.base.unread.length
@@ -669,11 +681,25 @@ export function ModelsBoard(props: ModelsBoardProps) {
           />
         ) : null}
 
-        {narrowed && visible.length === 0 && items.length > 0 ? (
+        {emptyState === 'no-match' ? (
           <p className={styles.noMatch}>{t('provimux.models.no_match')}</p>
         ) : null}
+        {/* Every match is held back: say so, right above "Not served", which lists them unfolded. */}
+        {emptyState === 'not-served' ? (
+          <div className={styles.matchesNotServed} role="note">
+            <IconInfo size={15} />
+            <div className={styles.matchesNotServedBody}>
+              <p className={styles.matchesNotServedTitle}>
+                {t('provimux.only_virtual_models.filter_not_served_title')}
+              </p>
+              <p className={styles.matchesNotServedText}>
+                {t('provimux.only_virtual_models.filter_not_served_text')}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
-        {items.length === 0
+        {emptyState === 'no-models'
           ? null
           : parts.virtual.length || !narrowed
             ? section(
@@ -692,7 +718,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
         copies, then Not served. */}
         {onlyVirtual && copies.length ? section('copies', copies) : null}
         {namesState && onlyVirtual ? (
-          filter.view === 'all' && (notServedShown.length || !narrowed) ? (
+          // Under a view "Not served" cannot answer, its list is empty: drawn for "All", and for "Learned"
+          // when it holds a match.
+          notServedShown.length || !narrowed ? (
             <NotServedSection
               id={NOT_SERVED_ID}
               state={namesState}
