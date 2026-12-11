@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import type { BlockerFunction } from 'react-router';
 import { Button } from '@/components/ui/Button';
-import { IconRefreshCw } from '@/components/ui/icons';
+import { IconPlus, IconRefreshCw, IconSettings } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { apiClient } from '@/services/api/client';
@@ -14,6 +14,7 @@ import { useProvimuxPresence } from '../../presence';
 import { aliasesApi } from '../aliases/aliasesApi';
 import {
   INITIAL_PAGE,
+  canEdit,
   isDirty,
   leaveGuarded,
   pageStep,
@@ -46,7 +47,13 @@ import {
 } from './ruleApplied';
 import type { VirtualModelsWrite } from './OnlyVirtualModels';
 import { SettingRequestError, onlyVirtualModelsApi } from './onlyVirtualModelsApi';
-import { explicitViewOf, viewAddress, type ModelsView } from './address';
+import {
+  explicitViewOf,
+  settingsOf,
+  viewAddress,
+  withoutSettings,
+  type ModelsView,
+} from './address';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
@@ -101,6 +108,19 @@ export function ModelsPage() {
   const [writing, setWriting] = useState<string | null>(null);
   // The virtual model sheet holds edits of its own until its button is pressed: leaving asks first then too.
   const [sheetDirty, setSheetDirty] = useState(false);
+  // The address as the page last wrote it. The page's own location stays the one it opened with (see above),
+  // so each change is made on this copy: a view pressed after the settings were closed does not bring the
+  // settings' parameter back.
+  const address = useRef(new URLSearchParams(searchParams));
+  const writeAddress = useCallback(
+    (change: (current: URLSearchParams) => URLSearchParams) => {
+      const next = change(address.current);
+      if (next.toString() === address.current.toString()) return;
+      address.current = next;
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams]
+  );
   const showView = useCallback(
     (next: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => {
       if (change.by === 'landing') {
@@ -109,10 +129,23 @@ export function ModelsPage() {
         return;
       }
       setTab(next);
-      setSearchParams((current) => viewAddress(current, next, change.model), { replace: true });
+      writeAddress((current) => viewAddress(current, next, change.model));
     },
-    [setSearchParams]
+    [writeAddress]
   );
+  // The settings sheet: opened by the header's button, or by a link that names it (`?settings=lists`, from
+  // Accounts' "The switch is on Models, under its settings"). Closed, the address forgets it, so a reload
+  // does not open it again.
+  const [settingsOpen, setSettingsOpen] = useState(() => settingsOf(searchParams) !== null);
+  const showSettings = useCallback(
+    (open: boolean) => {
+      setSettingsOpen(open);
+      if (!open) writeAddress(withoutSettings);
+    },
+    [writeAddress]
+  );
+  // The header's "New virtual model": the board opens the sheet on each press.
+  const [createAsked, setCreateAsked] = useState(0);
 
   const devin = useDevinCooling();
   const routes = useProvimuxResource('modelRoutes', fetchRoutes, POLL_MS, devin.read, {
@@ -544,14 +577,17 @@ export function ModelsPage() {
       writeVirtualModels,
     ]
   );
+  // The board is drawn (the configuration is read, or the last read is held while the next one runs): its
+  // sheets can open. Until then the header's two buttons that open them wait.
+  const boardDrawn = (draft ?? (page.reading ? held : null)) !== null;
   return (
     <div className={`${shared.page} ${styles.page}`}>
-      <header className={shared.header}>
+      <header className={`${shared.header} ${styles.header}`}>
         <div className={shared.headerText}>
           <h1 className={shared.title}>{t('provimux.models.title')}</h1>
           <p className={shared.lede}>{t('provimux.models.lede')}</p>
         </div>
-        <div className={shared.headerActions}>
+        <div className={`${shared.headerActions} ${styles.headerActions}`}>
           {routes.loadedAt ? (
             <span
               className={shared.updated}
@@ -571,6 +607,26 @@ export function ModelsPage() {
           >
             <IconRefreshCw size={14} />
             {t('provimux.common.reload')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => showSettings(true)}
+            disabled={!boardDrawn}
+            aria-haspopup="dialog"
+          >
+            <IconSettings size={14} />
+            {t('provimux.models.settings_title')}
+          </Button>
+          {/* The page's one primary action, in reach from every view. */}
+          <Button
+            size="sm"
+            onClick={() => setCreateAsked((asked) => asked + 1)}
+            disabled={!canEdit(page)}
+            aria-haspopup="dialog"
+          >
+            <IconPlus size={14} />
+            {t('provimux.models.new_virtual')}
           </Button>
         </div>
       </header>
@@ -602,6 +658,9 @@ export function ModelsPage() {
         onDismiss={(key) => send({ type: 'dismissed', key })}
         names={boardNames}
         held={held}
+        settings={settingsOpen}
+        onSettings={showSettings}
+        createAsked={createAsked}
       />
     </div>
   );

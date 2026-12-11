@@ -15,7 +15,7 @@ import {
   type KeyListState,
   type KeyOverlap,
 } from '../keyLists/keyLists';
-import { MODELS_PATH } from '../models/address';
+import { MODELS_LISTS_SETTINGS_ADDRESS } from '../models/address';
 import { formatExact, formatRelative, timeMs } from '../time';
 import { routeName } from '../excluded/labels';
 import { failureReason } from './keyListWords';
@@ -123,7 +123,7 @@ function KeyListCard(
 
       <p className={styles.keyListText}>{stateText(t, state, service, age)}</p>
       {state.kind === 'live-lists-off' ? (
-        <Link to={MODELS_PATH} className={styles.sheetLink}>
+        <Link to={MODELS_LISTS_SETTINGS_ADDRESS} className={styles.sheetLink}>
           {t('provimux.accounts.lists.off_link')}
           <span aria-hidden="true">→</span>
         </Link>

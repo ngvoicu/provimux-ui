@@ -17,6 +17,74 @@
   );
 }
 
+/* ---------- the header: the title with the page's actions beside it, one line of what the page is ---------- */
+
+// The title and the actions share the first row and the lede runs under both, so the header is two short rows
+// and the views start high on the page. The actions sit below the console's own floating controls.
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 20px;
+
+  > :first-child {
+    display: contents;
+  }
+
+  h1 {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  p {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 0;
+    max-width: 96ch;
+  }
+
+  // A phone: the title, the lede, then the actions on a row of their own.
+  @include mobile {
+    grid-template-columns: minmax(0, 1fr);
+
+    p {
+      grid-column: 1;
+    }
+  }
+}
+
+.headerActions {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
+  gap: 8px;
+
+  // The time of the last read steps back from the buttons.
+  > span:first-child {
+    margin-right: 4px;
+  }
+
+  @include mobile {
+    grid-column: 1;
+    grid-row: 3;
+    justify-content: flex-start;
+    margin-top: 4px;
+
+    // Reload and Settings, then the time of the last read at the end of their row; "New virtual model", the
+    // page's one primary action, takes the row under them.
+    > span:first-child {
+      order: 1;
+      margin: 0 0 0 auto;
+    }
+
+    > button:last-child {
+      order: 2;
+      flex: 1 1 100%;
+    }
+  }
+}
+
 /* ---------- notes above the list ---------- */
 
 .cannotSave {
@@ -122,12 +190,6 @@
   justify-content: center;
 }
 
-.chipProblem {
-  border-color: var(--warning-border);
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
 /* ---------- the views' bar: the three tabs, then the page's one search and its filters ---------- */
 
 // The tabs and the search form one bar: a search typed in one view shows at once, in the tabs' counts, where
@@ -154,41 +216,74 @@
   }
 }
 
-// The tabs, and the page's one action at their end: the line under the tabs runs under both.
-.viewsHead {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px 12px;
+.toolbar {
+  padding: 8px 0;
+}
+
+// "Show", named beside its select: the one place the list is narrowed to a kind of name.
+.show {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  // The action's height, so the row keeps its place on the view that has none (Excluded).
-  min-height: 47px;
-  border-bottom: 1px solid var(--border-color);
 
-  .newName {
-    flex: none;
-    margin-bottom: 6px;
-  }
-
-  // A phone: the tabs take the row (they scroll sideways if they must), the action the next one.
   @include mobile {
-    flex-wrap: wrap;
-    min-height: 0;
-    border-bottom: 0;
-
-    .tabs {
-      flex-basis: 100%;
-      margin-bottom: 0;
-      border-bottom: 1px solid var(--border-color);
-    }
-
-    .newName {
-      margin: 4px 0 0;
-    }
+    flex: 1 1 auto;
   }
 }
 
-.toolbar {
-  padding: 8px 0;
+.showLabel {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.showSelect {
+  min-width: 170px;
+
+  > button {
+    width: 100%;
+    height: 34px;
+  }
+
+  // A phone: narrow enough for the chip to share the row where it fits.
+  @include mobile {
+    flex: 1 1 auto;
+    min-width: 140px;
+  }
+}
+
+// "Show"'s list: wide enough for a view's name with its count on one line, and close-set, so the six views
+// are in sight at once in the height a list is given.
+.showList[role='listbox'] {
+  gap: 2px;
+
+  > [role='option'] {
+    padding: 6px 12px;
+  }
+}
+
+// The bar's one chip: drawn only while something needs attention, at the end of the row.
+.attention {
+  margin-left: auto;
+  height: 30px;
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+
+  svg {
+    flex: none;
+  }
+
+  // Routes cooling down come back by themselves: the calmer of the three.
+  &[data-view='cooling'] {
+    background: var(--bg-primary);
+  }
+
+  @include mobile {
+    margin-left: 0;
+  }
 }
 
 /* ---------- the view shown ---------- */
@@ -924,13 +1019,40 @@
   }
 }
 
-/* ---------- settings ---------- */
+/* ---------- settings: the cards of the Settings sheet, and how the order is decided ---------- */
 
-.settings {
+.settingsSheet {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 20px;
+  min-width: 0;
+}
+
+// One card under the other: the sheet is narrower than the page the cards were drawn for.
+.settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.orderNote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
+}
+
+.orderTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.orderText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 .refreshRow {
@@ -959,15 +1081,15 @@
 
 /* ---------- the three views: virtual models, provider models, excluded ---------- */
 
-// The tabs sit on their bar's line (`.viewsHead`): the selected one's underline covers it.
+// The tabs draw the bar's line: the selected one's underline covers it.
 .tabs {
   display: flex;
   // Positioned: a tab's place in the list is measured from it (ViewTabs keeps the view shown in sight).
   position: relative;
-  flex: 1 1 auto;
   gap: 4px;
   min-width: 0;
-  margin-bottom: -1px;
+  // Drawn inside the box: the tabs scroll sideways, and a border would sit outside what they cover.
+  box-shadow: inset 0 -1px 0 var(--border-color);
 
   // A phone, or a language with longer names: the tabs scroll sideways rather than wrap or shrink.
   overflow-x: auto;
@@ -1111,16 +1233,6 @@
 }
 
 .tag[data-tone='paid'] {
-  border-color: var(--warning-border);
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-.chipLearned svg {
-  color: var(--pmx-api);
-}
-
-.chipPaid {
   border-color: var(--warning-border);
   background: var(--warning-bg);
   color: var(--warning-text);

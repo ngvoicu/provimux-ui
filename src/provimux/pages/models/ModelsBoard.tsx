@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -25,13 +25,11 @@ import type { Commit } from './commit';
 import {
   EMPTY_MODELS_FILTER,
   accountNameOf,
-  summarizeNames,
   type ModelsFilter,
   type NameView,
 } from './catalogFilter';
 import { ExcludedView, type ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { placeInline } from '../excluded/labels';
-import { IconLiveLists } from '../../components/ProvimuxIcons';
 import { accountsAddressToAdd } from '../shared/accountsLink';
 import {
   EMPTY_EXCLUDED_FILTER,
@@ -64,14 +62,18 @@ import {
 } from './onlyVirtualModelsSetting';
 import {
   OnlyVirtualModelsSwitch,
+  OnlyVirtualModelsUnread,
   type VirtualModelsState,
   type VirtualModelsWrite,
 } from './OnlyVirtualModels';
-import { NotServedRows, RefusedStrip } from './OnlyVirtualModelsNotServed';
+import { NotServedRows, RefusedSheet } from './OnlyVirtualModelsNotServed';
+import { PreviewSheet } from './OnlyVirtualModelsPreview';
 import { learnedNamesOf } from './notServedFilter';
 import type { RowMake } from './OnlyVirtualModelsRows';
+import { policyOf } from './policyState';
 import type { RuleApplying } from './ruleApplied';
-import { ModelsSettings } from './ModelsSettings';
+import { ModelsSettingsSheet } from './ModelsSettingsSheet';
+import { SHOW_VIEWS, attentionOf, showCounts, type AttentionView } from './showViews';
 import { ViewEmpty } from './ViewEmpty';
 import { ViewTabs } from './ViewTabs';
 import {
@@ -145,6 +147,20 @@ export interface ModelsBoardProps {
   names?: BoardNames;
   /** The virtual model sheet, open from the start on this request (a test's static render). */
   sheet?: SheetRequest;
+  /** The settings sheet is open: the header's "Settings", or a link that names it (`?settings=lists`). */
+  settings?: boolean;
+  /** The settings sheet opens or closes. */
+  onSettings?: (open: boolean) => void;
+  /**
+   * How many times the header's "New virtual model" was pressed: each press opens the virtual model sheet. The
+   * button is the page's, so it is in reach from every view.
+   */
+  createAsked?: number;
+  /**
+   * The preview or the refused names, open from the start (a test's static render; the page opens them from
+   * the policy line).
+   */
+  policySheet?: 'preview' | 'refused';
 }
 
 /** What the page read of "Serve only virtual models", and its one write. */
@@ -176,17 +192,37 @@ const noWrite = async () => false;
 /** How many of the other models are drawn at once; the rest on "Show more". */
 const OTHER_PAGE = 60;
 
+/** "Show": each view's name. */
+const VIEW_LABELS: Record<NameView, string> = {
+  all: 'provimux.models.view_all',
+  several: 'provimux.models.view_several',
+  cooling: 'provimux.models.view_cooling',
+  problems: 'provimux.models.view_problems',
+  learned: 'provimux.models.view_learned',
+  paid: 'provimux.models.view_paid',
+};
+
+/** The attention chip: what it says with its count, and what pressing it explains. */
+const ATTENTION_LABELS: Record<AttentionView, { text: string; title?: string }> = {
+  problems: { text: 'provimux.models.count_problems' },
+  paid: { text: 'provimux.models.count_paid', title: 'provimux.models.count_paid_title' },
+  cooling: { text: 'provimux.models.count_cooling' },
+};
+
 /**
  * The page's three views (models-page.md): Virtual models (the names the owner set or keeps), Provider models
  * (every other model an account offers under its own name; used ones first, the rest folded until asked for or
  * narrowed) and Excluded. One search, "Served by" and "Show" narrow all three, and each tab says how many rows
  * its view lists now; a view the filters leave empty says which other one holds the matches. Above the tabs,
- * "Serve only virtual models" and the summary; below the list, the settings. A virtual model is made and edited
- * in its sheet, opened from here. Exported for static rendering in tests.
+ * "Serve only virtual models" in one line. Everything heavier is a sheet opened from here: a virtual model is
+ * made and edited in one, the switch's preview and the refused names are two more, and the settings (with how
+ * the order is decided) another, opened from the page's header. Exported for static rendering in tests.
  */
 export function ModelsBoard(props: ModelsBoardProps) {
   const { t } = useTranslation();
   const { draft, locked, routes, routesKnown, lists, usage, nowMs, filter, onFilter } = props;
+  const showLabelId = useId();
+  const showId = useId();
   // The virtual model sheet: what it was opened for. It stays mounted while it slides out.
   const [sheet, setSheet] = useState<{
     request: SheetRequest;
@@ -204,9 +240,34 @@ export function ModelsBoard(props: ModelsBoardProps) {
     () => setSheet((prev) => (prev ? { ...prev, open: false } : prev)),
     []
   );
+  // The header's "New virtual model": each press opens the sheet. A board drawn anew (the page read again after
+  // an error) starts from the presses there were, so it opens nothing by itself.
+  const createAsked = props.createAsked ?? 0;
+  const [createSeen, setCreateSeen] = useState(createAsked);
+  if (createAsked !== createSeen) {
+    setCreateSeen(createAsked);
+    openSheet({ mode: 'create' });
+  }
+  // One sheet hands over to another, or to the list, once it has slid out: the Sheet gives the page its scroll
+  // and its focus back then, and would take both from what opened in the meantime.
+  const handoff = useRef<number | null>(null);
+  const afterSheet = useCallback((run: () => void) => {
+    if (handoff.current !== null) window.clearTimeout(handoff.current);
+    handoff.current = window.setTimeout(() => {
+      handoff.current = null;
+      run();
+    }, SHEET_OUT_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (handoff.current !== null) window.clearTimeout(handoff.current);
+    },
+    []
+  );
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherLimit, setOtherLimit] = useState(OTHER_PAGE);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(props.policySheet === 'preview');
+  const [refusedOpen, setRefusedOpen] = useState(props.policySheet === 'refused');
   // The rows a "Serve here" switch was pressed on, as they were then. A model no account serves any more leaves
   // the reads; its row stays where it is while this view is open, so the same switch can bring it back.
   const [heldCards, setHeldCards] = useState<ReadonlyMap<string, NameItem>>(() => new Map());
@@ -270,7 +331,6 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [allItems, alsoServed, levelKeys, onlyVirtual, others]
   );
   const items = useMemo(() => [...byView.virtual, ...byView.copies, ...byView.provider], [byView]);
-  const summary = useMemo(() => summarizeNames(items), [items]);
   // Where each name is excluded (by its name or a model it sends upstream), for its mark and link.
   const compatibleExclusions = props.compatibleExclusions === true;
   const exclusionState = useMemo(
@@ -381,13 +441,17 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [namesWrite, setting]
   );
   const refreshUsage = props.names?.refreshUsage;
-  const openPreview = useCallback(
-    (open: boolean) => {
-      setPreviewOpen(open);
-      if (open) refreshUsage?.();
-    },
-    [refreshUsage]
-  );
+  /** The switch turned on while off: the preview, on the 30 days' use as it is now. */
+  const openPreview = useCallback(() => {
+    setPreviewOpen(true);
+    refreshUsage?.();
+  }, [refreshUsage]);
+  // Each sheet's close is the same function from one render to the next: a Sheet that is sliding out starts
+  // over when it is handed a new one, and would stay open.
+  const closePreview = useCallback(() => setPreviewOpen(false), []);
+  const closeRefused = useCallback(() => setRefusedOpen(false), []);
+  const { onSettings } = props;
+  const closeSettings = useCallback(() => onSettings?.(false), [onSettings]);
   const keyPlaces = useMemo(
     () =>
       new Set(
@@ -433,6 +497,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
     ]
   );
   const rows = useMemo(() => viewRows(rowsInput), [rowsInput]);
+  // "Show": how many rows each of its views would list, under the search and "Served by" as they are.
+  const showCount = useMemo(() => showCounts(rowsInput), [rowsInput]);
   const nothingServed = useMemo(() => nothingServedYet(rowsInput, rows), [rowsInput, rows]);
   const excludedAll = useMemo(() => excludedModels(exclusions, routes), [exclusions, routes]);
   const channels = useMemo(() => loginChannels(routes, lists), [routes, lists]);
@@ -480,8 +546,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [onFilter, onView]
   );
   /**
-   * A filter set by one press under the list (a settings card): shown in the view that holds its matches,
-   * and the list is brought back into sight.
+   * A filter set by one press away from the list (a settings card, in the settings sheet): shown in the view
+   * that holds its matches, and the list is brought back into sight.
    */
   const bar = useRef<HTMLDivElement | null>(null);
   const showFiltered = (next: ModelsFilter) => {
@@ -560,19 +626,17 @@ export function ModelsBoard(props: ModelsBoardProps) {
     return options;
   }, [entries, filter.provider, routes, t]);
 
-  const views: Array<{ value: NameView; label: string }> = [
-    { value: 'all', label: t('provimux.models.view_all') },
-    { value: 'several', label: t('provimux.models.view_several') },
-    { value: 'cooling', label: t('provimux.models.view_cooling') },
-    { value: 'problems', label: t('provimux.models.view_problems') },
-    // Shown once a key learned a model (served, or held back), or while the address asks for it.
-    ...(summary.learned > 0 ||
-    learnedNames.size > 0 ||
-    filter.view === 'learned' ||
-    filter.view === 'paid'
-      ? [{ value: 'learned' as const, label: t('provimux.models.view_learned') }]
-      : []),
-  ];
+  // "Show": every view, always, so an address that names one (`?view=paid`) finds it; each with how many rows
+  // it lists, once the reads that decide that have answered.
+  const showOptions = SHOW_VIEWS.map((view) => ({
+    value: view,
+    label:
+      view === 'all' || reading
+        ? t(VIEW_LABELS[view])
+        : t('provimux.models.view_count', { label: t(VIEW_LABELS[view]), count: showCount[view] }),
+  }));
+  // The one chip of the bar: drawn only while something needs attention.
+  const attention = reading ? null : attentionOf(showCount);
 
   // Devin's pause and OpenRouter's support are Provimux's: shown only where Provimux answers, and only
   // when the install has a Devin login, or an OpenRouter entry.
@@ -682,10 +746,14 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const makeNamed = useMemo(
     (): RowMake => ({
       from: 'name',
-      open: (other) => openSheet({ mode: 'create', name: other.name }),
+      // From the refused names' sheet: it closes, and the virtual model sheet opens with the name typed.
+      open: (other) => {
+        setRefusedOpen(false);
+        afterSheet(() => openSheet({ mode: 'create', name: other.name }));
+      },
       blocked: sheetBlocked,
     }),
-    [openSheet, sheetBlocked]
+    [afterSheet, openSheet, sheetBlocked]
   );
 
   const card = (item: NameItem) => (
@@ -979,89 +1047,36 @@ export function ModelsBoard(props: ModelsBoardProps) {
     />
   );
 
+  // The policy's sheets: the preview only while turning the switch on still asks first (it is off, in the file
+  // and at the gateway), the refused names only while only virtual models are served.
+  const policy = namesState ? policyOf(namesState) : null;
+  const previewShown = previewOpen && policy?.previews === true;
+  const refusedShown = refusedOpen && onlyVirtual;
+  // A sheet whose reason is gone is closed for good: it does not come back by itself the next time the switch
+  // is turned.
+  if (previewOpen && policy !== null && !policy.previews) setPreviewOpen(false);
+  if (refusedOpen && namesAnswer !== null && !onlyVirtual) setRefusedOpen(false);
+  const settingsOpen = props.settings === true;
+
   return (
     <>
       {namesState ? (
         <OnlyVirtualModelsSwitch
           state={namesState}
           virtualModels={virtualChips}
-          previewOpen={previewOpen}
+          refused={onlyVirtual ? refused.length : 0}
           onPreview={openPreview}
+          onReview={() => setRefusedOpen(true)}
           onShowNotServed={() => goView('provider')}
         />
       ) : props.names?.error ? (
-        <p className={shared.inlineError} role="alert">
-          {t('provimux.only_virtual_models.read_failed', { message: props.names.error })}
-        </p>
+        <OnlyVirtualModelsUnread message={props.names.error} />
+      ) : notServedReading ? (
+        // Not answered yet: the line's place, without a word (a gateway without the setting draws none).
+        <div aria-busy="true" aria-label={t('provimux.common.loading')}>
+          <Skeleton height={46} />
+        </div>
       ) : null}
-      {namesState && onlyVirtual ? (
-        <RefusedStrip state={namesState} refused={refused} make={makeNamed} />
-      ) : null}
-
-      <div className={shared.chips} aria-label={t('provimux.models.summary_label')}>
-        <span className={shared.chip}>
-          {t('provimux.models.count_names', { count: summary.names })}
-        </span>
-        <span className={shared.chip} data-tone="brand">
-          {t('provimux.models.count_virtual', { count: summary.virtual })}
-        </span>
-        <button
-          type="button"
-          className={shared.chip}
-          aria-pressed={filter.view === 'several'}
-          disabled={summary.several === 0}
-          title={t('provimux.models.count_several_title')}
-          onClick={() => toggleView('several')}
-        >
-          {t('provimux.models.count_several', { count: summary.several })}
-        </button>
-        {summary.cooling > 0 ? (
-          <button
-            type="button"
-            className={shared.chip}
-            data-tone="cooling"
-            aria-pressed={filter.view === 'cooling'}
-            onClick={() => toggleView('cooling')}
-          >
-            {t('provimux.models.count_cooling', { count: summary.cooling })}
-          </button>
-        ) : null}
-        {summary.problems > 0 ? (
-          <button
-            type="button"
-            className={`${shared.chip} ${styles.chipProblem}`}
-            aria-pressed={filter.view === 'problems'}
-            onClick={() => toggleView('problems')}
-          >
-            <IconAlertTriangle size={13} />
-            {t('provimux.models.count_problems', { count: summary.problems })}
-          </button>
-        ) : null}
-        {summary.learned > 0 ? (
-          <button
-            type="button"
-            className={`${shared.chip} ${styles.chipLearned}`}
-            aria-pressed={filter.view === 'learned'}
-            title={t('provimux.models.count_learned_title')}
-            onClick={() => toggleView('learned')}
-          >
-            <IconLiveLists size={13} aria-hidden="true" />
-            {t('provimux.models.count_learned', { count: summary.learned })}
-          </button>
-        ) : null}
-        {summary.paid > 0 ? (
-          <button
-            type="button"
-            className={`${shared.chip} ${styles.chipPaid}`}
-            aria-pressed={filter.view === 'paid'}
-            title={t('provimux.models.count_paid_title')}
-            onClick={() => toggleView('paid')}
-          >
-            <IconAlertTriangle size={13} />
-            {t('provimux.models.count_paid', { count: summary.paid })}
-          </button>
-        ) : null}
-      </div>
 
       {routesKnown === false ? (
         <p className={shared.note}>
@@ -1075,20 +1090,16 @@ export function ModelsBoard(props: ModelsBoardProps) {
       ) : null}
 
       <div ref={bar} className={styles.viewsBar}>
-        <div className={styles.viewsHead}>
-          <ViewTabs
-            view={active}
-            counts={{
-              virtual: reading ? null : shown.virtual,
-              provider: reading ? null : shown.provider,
-              excluded: shown.excluded,
-            }}
-            narrowed={narrowed}
-            onView={goView}
-          />
-          {/* Excluded has its own action ("Exclude a model"): one primary button a view. */}
-          {active === 'excluded' ? null : newVirtual}
-        </div>
+        <ViewTabs
+          view={active}
+          counts={{
+            virtual: reading ? null : shown.virtual,
+            provider: reading ? null : shown.provider,
+            excluded: shown.excluded,
+          }}
+          narrowed={narrowed}
+          onView={goView}
+        />
         <div className={`${shared.toolbar} ${styles.toolbar}`} role="search">
           <label className={shared.search}>
             <IconSearch size={15} className={shared.searchIcon} />
@@ -1109,21 +1120,24 @@ export function ModelsBoard(props: ModelsBoardProps) {
             fullWidth={false}
             className={shared.providerSelect}
           />
-          <div
-            className={shared.segmented}
-            role="group"
-            aria-label={t('provimux.models.view_label')}
-          >
-            {views.map((view) => (
-              <button
-                key={view.value}
-                type="button"
-                aria-pressed={filter.view === view.value}
-                onClick={() => set({ view: view.value })}
-              >
-                {view.label}
-              </button>
-            ))}
+          <div className={styles.show}>
+            <span id={showLabelId} className={styles.showLabel}>
+              {t('provimux.models.view_label')}
+            </span>
+            <Select
+              id={showId}
+              value={filter.view}
+              options={showOptions}
+              onChange={(value) => set({ view: value as NameView })}
+              // Named by its label and by what it shows ("Show, Needs a look (1)"); its list, by the label.
+              ariaLabel={t('provimux.models.view_label')}
+              ariaLabelledBy={`${showLabelId} ${showId}`}
+              size="sm"
+              fullWidth={false}
+              className={styles.showSelect}
+              dropdownClassName={styles.showList}
+              dropdownMinWidth={260}
+            />
           </div>
           {narrowed ? (
             <button
@@ -1133,6 +1147,23 @@ export function ModelsBoard(props: ModelsBoardProps) {
             >
               <IconX size={12} />
               {t('provimux.common.clear_filters')}
+            </button>
+          ) : null}
+          {attention ? (
+            <button
+              type="button"
+              className={`${shared.chip} ${styles.attention}`}
+              data-view={attention.view}
+              aria-pressed={filter.view === attention.view}
+              title={
+                ATTENTION_LABELS[attention.view].title
+                  ? t(ATTENTION_LABELS[attention.view].title!)
+                  : undefined
+              }
+              onClick={() => toggleView(attention.view)}
+            >
+              <IconAlertTriangle size={13} aria-hidden="true" />
+              {t(ATTENTION_LABELS[attention.view].text, { count: attention.count })}
             </button>
           ) : null}
         </div>
@@ -1154,29 +1185,43 @@ export function ModelsBoard(props: ModelsBoardProps) {
               : virtualView()}
       </div>
 
-      {active === 'excluded' ? null : (
+      {namesState ? (
         <>
-          <ModelsSettings
-            models={routes?.models ?? []}
-            offsetMs={props.routesOffsetMs}
-            nowMs={nowMs}
-            devin={props.devin}
-            withDevin={withDevin}
-            withOpenRouter={withOpenRouter}
-            lists={lists}
-            onRoutesChanged={props.onRoutesChanged}
-            onListsChanged={props.onRoutesChanged}
-            onShowOpenRouter={() =>
-              showFiltered({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' })
-            }
+          <PreviewSheet
+            open={previewShown}
+            state={namesState}
+            virtualModels={virtualChips}
+            onClose={closePreview}
           />
-
-          <p className={shared.note}>
-            <IconInfo size={13} />
-            <span>{t('provimux.models.order_note')}</span>
-          </p>
+          <RefusedSheet
+            open={refusedShown}
+            state={namesState}
+            refused={refused}
+            make={makeNamed}
+            onClose={closeRefused}
+          />
         </>
-      )}
+      ) : null}
+
+      <ModelsSettingsSheet
+        open={settingsOpen}
+        onClose={closeSettings}
+        listsReading={props.listsReading === true}
+        models={routes?.models ?? []}
+        offsetMs={props.routesOffsetMs}
+        nowMs={nowMs}
+        devin={props.devin}
+        withDevin={withDevin}
+        withOpenRouter={withOpenRouter}
+        lists={lists}
+        onRoutesChanged={props.onRoutesChanged}
+        onListsChanged={props.onRoutesChanged}
+        onShowOpenRouter={() => {
+          // The card's "Show its models": the sheet closes, then the list shows them.
+          closeSettings();
+          afterSheet(() => showFiltered({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' }));
+        }}
+      />
 
       {sheet ? (
         <VirtualModelSheet

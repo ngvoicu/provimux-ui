@@ -560,8 +560,10 @@ describe('Accounts’ "See what it learned", with only virtual models served', (
     expect(panel).toContain(`${LEARNED} Not served`);
     expect(panel).not.toContain('claude-sonnet-5-5');
     expect(html).toContain(`aria-label="Keep ${LEARNED}"`);
-    // The "Learned" pill shows what narrows the list, though no served name was learned.
-    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Learned<\/button>/);
+    // "Show" says what narrows the list, with the one row it lists, though no served name was learned.
+    expect(html).toMatch(
+      /<button[^>]*aria-haspopup="listbox"[^>]*><span[^>]*>Learned \(1\)<\/span>/
+    );
     // Without the view, the same key lists both.
     const all = renderPage({
       address: address(),

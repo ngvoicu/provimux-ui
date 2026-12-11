@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconAlertTriangle, IconInfo, IconSearch, IconX } from '@/components/ui/icons';
-import { previewOf } from './onlyVirtualModelsAnswer';
+import { Sheet } from '@/components/ui/Sheet';
+import { previewOf, type OtherItem, type Preview } from './onlyVirtualModelsAnswer';
 import { keepBody, switchBody, unkeepBody } from './onlyVirtualModelsSetting';
 import { formatDay } from '../savings/format';
 import type { SwitchProps, VirtualModelsState } from './OnlyVirtualModels';
@@ -12,34 +13,30 @@ import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 
 /**
- * The preview: what stays served, what tools used that would stop, and the rest, folded
- * with a search. Keep writes at once, while the switch is still off, so the list shrinks as you go; the button
- * that turns it on says what will happen.
+ * The preview, in a sheet opened by turning the switch on: what stays served, what tools used that would stop,
+ * and the rest, folded with a search. Keep writes at once, while the switch is still off, so the list shrinks
+ * as you go. The sheet's footer is the confirming row: it says what will happen, and its button turns the
+ * switch on. Closing the sheet leaves the switch off.
  */
-export function PreviewPanel({
+export function PreviewSheet({
+  open,
   state,
   virtualModels,
-  onCancel,
+  onClose,
 }: {
+  open: boolean;
   state: VirtualModelsState;
   virtualModels: SwitchProps['virtualModels'];
-  onCancel: () => void;
+  onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const [restOpen, setRestOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const { t } = useTranslation();
   const { setting, others } = state;
   const preview = useMemo(
     () => previewOf(others, virtualModels.length),
     [others, virtualModels.length]
   );
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length
-    ? preview.unused.filter((item) => words.every((word) => item.name.toLowerCase().includes(word)))
-    : preview.unused;
   const usedLeft = preview.used.length;
   const switching = state.writing === 'switch';
-  const keepAllId = 'keep|used';
 
   const turnOn = async () => {
     const done = await state.write({
@@ -48,7 +45,7 @@ export function PreviewPanel({
       names: [],
       id: 'switch',
     });
-    if (done) onCancel();
+    if (done) onClose();
   };
 
   const confirm =
@@ -72,11 +69,67 @@ export function PreviewPanel({
         : { tone: undefined, text: t('provimux.only_virtual_models.foot_ready') };
 
   return (
-    <div
-      className={styles.preview}
-      role="group"
-      aria-label={t('provimux.only_virtual_models.preview_label')}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      eyebrow={t('provimux.only_virtual_models.preview_label')}
+      title={t('provimux.only_virtual_models.title')}
+      description={t('provimux.only_virtual_models.lede')}
+      closeDisabled={switching}
+      className={styles.sheet}
+      footer={
+        <div className={styles.previewFoot}>
+          <p className={styles.footNote} data-tone={footNote.tone} role="status">
+            {footNote.tone ? <IconAlertTriangle size={13} /> : null}
+            <span>{footNote.text}</span>
+          </p>
+          <div className={styles.footActions}>
+            <Button variant="secondary" onClick={onClose} disabled={switching}>
+              {t('provimux.only_virtual_models.cancel')}
+            </Button>
+            <Button
+              variant={confirm.variant}
+              loading={switching}
+              disabled={
+                preview.served === 0 || state.blocked !== null || (state.busy && !switching)
+              }
+              title={state.blocked ?? undefined}
+              onClick={() => void turnOn()}
+            >
+              {confirm.label}
+            </Button>
+          </div>
+        </div>
+      }
     >
+      <PreviewBody state={state} virtualModels={virtualModels} preview={preview} />
+    </Sheet>
+  );
+}
+
+/** The sheet's body: the three groups. Drawn only while the sheet is open, so its fold and search start closed. */
+function PreviewBody({
+  state,
+  virtualModels,
+  preview,
+}: {
+  state: VirtualModelsState;
+  virtualModels: SwitchProps['virtualModels'];
+  preview: Preview;
+}) {
+  const { t, i18n } = useTranslation();
+  const [restOpen, setRestOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const { setting } = state;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found: readonly OtherItem[] = words.length
+    ? preview.unused.filter((item) => words.every((word) => item.name.toLowerCase().includes(word)))
+    : preview.unused;
+  const keepAllId = 'keep|used';
+
+  return (
+    <div className={styles.preview}>
       <p className={styles.previewLead}>
         <strong>
           {t('provimux.only_virtual_models.preview_stop', { count: preview.stop.length })}
@@ -267,28 +320,6 @@ export function PreviewPanel({
           )}
         </div>
       ) : null}
-
-      <div className={styles.previewFoot}>
-        <p className={styles.footNote} data-tone={footNote.tone}>
-          {footNote.tone ? <IconAlertTriangle size={13} /> : null}
-          <span>{footNote.text}</span>
-        </p>
-        <div className={styles.footActions}>
-          <Button variant="secondary" size="sm" onClick={onCancel} disabled={switching}>
-            {t('provimux.only_virtual_models.cancel')}
-          </Button>
-          <Button
-            variant={confirm.variant}
-            size="sm"
-            loading={switching}
-            disabled={preview.served === 0 || state.blocked !== null || (state.busy && !switching)}
-            title={state.blocked ?? undefined}
-            onClick={() => void turnOn()}
-          >
-            {confirm.label}
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

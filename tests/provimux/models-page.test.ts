@@ -61,6 +61,7 @@ import {
   ownerUsage,
   panelOf,
   renderCard,
+  sheetOf,
   tabsOf,
   textOf,
 } from './support/models';
@@ -827,6 +828,8 @@ function renderBody(
     /** The view shown; Virtual models (where a bare address lands) when not given. */
     tab?: ModelsView;
     usage?: Record<string, number> | null;
+    /** The page's settings, open in their sheet (the header's "Settings", or `?settings=lists`). */
+    settings?: boolean;
   } = {}
 ) {
   const known = options.routesKnown === undefined ? true : options.routesKnown;
@@ -837,6 +840,7 @@ function renderBody(
       createElement(ModelsBody, {
         page,
         tab: options.tab,
+        settings: options.settings,
         routes: known ? ownerRoutes() : null,
         routesKnown: known,
         routesError: null,
@@ -859,7 +863,7 @@ const pageWith = (state: AliasState): PageState =>
   pageStep(INITIAL_PAGE, { type: 'read-answered', state });
 
 describe('the page', () => {
-  test('three views behind one bar: virtual models first, then the settings and the order note', async () => {
+  test('three views behind one bar, virtual models first; the settings and the order note are in their sheet', async () => {
     await i18n.changeLanguage('en');
     const html = renderBody(pageWith(ownerState()));
     const text = textOf(html);
@@ -875,11 +879,24 @@ describe('the page', () => {
     expect(panel).not.toContain('gemini-2.5-pro');
     expect(panel).not.toContain('Other models');
     expect(panel).not.toContain('Not served');
-    expect(text).toContain('Settings');
-    expect(text).toContain('Devin: quota pause per model');
-    expect(text).toContain('OpenRouter, built in');
-    expect(text).toContain("Each login's own model list");
-    expect(text).toContain('among the routes that can take a new request');
+    // Nothing follows the views: the settings and the order note are not on the page until asked for.
+    expect(html).not.toContain('role="dialog"');
+    expect(text).not.toContain('Devin: quota pause per model');
+    expect(text).not.toContain('OpenRouter, built in');
+    expect(text).not.toContain("Each login's own model list");
+    expect(text).not.toContain('among the routes that can take a new request');
+    // Asked for (the header's "Settings", or an address with `?settings=lists`): one sheet holds them all.
+    const open = renderBody(pageWith(ownerState()), { settings: true });
+    expect(tabsOf(open)).toEqual(tabsOf(html));
+    expect(panelOf(open)).toBe(panel);
+    const sheet = sheetOf(open)!;
+    expect(open).toMatch(/role="dialog"[^>]*aria-modal="true"/);
+    expect(sheet).toContain('Settings');
+    expect(sheet).toContain('Devin: quota pause per model');
+    expect(sheet).toContain('OpenRouter, built in');
+    expect(sheet).toContain("Each login's own model list");
+    expect(sheet).toContain('How the order is decided');
+    expect(sheet).toContain('among the routes that can take a new request');
     // The stored groups hold the keys: none is rendered.
     expect(renderBody(pageWith(ownerState()))).not.toContain('fixture-key-');
   });
@@ -935,6 +952,12 @@ describe('the page', () => {
     const text = textOf(renderBody(pageWith(ownerState()), { routesKnown: false }));
     expect(text).toContain("This proxy doesn't report what it serves");
     expect(text).not.toContain('Devin: quota pause per model');
+    // Its settings still open, on what such a proxy has: no Devin card without its routes.
+    const sheet = sheetOf(
+      renderBody(pageWith(ownerState()), { routesKnown: false, settings: true })
+    )!;
+    expect(sheet).toContain('How the order is decided');
+    expect(sheet).not.toContain('Devin: quota pause per model');
   });
 
   test('a route: sub or API key, the account (a login opens on Accounts), what it sends, its priority', async () => {

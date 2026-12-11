@@ -64,13 +64,21 @@ export interface ModelsBodyProps {
    * in place instead of giving way to the skeleton for the moment the read takes.
    */
   held?: AliasDraft | null;
+  /** The settings sheet is open: the header's "Settings", or a link that names it (`?settings=lists`). */
+  settings?: boolean;
+  onSettings?: (open: boolean) => void;
+  /** How many times the header's "New virtual model" was pressed: each press opens the sheet. */
+  createAsked?: number;
+  /** The preview or the refused names, open from the start (a test's static render). */
+  policySheet?: 'preview' | 'refused';
 }
 
 /**
  * What the page shows below its header, always in this order (aliases-page.md 3.6): the edits not
  * confirmed saved, in every phase; while a read is held, the line that the page cannot save and the line
  * naming what it cannot read; then the skeleton, the load error with its retry, or the board with its three
- * views. Plain values only, so it renders in a test without a request.
+ * views and its sheets (the header's "Settings" and "New virtual model" open theirs through it). Plain values
+ * only, so it renders in a test without a request.
  */
 export function ModelsBody(props: ModelsBodyProps) {
   const { t } = useTranslation();
@@ -151,6 +159,10 @@ export function ModelsBody(props: ModelsBodyProps) {
             writing={props.writing ?? null}
             onWriteExclusion={props.onWriteExclusion}
             names={props.names}
+            settings={props.settings}
+            onSettings={props.onSettings}
+            createAsked={props.createAsked}
+            policySheet={props.policySheet}
           />
         </>
       )}

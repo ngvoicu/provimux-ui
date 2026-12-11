@@ -1,7 +1,7 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconAlertTriangle, IconInfo } from '@/components/ui/icons';
+import { Sheet } from '@/components/ui/Sheet';
 import type { ProvimuxRefusedName } from '../../api/types';
 import { formatClock, formatExact, formatRelative, timeMs } from '../time';
 import { nameKey } from './catalog';
@@ -18,79 +18,102 @@ import styles from './OnlyVirtualModels.module.scss';
 // --- what was refused ----------------------------------------------------------------------------------------
 
 /**
- * The models tools asked for and were refused since the switch went on: on top while there are
- * any, each with how often and when last, and Keep. What the 30-day preview could not catch shows here.
+ * The names tools asked for and were refused since the switch went on, in a sheet opened from the policy
+ * line's warning: each with how often and when last, Keep, and "Make it a virtual model". What the 30-day
+ * preview could not catch shows here. Keep writes at once and the name leaves the list; when the last one has,
+ * the sheet says so and stays until it is closed.
  */
-export function RefusedStrip({
+export function RefusedSheet({
+  open,
   state,
   refused,
   make,
+  onClose,
 }: {
+  open: boolean;
   state: VirtualModelsState;
   refused: readonly ProvimuxRefusedName[];
-  /** "Make it a virtual model": the sheet, with the refused name typed. */
+  /** "Make it a virtual model": the virtual model sheet, with the refused name typed. */
   make?: RowMake;
+  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const titleId = useId();
   const since = timeMs(state.answer.refused?.since);
-  if (!refused.length) return null;
   const others = new Map(state.others.map((item) => [item.key, item]));
   const offered = offeredSpellingsOf(state.answer);
   return (
-    <section className={styles.refused} aria-labelledby={titleId}>
-      <div className={styles.refusedHead}>
-        <IconAlertTriangle size={15} />
-        <h2 id={titleId} className={styles.refusedTitle}>
-          {t('provimux.only_virtual_models.refused_title', { count: refused.length })}
-        </h2>
-        {since !== null ? (
-          <span className={styles.refusedSince} title={formatExact(since, i18n.language)}>
-            {t('provimux.only_virtual_models.refused_since', {
-              time: formatClock(since, i18n.language, state.nowMs),
-            })}
-          </span>
-        ) : null}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={t('provimux.only_virtual_models.refused_label')}
+      description={t('provimux.only_virtual_models.refused_text')}
+      className={styles.sheet}
+    >
+      <div className={styles.refused}>
+        {refused.length ? (
+          <>
+            <p className={styles.refusedLead}>
+              <IconAlertTriangle size={14} aria-hidden="true" />
+              <strong>
+                {t('provimux.only_virtual_models.refused_title', { count: refused.length })}
+              </strong>
+              {since !== null ? (
+                <span className={styles.refusedSince} title={formatExact(since, i18n.language)}>
+                  {t('provimux.only_virtual_models.refused_since', {
+                    time: formatClock(since, i18n.language, state.nowMs),
+                  })}
+                </span>
+              ) : null}
+            </p>
+            <ul
+              className={styles.rows}
+              aria-label={t('provimux.only_virtual_models.refused_label')}
+            >
+              {refused.map((name) => {
+                const key = nameKey(name.name);
+                const found = offered.get(thinkingBase(key).toLowerCase());
+                const item: OtherItem = others.get(key) ?? {
+                  key,
+                  name: name.name,
+                  requests: null,
+                  accounts: found?.accounts ?? [],
+                  ...(found ? { reaches: [...found.spellings].sort()[0] } : { unoffered: true }),
+                };
+                const last = timeMs(name.last_at);
+                return (
+                  <OtherRow
+                    key={key}
+                    item={{ ...item, name: name.name }}
+                    state={state}
+                    make={make}
+                    use={[
+                      t('provimux.only_virtual_models.refused_times', { count: name.requests }),
+                      last !== null
+                        ? t('provimux.only_virtual_models.refused_last', {
+                            time: formatRelative(last, state.nowMs, i18n.language),
+                          })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                );
+              })}
+            </ul>
+            {state.answer.refused?.truncated ? (
+              <p className={styles.refusedText}>
+                {t('provimux.only_virtual_models.refused_truncated')}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className={styles.groupEmpty} role="status">
+            {t('provimux.only_virtual_models.refused_none')}
+          </p>
+        )}
       </div>
-      <p className={styles.refusedText}>{t('provimux.only_virtual_models.refused_text')}</p>
-      <ul className={styles.rows} aria-label={t('provimux.only_virtual_models.refused_label')}>
-        {refused.map((name) => {
-          const key = nameKey(name.name);
-          const found = offered.get(thinkingBase(key).toLowerCase());
-          const item: OtherItem = others.get(key) ?? {
-            key,
-            name: name.name,
-            requests: null,
-            accounts: found?.accounts ?? [],
-            ...(found ? { reaches: [...found.spellings].sort()[0] } : { unoffered: true }),
-          };
-          const last = timeMs(name.last_at);
-          return (
-            <OtherRow
-              key={key}
-              item={{ ...item, name: name.name }}
-              state={state}
-              make={make}
-              use={[
-                t('provimux.only_virtual_models.refused_times', { count: name.requests }),
-                last !== null
-                  ? t('provimux.only_virtual_models.refused_last', {
-                      time: formatRelative(last, state.nowMs, i18n.language),
-                    })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-          );
-        })}
-      </ul>
-      {state.answer.refused?.truncated ? (
-        <p className={styles.refusedText}>
-          {t('provimux.only_virtual_models.refused_truncated')}
-        </p>
-      ) : null}
-    </section>
+    </Sheet>
   );
 }
 
