@@ -1338,6 +1338,8 @@
       "refused_truncated": "被拒絕的不同名稱超過 256 個：只統計前 256 個。",
       "section_not_served": "不提供",
       "section_not_served_hint": "你的帳戶提供這些模型，但請求它們的工具會被拒絕。保留一個即可以原名提供它。",
+      "filter_not_served_title": "沒有符合篩選條件的虛擬模型。",
+      "filter_not_served_text": "符合條件的模型未被提供：「只提供虛擬模型」已開啟，而它們都還不是虛擬模型。它們列在正下方的「不提供」中，每個都可以「保留」。",
       "not_served_show_other": "顯示 {{count}} 個不提供的名稱",
       "not_served_show_used_other": "顯示 {{count}} 個不提供的名稱（{{used}}）",
       "used_count_other": "30 天內用過 {{count}} 個",
