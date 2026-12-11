@@ -94,12 +94,18 @@ export function OtherRow({
   use,
   make,
   serve,
+  status,
   open: initialOpen,
 }: {
   item: OtherItem;
   state: VirtualModelsState;
   /** What the row says of its use: requests in 30 days, or times refused. */
   use: string | null;
+  /**
+   * The row says where the model stands: "Not served", in Provider models while only virtual models are
+   * served. Absent in the preview and for a refused name, whose lists say it themselves.
+   */
+  status?: 'not-served';
   /** "Make a virtual model"; absent in the preview. */
   make?: RowMake;
   /**
@@ -177,7 +183,7 @@ export function OtherRow({
       </button>
     ) : null;
   return (
-    <li className={styles.row}>
+    <li className={styles.row} data-two-actions={making ? '' : undefined}>
       <div className={styles.rowText}>
         <span className={styles.rowTitle}>
           {serve && serveRows.length ? (
@@ -193,6 +199,11 @@ export function OtherRow({
             </button>
           ) : null}
           <code className={styles.rowName}>{item.name}</code>
+          {status === 'not-served' ? (
+            <span className={`${page.tag} ${styles.rowStatus}`}>
+              {t('provimux.only_virtual_models.section_not_served')}
+            </span>
+          ) : null}
           {use ? <span className={styles.rowUse}>{use}</span> : null}
           {serve ? (
             <ServeMark
@@ -233,12 +244,15 @@ export function Rows({
   label,
   make,
   serve,
+  statusOf,
 }: {
   items: readonly OtherItem[];
   state: VirtualModelsState;
   label: string;
   make?: RowMake;
   serve?: ServeContext;
+  /** The status a row carries, if any (Provider models: "Not served"). */
+  statusOf?: (item: OtherItem) => 'not-served' | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const [limit, setLimit] = useState(ROWS_PAGE);
@@ -253,6 +267,7 @@ export function Rows({
             state={state}
             make={make}
             serve={serve}
+            status={statusOf?.(item)}
             use={
               item.requests
                 ? t('provimux.only_virtual_models.requests', {

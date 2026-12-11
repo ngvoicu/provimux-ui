@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -65,6 +65,23 @@ export interface ExcludedViewProps {
    * places like the other keys. Without it, one line says they have none.
    */
   compatible?: boolean;
+  /**
+   * The page's own search and "Served by" narrow this view (Models' three views): it lists what the page hands
+   * it, and draws no search of its own. Without it the view filters itself (`filter`, `onFilter`).
+   */
+  pageFilter?: PageFilter;
+}
+
+/** What Models' page-wide search and filters leave of this view. */
+export interface PageFilter {
+  /** The models and patterns that pass, each with only the exclusions of the places the filters name. */
+  visible: readonly ExcludedModel[];
+  /** A search or a filter narrows the page. */
+  narrowed: boolean;
+  /** The page's search: "Exclude a model" starts from it when it is one model. */
+  query: string;
+  /** What the view says when nothing passes: which other view holds the matches. */
+  empty: ReactNode;
 }
 
 /** How many accounts that still serve a model are named before "and N more". */
@@ -90,12 +107,16 @@ export function ExcludedView(props: ExcludedViewProps) {
     [state, compatibleExclusions]
   );
   const items = useMemo(() => excludedModels(read.exclusions, routes), [read.exclusions, routes]);
-  const visible = useMemo(() => filterExcluded(items, filter), [items, filter]);
+  const { pageFilter: page } = props;
+  const visible = useMemo(
+    () => (page ? page.visible : filterExcluded(items, filter)),
+    [items, filter, page]
+  );
   const services = useMemo(() => servicesWithExclusions(read.exclusions), [read.exclusions]);
   const nowhere = items.filter(
     (item) => item.stillServed !== null && item.stillServed.length === 0
   );
-  const narrowed = filter.query.trim() !== '' || filter.service !== 'all';
+  const narrowed = page ? page.narrowed : filter.query.trim() !== '' || filter.service !== 'all';
   const blocked = locked || dirty;
 
   const keys = useMemo(
@@ -124,28 +145,32 @@ export function ExcludedView(props: ExcludedViewProps) {
     );
 
   const startAdding = () => {
-    const query = filter.query.trim();
+    const query = (page ? page.query : filter.query).trim();
     setAdding({ model: query && !/\s/.test(query) ? query : '' });
   };
+
+  const chips = (
+    <div className={shared.chips} aria-label={t('provimux.excluded.summary_label')}>
+      <span className={shared.chip}>
+        {t('provimux.excluded.count_exclusions', { count: read.exclusions.length })}
+      </span>
+      <span className={shared.chip}>
+        {t('provimux.excluded.count_models', { count: items.length })}
+      </span>
+      {nowhere.length ? (
+        <span className={`${shared.chip} ${styles.chipNowhere}`}>
+          <IconExcluded size={13} />
+          {t('provimux.excluded.count_nowhere', { count: nowhere.length })}
+        </span>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className={styles.view}>
       <p className={styles.intro}>{t('provimux.excluded.intro')}</p>
 
-      <div className={shared.chips} aria-label={t('provimux.excluded.summary_label')}>
-        <span className={shared.chip}>
-          {t('provimux.excluded.count_exclusions', { count: read.exclusions.length })}
-        </span>
-        <span className={shared.chip}>
-          {t('provimux.excluded.count_models', { count: items.length })}
-        </span>
-        {nowhere.length ? (
-          <span className={`${shared.chip} ${styles.chipNowhere}`}>
-            <IconExcluded size={13} />
-            {t('provimux.excluded.count_nowhere', { count: nowhere.length })}
-          </span>
-        ) : null}
-      </div>
+      {page ? null : chips}
 
       {dirty ? (
         <p className={styles.waiting} role="note">
@@ -154,52 +179,58 @@ export function ExcludedView(props: ExcludedViewProps) {
         </p>
       ) : null}
 
-      <div className={`${shared.toolbar} ${styles.toolbar}`} role="search">
-        <label className={shared.search}>
-          <IconSearch size={15} className={shared.searchIcon} />
-          <input
-            type="search"
-            value={filter.query}
-            placeholder={t('provimux.excluded.search_placeholder')}
-            aria-label={t('provimux.excluded.search_placeholder')}
-            onChange={(event) => set({ query: event.target.value })}
-          />
-        </label>
-        <div
-          className={`${shared.segmented} ${styles.services}`}
-          role="group"
-          aria-label={t('provimux.excluded.service_label')}
-        >
-          <button
-            type="button"
-            aria-pressed={filter.service === 'all'}
-            onClick={() => set({ service: 'all' })}
-          >
-            {t('provimux.excluded.service_all')}
-            <span className={styles.segCount}>{read.exclusions.length}</span>
-          </button>
-          {services.map(({ service, count }) => (
-            <button
-              key={service}
-              type="button"
-              aria-pressed={filter.service === service}
-              onClick={() => set({ service })}
+      <div className={`${shared.toolbar} ${styles.toolbar}`} role={page ? undefined : 'search'}>
+        {page ? (
+          chips
+        ) : (
+          <>
+            <label className={shared.search}>
+              <IconSearch size={15} className={shared.searchIcon} />
+              <input
+                type="search"
+                value={filter.query}
+                placeholder={t('provimux.excluded.search_placeholder')}
+                aria-label={t('provimux.excluded.search_placeholder')}
+                onChange={(event) => set({ query: event.target.value })}
+              />
+            </label>
+            <div
+              className={`${shared.segmented} ${styles.services}`}
+              role="group"
+              aria-label={t('provimux.excluded.service_label')}
             >
-              {serviceLabel(t, service)}
-              <span className={styles.segCount}>{count}</span>
-            </button>
-          ))}
-        </div>
-        {narrowed ? (
-          <button
-            type="button"
-            className={shared.clear}
-            onClick={() => onFilter({ query: '', service: 'all' })}
-          >
-            <IconX size={12} />
-            {t('provimux.common.clear_filters')}
-          </button>
-        ) : null}
+              <button
+                type="button"
+                aria-pressed={filter.service === 'all'}
+                onClick={() => set({ service: 'all' })}
+              >
+                {t('provimux.excluded.service_all')}
+                <span className={styles.segCount}>{read.exclusions.length}</span>
+              </button>
+              {services.map(({ service, count }) => (
+                <button
+                  key={service}
+                  type="button"
+                  aria-pressed={filter.service === service}
+                  onClick={() => set({ service })}
+                >
+                  {serviceLabel(t, service)}
+                  <span className={styles.segCount}>{count}</span>
+                </button>
+              ))}
+            </div>
+            {narrowed ? (
+              <button
+                type="button"
+                className={shared.clear}
+                onClick={() => onFilter({ query: '', service: 'all' })}
+              >
+                <IconX size={12} />
+                {t('provimux.common.clear_filters')}
+              </button>
+            ) : null}
+          </>
+        )}
         <span className={styles.spacer} />
         <Button
           size="sm"
@@ -228,7 +259,7 @@ export function ExcludedView(props: ExcludedViewProps) {
         />
       ) : null}
 
-      {items.length === 0 && !adding ? (
+      {items.length === 0 && !adding && !(page && narrowed) ? (
         <EmptyState
           title={t('provimux.excluded.empty_title')}
           description={t('provimux.excluded.empty_text')}
@@ -246,7 +277,12 @@ export function ExcludedView(props: ExcludedViewProps) {
         />
       ) : null}
 
-      {items.length > 0 && visible.length === 0 ? (
+      {page ? (
+        // Nothing passes the page's filters: the page says which other view holds the matches.
+        narrowed && visible.length === 0 ? (
+          page.empty
+        ) : null
+      ) : items.length > 0 && visible.length === 0 ? (
         <p className={styles.noMatch}>{t('provimux.excluded.no_match')}</p>
       ) : null}
 

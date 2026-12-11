@@ -1,8 +1,8 @@
 /**
- * "Not served" under the page's filters, and what the list says when a filter leaves it empty. With "Serve only
- * virtual models" on, one filter drives two lists: the cards (virtual models and what is served with them) and
- * "Not served". Both the section and the empty message read the one list made here, so the message never says
- * "no match" above rows that match. Pure.
+ * The provider models that are not served, under the page's filters. With "Serve only virtual models" on, the
+ * gateway serves no model under its own name, so such a model has no route: the search, "Served by" and the
+ * "Learned" view read the accounts that offer it instead. The view's rows and its tab's count both come from
+ * the one list made here (`viewRows`). Pure.
  */
 import type { ProvimuxModelListsResponse } from '../../api/types';
 import type { AliasEntry } from '../aliases/types';
@@ -52,44 +52,4 @@ export function notServedMatching(
     (item) =>
       (filter.view === 'all' || otherLearned(item, learned)) && otherMatches(item, filter, entries)
   );
-}
-
-/**
- * What the list says in place of its rows:
- * - `none`: nothing; rows are drawn, or no filter narrows the list;
- * - `no-models`: no account offers a model at all, served or not;
- * - `no-match`: a filter narrows the list and nothing matches it, served or not;
- * - `not-served`: a filter narrows the list and every match is under "Not served" (only virtual models are
- *   served, and none of the matches is one yet);
- * - `reading`: it would say "no model" or "no match", but a read that can still add names has not answered:
- *   an empty result is not known to be empty yet, so the list waits instead of saying so. "No match" waits
- *   for the routes and for what the gateway holds back; "no model" only for the latter, since the page
- *   without routes draws the configuration's own names and says at once when it has none.
- */
-export type ModelsEmptyState = 'none' | 'no-models' | 'no-match' | 'not-served' | 'reading';
-
-export interface ModelsEmptyInput {
-  /** A search, "Served by" or a view narrows the list. */
-  narrowed: boolean;
-  /** "Serve only virtual models" is on: what is not a virtual model is under "Not served". */
-  onlyVirtual: boolean;
-  /** The cards before the filter, and how many pass it. */
-  cards: number;
-  cardsShown: number;
-  /** "Not served" before the filter, and how many of it the filter lists. */
-  notServed: number;
-  notServedShown: number;
-  /** The routes have not answered yet: the cards can still grow. */
-  routesReading?: boolean;
-  /** What the gateway holds back has not answered yet: "Not served" is not known. */
-  notServedReading?: boolean;
-}
-
-export function modelsEmptyState(input: ModelsEmptyInput): ModelsEmptyState {
-  const notServed = input.onlyVirtual ? input.notServed : 0;
-  const notServedShown = input.onlyVirtual ? input.notServedShown : 0;
-  if (input.cards === 0 && notServed === 0) return input.notServedReading ? 'reading' : 'no-models';
-  if (!input.narrowed || input.cardsShown > 0) return 'none';
-  if (notServedShown > 0) return 'not-served';
-  return input.routesReading || input.notServedReading ? 'reading' : 'no-match';
 }

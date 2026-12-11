@@ -134,3 +134,24 @@ export const textOf = (html: string) =>
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
+
+/**
+ * The Models page's view tabs as drawn: each one's text (its name, then its count when it shows one) and
+ * whether it is the view shown.
+ */
+export const tabsOf = (html: string): Array<[string, boolean]> =>
+  [...html.matchAll(/<button[^>]*role="tab"[^>]*>.*?<\/button>/gs)].map((tab) => [
+    textOf(tab[0]),
+    /^<button[^>]*aria-selected="true"/.test(tab[0]),
+  ]);
+
+/** The view shown, as text: what the tabs' panel holds. Null when no panel is drawn. */
+export const panelOf = (html: string): string | null => {
+  const from = html.indexOf('<div id="pmx-models-panel"');
+  if (from < 0) return null;
+  // Virtual models and Provider models are followed by the page's settings: the panel ends where they start.
+  const settings = html.indexOf('aria-labelledby="pmx-models-settings"', from);
+  return textOf(
+    html.slice(from, settings < 0 ? undefined : html.lastIndexOf('<section', settings))
+  );
+};

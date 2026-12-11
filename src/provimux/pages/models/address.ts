@@ -1,4 +1,5 @@
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
+import { initialModelsFilter } from './catalogFilter';
 
 export const MODELS_PATH = '/provimux/models';
 
@@ -26,9 +27,79 @@ export function modelsAddressFor(pathname: string, search: string): string {
   return query ? `${MODELS_PATH}?${query}` : MODELS_PATH;
 }
 
-/** The view the Models page shows: its names, or the models accounts never serve (`?tab=excluded`). */
-export const tabOf = (params: URLSearchParams): 'names' | 'excluded' =>
-  params.get('tab') === 'excluded' ? 'excluded' : 'names';
+/**
+ * The page's three views (`?tab=`): the names the owner set or keeps, every other model an account offers under
+ * its own name, and the models accounts never serve.
+ */
+export type ModelsView = 'virtual' | 'provider' | 'excluded';
+
+/** The views in the order of their tabs, which is also the order a link without a view tries them in. */
+export const MODELS_VIEWS: readonly ModelsView[] = ['virtual', 'provider', 'excluded'];
+
+/** How many rows each view lists under the page's search and filters. */
+export type ViewCounts = Record<ModelsView, number>;
+
+/** The view an address names (`?tab=virtual`, `provider`, `excluded`); null when it names none. */
+export function explicitViewOf(params: URLSearchParams): ModelsView | null {
+  const tab = params.get('tab');
+  return MODELS_VIEWS.find((view) => view === tab) ?? null;
+}
+
+/** The address narrows the list: a search, an account or a kind of account, or one of the "Show" views. */
+function narrows(params: URLSearchParams): { narrowed: boolean; fallback: ModelsView } {
+  const filter = initialModelsFilter(params);
+  return {
+    narrowed: filter.query !== '' || filter.provider !== 'all' || filter.view !== 'all',
+    // With no match anywhere, a link that names an account, or what a key learned, asks about provider models.
+    fallback: filter.provider !== 'all' || filter.view === 'learned' ? 'provider' : 'virtual',
+  };
+}
+
+/**
+ * The address alone does not say which view to open: it has no `tab`, and it narrows the list, so the view is
+ * the first one that holds a match, known once the page's reads have answered.
+ */
+export const landingWaits = (params: URLSearchParams): boolean =>
+  explicitViewOf(params) === null && narrows(params).narrowed;
+
+/**
+ * The view the page opens on (design models-page.md, the three views):
+ * - a `tab` in the address always wins;
+ * - a bare address opens Virtual models;
+ * - any other address (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`, and the
+ *   old pages' addresses, which become these) opens the first view that holds a match, Virtual models first. A
+ *   key just added has no virtual model yet, so its link opens Provider models; so does "what it learned".
+ *
+ * `counts` is null until the reads that decide them have answered: the answer is then the view to wait on,
+ * which is also where a link with no match anywhere stays.
+ */
+export function landingView(params: URLSearchParams, counts: ViewCounts | null): ModelsView {
+  const explicit = explicitViewOf(params);
+  if (explicit) return explicit;
+  const { narrowed, fallback } = narrows(params);
+  if (!narrowed) return 'virtual';
+  if (!counts) return fallback;
+  return MODELS_VIEWS.find((view) => counts[view] > 0) ?? fallback;
+}
+
+/**
+ * The address after a press that changes the view: the view named, every other parameter as it was, so a
+ * reload opens the same view under the same link. With `model` (a name's "excluded" mark) it is that mark's own
+ * link: Excluded, searched for that model alone.
+ */
+export function viewAddress(
+  current: URLSearchParams,
+  view: ModelsView,
+  model?: string
+): URLSearchParams {
+  if (view === 'excluded' && model?.trim()) {
+    return new URLSearchParams({ tab: 'excluded', model: model.trim() });
+  }
+  const params = new URLSearchParams(current);
+  params.delete('model');
+  params.set('tab', view);
+  return params;
+}
 
 /** Models' excluded models, searched for one model (its name, or a pattern that takes it out). */
 export function excludedAddress(model?: string): string {

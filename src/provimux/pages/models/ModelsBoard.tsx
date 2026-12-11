@@ -25,23 +25,26 @@ import type { Commit } from './commit';
 import {
   EMPTY_MODELS_FILTER,
   accountNameOf,
-  matches,
-  sections,
   summarizeNames,
   type ModelsFilter,
   type NameView,
-  type Section,
 } from './catalogFilter';
-import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
+import { ExcludedView, type ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { placeInline } from '../excluded/labels';
 import { IconLiveLists } from '../../components/ProvimuxIcons';
 import { accountsAddressToAdd } from '../shared/accountsLink';
-import { placesExcluding, readExclusions, type Exclusion } from '../excluded/exclusions';
+import {
+  EMPTY_EXCLUDED_FILTER,
+  excludedModels,
+  placesExcluding,
+  readExclusions,
+  type Exclusion,
+} from '../excluded/exclusions';
+import { landingView, landingWaits, type ModelsView, type ViewCounts } from './address';
 import { NameCard } from './NameCard';
 import type { ServeContext } from './ServeHere';
 import { writingIdOf, type ServeLine } from './serveLines';
 import {
-  byUse,
   copyKeysOf,
   levelCopiesOf,
   servedCopiesOf,
@@ -64,11 +67,25 @@ import {
   type VirtualModelsState,
   type VirtualModelsWrite,
 } from './OnlyVirtualModels';
-import { NotServedSection, RefusedStrip } from './OnlyVirtualModelsNotServed';
-import { learnedNamesOf, modelsEmptyState, notServedMatching } from './notServedFilter';
+import { NotServedRows, RefusedStrip } from './OnlyVirtualModelsNotServed';
+import { learnedNamesOf } from './notServedFilter';
 import type { RowMake } from './OnlyVirtualModelsRows';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
+import { ViewEmpty } from './ViewEmpty';
+import { ViewTabs } from './ViewTabs';
+import {
+  VIEW_PANEL_ID,
+  excludedMatching,
+  isNarrowed,
+  loginChannels,
+  namesByView,
+  nothingServedYet,
+  viewEmptyState,
+  viewRows,
+  viewTabId,
+  type ViewRowsInput,
+} from './viewRows';
 import { VirtualModelSheet } from './VirtualModelSheet';
 import {
   seedPick,
@@ -101,8 +118,20 @@ export interface ModelsBoardProps {
   onSheetDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
-  /** A name's "excluded" mark: Excluded models, searched for that name. */
-  onShowExcluded?: (model: string) => void;
+  /**
+   * The view shown: Virtual models, Provider models or Excluded. null (or not given): the page has not chosen
+   * yet, and the board shows the view its address lands on (`landingView`), then says so through `onView`.
+   */
+  view?: ModelsView | null;
+  /** The address the page opened with: where a link without a view lands. A bare address when not given. */
+  landing?: URLSearchParams;
+  /**
+   * The view changes: a tab or a jump was pressed (`by: 'user'`), or a link's results are known and it lands on
+   * them, once (`by: 'landing'`). `model`: Excluded, searched for that model.
+   */
+  onView?: (view: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => void;
+  /** The model lists have not answered yet: what a key learned is not known, so "Learned" is not either. */
+  listsReading?: boolean;
   /** OpenAI-compatible entries have exclusions of their own (a server with self-refreshing key lists). */
   compatibleExclusions?: boolean;
   /** A change of names is being saved: an exclusion, Keep and the switch wait for it. */
@@ -139,20 +168,20 @@ export interface BoardNames {
  */
 const SHEET_OUT_MS = 340;
 
-/** The DOM id of "Not served". */
-const NOT_SERVED_ID = 'pmx-models-not-served';
+const NO_ADDRESS = new URLSearchParams();
+const noFilter = () => undefined;
+const noWrite = async () => false;
 
 /** How many of the other models are drawn at once; the rest on "Show more". */
 const OTHER_PAGE = 60;
 
-const byUseThenName = (a: NameItem, b: NameItem) =>
-  (b.requests ?? 0) - (a.requests ?? 0) || a.name.localeCompare(b.name);
-
 /**
- * The names, in three parts: the owner's own names, the models used in the last 30 days, and every other
- * model (folded until asked for, or until a search or filter narrows the list). Above them the summary,
- * the filters and "New virtual model"; below them the settings. A virtual model is made and edited in its
- * sheet, opened from here. Exported for static rendering in tests.
+ * The page's three views (models-page.md): Virtual models (the names the owner set or keeps), Provider models
+ * (every other model an account offers under its own name; used ones first, the rest folded until asked for or
+ * narrowed) and Excluded. One search, "Served by" and "Show" narrow all three, and each tab says how many rows
+ * its view lists now; a view the filters leave empty says which other one holds the matches. Above the tabs,
+ * "Serve only virtual models" and the summary; below the list, the settings. A virtual model is made and edited
+ * in its sheet, opened from here. Exported for static rendering in tests.
  */
 export function ModelsBoard(props: ModelsBoardProps) {
   const { t } = useTranslation();
@@ -162,11 +191,13 @@ export function ModelsBoard(props: ModelsBoardProps) {
     request: SheetRequest;
     serial: number;
     open: boolean;
-  } | null>(props.sheet ? { request: props.sheet, serial: 0, open: true } : null);
+    /** Opened from a provider model's row: once saved, the list stays where the owner is working. */
+    stay: boolean;
+  } | null>(props.sheet ? { request: props.sheet, serial: 0, open: true, stay: false } : null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const openSheet = useCallback((request: SheetRequest) => {
+  const openSheet = useCallback((request: SheetRequest, stay = false) => {
     setFocusKey(null);
-    setSheet((prev) => ({ request, serial: (prev?.serial ?? 0) + 1, open: true }));
+    setSheet((prev) => ({ request, serial: (prev?.serial ?? 0) + 1, open: true, stay }));
   }, []);
   const closeSheet = useCallback(
     () => setSheet((prev) => (prev ? { ...prev, open: false } : prev)),
@@ -175,7 +206,6 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherLimit, setOtherLimit] = useState(OTHER_PAGE);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [notServedOpen, setNotServedOpen] = useState(false);
   // The rows a "Serve here" switch was pressed on, as they were then. A model no account serves any more leaves
   // the reads; its row stays where it is while this view is open, so the same switch can bring it back.
   const [heldCards, setHeldCards] = useState<ReadonlyMap<string, NameItem>>(() => new Map());
@@ -232,54 +262,14 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const onlyVirtual = namesAnswer !== null && switchState(namesAnswer) === 'on';
   // Home decides models itself: the switch says so, and the list's words do not point at it.
   const namesApply = namesAnswer !== null && switchState(namesAnswer) !== 'not-applied';
-  // With the switch on, the cards are virtual models (and what is served with them); everything else is in
-  // "Not served".
-  const items = useMemo(
-    () =>
-      (onlyVirtual
-        ? allItems.filter((item) => item.virtual || item.fresh || alsoServed.has(item.key))
-        : allItems
-      ).filter((item) => !levelKeys.has(item.key)),
-    [allItems, alsoServed, levelKeys, onlyVirtual]
+  // Every name, in the view it belongs to. With the switch on, the cards are virtual models and what is served
+  // with them; every other model is a row of Provider models, not served.
+  const byView = useMemo(
+    () => namesByView({ items: allItems, onlyVirtual, alsoServed, levelKeys, others }),
+    [allItems, alsoServed, levelKeys, onlyVirtual, others]
   );
-  const notServed = useMemo((): OtherItem[] => {
-    if (!onlyVirtual) return [];
-    const list = [...others];
-    const listed = new Set(list.map((other) => other.key));
-    for (const item of allItems) {
-      if (item.virtual || item.fresh || listed.has(item.key) || alsoServed.has(item.key)) continue;
-      list.push({ key: item.key, name: item.name, requests: item.requests, accounts: [] });
-    }
-    return list.sort(byUse);
-  }, [allItems, alsoServed, onlyVirtual, others]);
+  const items = useMemo(() => [...byView.virtual, ...byView.copies, ...byView.provider], [byView]);
   const summary = useMemo(() => summarizeNames(items), [items]);
-  // A held row the reads have lost: drawn without its routes (the proxy serves none), kept out of the counts.
-  const ghostCards = useMemo((): NameItem[] => {
-    if (onlyVirtual || !heldCards.size) return [];
-    const read = new Set(allItems.map((item) => item.key));
-    return [...heldCards.values()]
-      .filter((held) => !read.has(held.key))
-      .map((held) => ({
-        ...held,
-        lines: [],
-        accounts: 0,
-        problems: [],
-        edited: false,
-        learned: false,
-        paid: null,
-      }));
-  }, [allItems, heldCards, onlyVirtual]);
-  const ghostOthers = useMemo((): OtherItem[] => {
-    if (!onlyVirtual || !heldOthers.size) return [];
-    const read = new Set([...notServed, ...allItems].map((item) => item.key));
-    return [...heldOthers.values()]
-      .filter((held) => !read.has(held.key))
-      .map((held) => ({ key: held.key, name: held.name, requests: held.requests, accounts: [] }));
-  }, [allItems, heldOthers, notServed, onlyVirtual]);
-  const ghostKeys = useMemo(
-    () => new Set([...ghostCards, ...ghostOthers].map((item) => item.key)),
-    [ghostCards, ghostOthers]
-  );
   // Where each name is excluded (by its name or a model it sends upstream), for its mark and link.
   const compatibleExclusions = props.compatibleExclusions === true;
   const exclusionState = useMemo(
@@ -397,13 +387,6 @@ export function ModelsBoard(props: ModelsBoardProps) {
     },
     [refreshUsage]
   );
-  const showNotServed = useCallback(() => {
-    setNotServedOpen(true);
-    window.requestAnimationFrame(() =>
-      document.getElementById(NOT_SERVED_ID)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    );
-  }, []);
-
   const keyPlaces = useMemo(
     () =>
       new Set(
@@ -420,18 +403,81 @@ export function ModelsBoard(props: ModelsBoardProps) {
     }
     return byName;
   }, [exclusions, items]);
-  // A held row passes a filter it passed when its switch was pressed: an account it has lost since is the one
-  // the owner is looking at.
-  const visible = useMemo(
-    () =>
-      [...items, ...ghostCards].filter((item) => {
-        const held = heldCards.get(item.key);
-        return matches(item, filter, entries) || (held ? matches(held, filter, entries) : false);
-      }),
-    [items, ghostCards, heldCards, filter, entries]
+  // What each view lists under the page's search, "Served by" and "Show": the rows, and so the counts.
+  const learnedNames = useMemo(() => learnedNamesOf(lists, entries), [lists, entries]);
+  const rowsInput = useMemo(
+    (): ViewRowsInput => ({
+      items: allItems,
+      onlyVirtual,
+      alsoServed,
+      levelKeys,
+      others,
+      filter,
+      entries,
+      learned: learnedNames,
+      heldCards,
+      heldOthers,
+    }),
+    [
+      allItems,
+      alsoServed,
+      entries,
+      filter,
+      heldCards,
+      heldOthers,
+      learnedNames,
+      levelKeys,
+      onlyVirtual,
+      others,
+    ]
   );
-  const parts = useMemo(() => sections(visible), [visible]);
-  const narrowed = filter.query.trim() !== '' || filter.provider !== 'all' || filter.view !== 'all';
+  const rows = useMemo(() => viewRows(rowsInput), [rowsInput]);
+  const nothingServed = useMemo(() => nothingServedYet(rowsInput, rows), [rowsInput, rows]);
+  const excludedAll = useMemo(() => excludedModels(exclusions, routes), [exclusions, routes]);
+  const channels = useMemo(() => loginChannels(routes, lists), [routes, lists]);
+  const excludedShown = useMemo(
+    () => excludedMatching(excludedAll, filter, entries, channels),
+    [channels, entries, excludedAll, filter]
+  );
+  const shown = useMemo(
+    (): ViewCounts => ({ ...rows.shown, excluded: excludedShown.length }),
+    [excludedShown.length, rows.shown]
+  );
+  const narrowed = isNarrowed(filter);
+  // A read that can still add names has not answered (the routes, what the gateway holds back, or, for what
+  // a key learned, the model lists): an empty result is not known to be empty yet, and neither is a count.
+  const routesReading = routesKnown === null && routes === null && !props.routesError;
+  const notServedReading =
+    props.names !== undefined && props.names.answer === null && props.names.error === null;
+  const reading =
+    routesReading ||
+    notServedReading ||
+    ((filter.view === 'learned' || filter.view === 'paid') && props.listsReading === true);
+
+  // The view: the page's, once it has one; until then the one its address lands on. A link without a view
+  // waits for the counts, so the page never opens on one view and then moves to another.
+  const landing = props.landing ?? NO_ADDRESS;
+  const active: ModelsView | null =
+    props.view ??
+    (landingWaits(landing)
+      ? reading
+        ? null
+        : landingView(landing, shown)
+      : landingView(landing, null));
+  const { onView } = props;
+  const pending = props.view == null;
+  useEffect(() => {
+    if (pending && active !== null) onView?.(active, { by: 'landing' });
+  }, [active, onView, pending]);
+  const goView = useCallback((view: ModelsView) => onView?.(view, { by: 'user' }), [onView]);
+  /** A name's "excluded" mark, and "Manage in Excluded": that view, searched for the model alone. */
+  const showExcluded = useCallback(
+    (model: string) => {
+      onFilter({ ...EMPTY_MODELS_FILTER, query: model });
+      onView?.('excluded', { by: 'user', model });
+    },
+    [onFilter, onView]
+  );
   const set = (patch: Partial<ModelsFilter>) => onFilter({ ...filter, ...patch });
   const toggleView = (view: NameView) => set({ view: filter.view === view ? 'all' : view });
 
@@ -439,7 +485,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
   // slid out (closing, it puts the page's scroll back where it was when it opened).
   const sheetOpen = sheet?.open === true;
   useEffect(() => {
-    if (!focusKey || sheetOpen) return;
+    if (!focusKey || sheetOpen || active !== 'virtual') return;
     const timer = window.setTimeout(() => {
       const element = document.getElementById(cardIdOf(focusKey));
       if (!element) return;
@@ -450,7 +496,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       setFocusKey(null);
     }, SHEET_OUT_MS);
     return () => window.clearTimeout(timer);
-  }, [focusKey, items, sheetOpen]);
+  }, [active, focusKey, items, sheetOpen]);
 
   const providerOptions = useMemo(() => {
     const options = [
@@ -496,8 +542,11 @@ export function ModelsBoard(props: ModelsBoardProps) {
     { value: 'several', label: t('provimux.models.view_several') },
     { value: 'cooling', label: t('provimux.models.view_cooling') },
     { value: 'problems', label: t('provimux.models.view_problems') },
-    // Shown once a key learned a model, or while the address asks for it.
-    ...(summary.learned > 0 || filter.view === 'learned' || filter.view === 'paid'
+    // Shown once a key learned a model (served, or held back), or while the address asks for it.
+    ...(summary.learned > 0 ||
+    learnedNames.size > 0 ||
+    filter.view === 'learned' ||
+    filter.view === 'paid'
       ? [{ value: 'learned' as const, label: t('provimux.models.view_learned') }]
       : []),
   ];
@@ -533,7 +582,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const makeFrom = useCallback(
     (name: string, sources: readonly PickSource[]) => {
       const pick = seedPick(candidatesFor(draft, routes, '', candidateOthers, pickable), sources);
-      openSheet({ mode: 'create', ...(pick ? { picks: [pick] } : { query: name }) });
+      // Made from a provider model's row: the owner goes on down that list.
+      openSheet({ mode: 'create', ...(pick ? { picks: [pick] } : { query: name }) }, true);
     },
     [candidateOthers, draft, openSheet, pickable, routes]
   );
@@ -548,7 +598,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [makeFrom]
   );
   const editCard = useCallback(
-    (named: NameItem) => openSheet({ mode: 'edit', key: named.key, name: named.name }),
+    (named: NameItem) =>
+      openSheet({ mode: 'edit', key: named.key, name: named.name }, !named.virtual),
     [openSheet]
   );
   const sheetBlocked = locked ? t('provimux.only_virtual_models.blocked_busy') : null;
@@ -561,7 +612,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
         : null;
   const serveBusy = locked || props.writing != null;
   const serveWriting = props.writing ?? null;
-  const onManage = props.onShowExcluded;
+  const onManage = showExcluded;
   const serve = useMemo(
     (): ServeContext | undefined =>
       onWriteExclusion && routesKnown === true
@@ -620,7 +671,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       id={cardIdOf(item.key)}
       item={item}
       excludedIn={excludedByName.get(item.key)}
-      onShowExcluded={props.onShowExcluded}
+      onShowExcluded={showExcluded}
       routesKnown={routesKnown === true}
       offsetMs={props.routesOffsetMs}
       locked={locked}
@@ -648,7 +699,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
     />
   );
 
-  const section = (id: Section | 'copies', list: NameItem[], body?: ReactNode) => (
+  const section = (id: 'used' | 'rest' | 'copies', list: NameItem[], body?: ReactNode) => (
     <section className={styles.section} aria-labelledby={`pmx-models-${id}`}>
       <div className={styles.sectionHead}>
         <h2 id={`pmx-models-${id}`} className={styles.sectionTitle}>
@@ -656,61 +707,254 @@ export function ModelsBoard(props: ModelsBoardProps) {
             ? t('provimux.only_virtual_models.section_copies')
             : t(`provimux.models.section_${id}`)}
           <span className={styles.sectionCount}>
-            {list.filter((item) => !ghostKeys.has(item.key)).length}
+            {list.filter((item) => !rows.ghosts.has(item.key)).length}
           </span>
         </h2>
         <p className={styles.sectionHint}>
           {id === 'copies'
             ? t('provimux.only_virtual_models.section_copies_hint')
-            : id === 'virtual' && namesApply
-              ? t('provimux.only_virtual_models.section_virtual_hint')
-              : t(`provimux.models.section_${id}_hint`)}
+            : t(`provimux.models.section_${id}_hint`)}
         </p>
       </div>
       {body ?? <div className={styles.cards}>{list.map(card)}</div>}
     </section>
   );
 
-  // With the switch on, the cards that are not virtual models are their prefixed copies: one
-  // section of their own, most used first, instead of "Used in the last 30 days" and "Other models".
-  const copies = useMemo(
-    () => (onlyVirtual ? [...parts.used, ...parts.rest].sort(byUseThenName) : []),
-    [onlyVirtual, parts]
-  );
-  const showOther = narrowed || otherOpen;
-  const otherShown = parts.rest.slice(0, otherLimit);
+  // "Other models" is folded until asked for; a search or a filter unfolds it, and so does having no used model
+  // above it (the view would hold one button otherwise).
+  const showOther = narrowed || otherOpen || rows.used.length === 0;
+  const otherShown = rows.rest.slice(0, otherLimit);
 
-  // "Not served" under the filter: by the search and "Served by", and under "Learned" by what a key learned
-  // (joined from the model lists: a held-back model has no route to carry the mark). The section and the empty
-  // message both read this one list.
-  const learnedNames = useMemo(() => learnedNamesOf(lists, entries), [lists, entries]);
-  const notServedShown = useMemo(() => {
-    const all = ghostOthers.length ? [...notServed, ...ghostOthers].sort(byUse) : notServed;
-    if (!narrowed) return all;
-    // A held row passes a filter it passed when its switch was pressed.
-    const passing = new Set(
-      [
-        ...notServedMatching(all, filter, entries, learnedNames),
-        ...notServedMatching([...heldOthers.values()], filter, entries, learnedNames),
-      ].map((item) => item.key)
+  // What a view says in place of its rows, and which other views list rows now.
+  const drawn: ViewCounts = {
+    virtual: rows.virtual.length + rows.copies.length,
+    provider:
+      rows.used.length + rows.rest.length + rows.notServedUsed.length + rows.notServedRest.length,
+    excluded: excludedShown.length,
+  };
+  const emptyOf = (view: ModelsView) =>
+    viewEmptyState({
+      view,
+      narrowed,
+      drawn: drawn[view],
+      shown,
+      models: rows.totals.virtual + rows.totals.provider,
+      reading,
+      heldBackReading: notServedReading,
+    });
+  const clearFilters = () => onFilter(EMPTY_MODELS_FILTER);
+  const newVirtual = (
+    <Button
+      size="sm"
+      className={styles.newName}
+      onClick={() => openSheet({ mode: 'create' })}
+      disabled={locked}
+      aria-haspopup="dialog"
+    >
+      <IconPlus size={14} />
+      {t('provimux.models.new_virtual')}
+    </Button>
+  );
+  const waiting = (
+    <div className={shared.skeletons} aria-busy="true" aria-label={t('provimux.common.loading')}>
+      <Skeleton height={56} />
+    </div>
+  );
+  const noModels = (
+    <EmptyState
+      title={
+        draft.base.unread.length
+          ? t('provimux.models.empty_title_unread')
+          : t('provimux.models.empty_title')
+      }
+      description={t('provimux.models.empty_text')}
+      action={
+        <div className={styles.emptyLinks}>
+          <Link to={accountsAddressToAdd()} className={styles.link}>
+            {t('provimux.models.empty_link_accounts')}
+          </Link>
+        </div>
+      }
+    />
+  );
+
+  /** Virtual models: the names the owner set or keeps; then, only they served, their copies under a prefix. */
+  const virtualView = () => {
+    const empty = emptyOf('virtual');
+    return (
+      <>
+        {empty.kind === 'no-models' ? noModels : null}
+        {empty.kind === 'reading' ? waiting : null}
+        {empty.kind === 'no-match' ? (
+          <ViewEmpty view="virtual" state={empty} onView={goView} onClear={clearFilters} />
+        ) : null}
+        {empty.kind === 'empty' ? (
+          <ViewEmpty
+            view="virtual"
+            state={empty}
+            onView={goView}
+            title={t('provimux.models.virtual_none_title')}
+            text={
+              onlyVirtual
+                ? t('provimux.models.virtual_none_text_on')
+                : t('provimux.models.virtual_none_text')
+            }
+            action={newVirtual}
+          />
+        ) : null}
+        {drawn.virtual > 0 ? (
+          <fieldset
+            className={styles.namesBox}
+            disabled={locked}
+            aria-busy={props.busy || undefined}
+          >
+            {rows.virtual.length ? (
+              <section className={styles.section} aria-label={t('provimux.models.section_virtual')}>
+                <p className={styles.sectionHint}>
+                  {namesApply
+                    ? t('provimux.only_virtual_models.section_virtual_hint')
+                    : t('provimux.models.section_virtual_hint')}
+                </p>
+                <div className={styles.cards}>{rows.virtual.map(card)}</div>
+              </section>
+            ) : null}
+            {rows.copies.length ? section('copies', rows.copies) : null}
+          </fieldset>
+        ) : null}
+      </>
     );
-    return all.filter((item) => passing.has(item.key));
-  }, [entries, filter, ghostOthers, heldOthers, learnedNames, narrowed, notServed]);
-  // A read that can still add names has not answered (the routes, or what the gateway holds back): an empty
-  // result is not known to be empty yet.
-  const routesReading = routesKnown === null && routes === null && !props.routesError;
-  const notServedReading =
-    props.names !== undefined && props.names.answer === null && props.names.error === null;
-  const emptyState = modelsEmptyState({
-    narrowed,
-    onlyVirtual,
-    cards: items.length + ghostCards.length,
-    cardsShown: visible.length,
-    notServed: notServed.length + ghostOthers.length,
-    notServedShown: notServedShown.length,
-    routesReading,
-    notServedReading,
-  });
+  };
+
+  /**
+   * Provider models: every model an account offers under its own name. The switch does not change the view's
+   * shape, only what each row says: with it on, none is served, and each row has Keep.
+   */
+  const providerView = () => {
+    const empty = emptyOf('provider');
+    return (
+      <>
+        {empty.kind === 'no-models' ? noModels : null}
+        {empty.kind === 'reading' ? waiting : null}
+        {empty.kind === 'no-match' ? (
+          <ViewEmpty view="provider" state={empty} onView={goView} onClear={clearFilters} />
+        ) : null}
+        {empty.kind === 'empty' ? (
+          <ViewEmpty
+            view="provider"
+            state={empty}
+            onView={goView}
+            title={t('provimux.models.provider_none_title')}
+            text={t('provimux.models.provider_none_text')}
+          />
+        ) : null}
+        {drawn.provider > 0 ? (
+          <fieldset
+            className={styles.namesBox}
+            disabled={locked}
+            aria-busy={props.busy || undefined}
+          >
+            {onlyVirtual && namesState ? (
+              <NotServedRows
+                state={namesState}
+                used={rows.notServedUsed}
+                rest={rows.notServedRest}
+                ghosts={rows.ghosts}
+                restOpen={otherOpen}
+                onRestOpen={setOtherOpen}
+                narrowed={narrowed}
+                make={makeFromRow}
+                serve={serve}
+                nothingServed={nothingServed}
+              />
+            ) : (
+              <>
+                {rows.used.length ? section('used', rows.used) : null}
+                {rows.rest.length
+                  ? section(
+                      'rest',
+                      rows.rest,
+                      showOther ? (
+                        <>
+                          <div className={styles.cards}>{otherShown.map(card)}</div>
+                          {rows.rest.length > otherShown.length ? (
+                            <button
+                              type="button"
+                              className={styles.more}
+                              onClick={() => setOtherLimit((n) => n + OTHER_PAGE)}
+                            >
+                              {t('provimux.models.show_more', {
+                                count: Math.min(OTHER_PAGE, rows.rest.length - otherShown.length),
+                                total: rows.rest.length - otherShown.length,
+                              })}
+                            </button>
+                          ) : null}
+                          {!narrowed && rows.used.length ? (
+                            <button
+                              type="button"
+                              className={styles.more}
+                              onClick={() => setOtherOpen(false)}
+                            >
+                              {t('provimux.models.other_hide')}
+                            </button>
+                          ) : null}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.fold}
+                          aria-expanded={false}
+                          onClick={() => setOtherOpen(true)}
+                        >
+                          <span>
+                            {t('provimux.models.other_show', { count: rows.rest.length })}
+                          </span>
+                          <span className={styles.foldSample}>
+                            {rows.rest
+                              .slice(0, 6)
+                              .map((item) => item.name)
+                              .join(', ')}
+                            {rows.rest.length > 6 ? ', …' : ''}
+                          </span>
+                        </button>
+                      )
+                    )
+                  : null}
+              </>
+            )}
+          </fieldset>
+        ) : null}
+      </>
+    );
+  };
+
+  /** Excluded: the models accounts never serve, under the page's search and "Served by". */
+  const excludedView = () => (
+    <ExcludedView
+      state={draft.base}
+      locked={locked}
+      dirty={props.dirty === true}
+      writing={props.writing ?? null}
+      compatible={compatibleExclusions}
+      routes={routes}
+      routesKnown={routesKnown}
+      filter={EMPTY_EXCLUDED_FILTER}
+      onFilter={noFilter}
+      onWrite={onWriteExclusion ?? noWrite}
+      pageFilter={{
+        visible: excludedShown,
+        narrowed,
+        query: filter.query,
+        empty: (
+          <ViewEmpty
+            view="excluded"
+            state={emptyOf('excluded')}
+            onView={goView}
+            onClear={clearFilters}
+          />
+        ),
+      }}
+    />
+  );
 
   return (
     <>
@@ -720,7 +964,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           virtualModels={virtualChips}
           previewOpen={previewOpen}
           onPreview={openPreview}
-          onShowNotServed={showNotServed}
+          onShowNotServed={() => goView('provider')}
         />
       ) : props.names?.error ? (
         <p className={shared.inlineError} role="alert">
@@ -807,210 +1051,107 @@ export function ModelsBoard(props: ModelsBoardProps) {
         </p>
       ) : null}
 
-      <div className={`${shared.toolbar} ${styles.toolbar}`} role="search">
-        <label className={shared.search}>
-          <IconSearch size={15} className={shared.searchIcon} />
-          <input
-            type="search"
-            value={filter.query}
-            placeholder={t('provimux.models.search_placeholder')}
-            aria-label={t('provimux.models.search_placeholder')}
-            onChange={(event) => set({ query: event.target.value })}
+      <div className={styles.viewsBar}>
+        <div className={styles.viewsHead}>
+          <ViewTabs
+            view={active}
+            counts={{
+              virtual: reading ? null : shown.virtual,
+              provider: reading ? null : shown.provider,
+              excluded: shown.excluded,
+            }}
+            narrowed={narrowed}
+            onView={goView}
           />
-        </label>
-        <Select
-          value={filter.provider}
-          options={providerOptions}
-          onChange={(value) => set({ provider: value })}
-          ariaLabel={t('provimux.models.provider_label')}
-          size="sm"
-          fullWidth={false}
-          className={shared.providerSelect}
-        />
-        <div className={shared.segmented} role="group" aria-label={t('provimux.models.view_label')}>
-          {views.map((view) => (
-            <button
-              key={view.value}
-              type="button"
-              aria-pressed={filter.view === view.value}
-              onClick={() => set({ view: view.value })}
-            >
-              {view.label}
-            </button>
-          ))}
+          {/* Excluded has its own action ("Exclude a model"): one primary button a view. */}
+          {active === 'excluded' ? null : newVirtual}
         </div>
-        {narrowed ? (
-          <button
-            type="button"
-            className={shared.clear}
-            onClick={() => onFilter(EMPTY_MODELS_FILTER)}
+        <div className={`${shared.toolbar} ${styles.toolbar}`} role="search">
+          <label className={shared.search}>
+            <IconSearch size={15} className={shared.searchIcon} />
+            <input
+              type="search"
+              value={filter.query}
+              placeholder={t('provimux.models.search_placeholder')}
+              aria-label={t('provimux.models.search_placeholder')}
+              onChange={(event) => set({ query: event.target.value })}
+            />
+          </label>
+          <Select
+            value={filter.provider}
+            options={providerOptions}
+            onChange={(value) => set({ provider: value })}
+            ariaLabel={t('provimux.models.provider_label')}
+            size="sm"
+            fullWidth={false}
+            className={shared.providerSelect}
+          />
+          <div
+            className={shared.segmented}
+            role="group"
+            aria-label={t('provimux.models.view_label')}
           >
-            <IconX size={12} />
-            {t('provimux.common.clear_filters')}
-          </button>
-        ) : null}
-        <span className={styles.toolbarSpacer} />
-        <Button
-          size="sm"
-          className={styles.newName}
-          onClick={() => openSheet({ mode: 'create' })}
-          disabled={locked}
-          aria-haspopup="dialog"
-        >
-          <IconPlus size={14} />
-          {t('provimux.models.new_virtual')}
-        </Button>
+            {views.map((view) => (
+              <button
+                key={view.value}
+                type="button"
+                aria-pressed={filter.view === view.value}
+                onClick={() => set({ view: view.value })}
+              >
+                {view.label}
+              </button>
+            ))}
+          </div>
+          {narrowed ? (
+            <button
+              type="button"
+              className={shared.clear}
+              onClick={() => onFilter(EMPTY_MODELS_FILTER)}
+            >
+              <IconX size={12} />
+              {t('provimux.common.clear_filters')}
+            </button>
+          ) : null}
+        </div>
       </div>
 
-      <fieldset className={styles.namesBox} disabled={locked} aria-busy={props.busy || undefined}>
-        {emptyState === 'no-models' ? (
-          <EmptyState
-            title={
-              draft.base.unread.length
-                ? t('provimux.models.empty_title_unread')
-                : t('provimux.models.empty_title')
-            }
-            description={t('provimux.models.empty_text')}
-            action={
-              <div className={styles.emptyLinks}>
-                <Link to={accountsAddressToAdd()} className={styles.link}>
-                  {t('provimux.models.empty_link_accounts')}
-                </Link>
-              </div>
-            }
+      <div
+        id={VIEW_PANEL_ID}
+        role="tabpanel"
+        aria-labelledby={viewTabId(active ?? 'virtual')}
+        className={styles.viewPanel}
+        data-view={active ?? undefined}
+      >
+        {active === null
+          ? waiting
+          : active === 'excluded'
+            ? excludedView()
+            : active === 'provider'
+              ? providerView()
+              : virtualView()}
+      </div>
+
+      {active === 'excluded' ? null : (
+        <>
+          <ModelsSettings
+            models={routes?.models ?? []}
+            offsetMs={props.routesOffsetMs}
+            nowMs={nowMs}
+            devin={props.devin}
+            withDevin={withDevin}
+            withOpenRouter={withOpenRouter}
+            lists={lists}
+            onRoutesChanged={props.onRoutesChanged}
+            onListsChanged={props.onRoutesChanged}
+            onShowOpenRouter={() => onFilter({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' })}
           />
-        ) : null}
 
-        {emptyState === 'reading' ? (
-          <div
-            className={shared.skeletons}
-            aria-busy="true"
-            aria-label={t('provimux.common.loading')}
-          >
-            <Skeleton height={56} />
-          </div>
-        ) : null}
-        {emptyState === 'no-match' ? (
-          <p className={styles.noMatch}>{t('provimux.models.no_match')}</p>
-        ) : null}
-        {/* Every match is held back: say so, right above "Not served", which lists them unfolded. */}
-        {emptyState === 'not-served' ? (
-          <div className={styles.matchesNotServed} role="note">
-            <IconInfo size={15} />
-            <div className={styles.matchesNotServedBody}>
-              <p className={styles.matchesNotServedTitle}>
-                {t('provimux.only_virtual_models.filter_not_served_title')}
-              </p>
-              <p className={styles.matchesNotServedText}>
-                {t('provimux.only_virtual_models.filter_not_served_text')}
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {emptyState === 'no-models' || emptyState === 'reading'
-          ? null
-          : parts.virtual.length || !narrowed
-            ? section(
-                'virtual',
-                parts.virtual,
-                parts.virtual.length === 0 ? (
-                  <p className={styles.sectionEmpty}>
-                    {namesApply
-                      ? t('provimux.only_virtual_models.virtual_empty')
-                      : t('provimux.models.virtual_empty')}
-                  </p>
-                ) : undefined
-              )
-            : null}
-        {/* With it on, only what is served is drawn here: virtual models, their prefixed
-        copies, then Not served. */}
-        {onlyVirtual && copies.length ? section('copies', copies) : null}
-        {namesState && onlyVirtual ? (
-          // Under a view "Not served" cannot answer, its list is empty: drawn for "All", and for "Learned"
-          // when it holds a match.
-          notServedShown.length || !narrowed ? (
-            <NotServedSection
-              id={NOT_SERVED_ID}
-              state={namesState}
-              items={notServedShown}
-              open={notServedOpen}
-              onOpen={setNotServedOpen}
-              narrowed={narrowed}
-              make={makeFromRow}
-              serve={serve}
-              count={notServedShown.filter((item) => !ghostKeys.has(item.key)).length}
-            />
-          ) : null
-        ) : null}
-        {!onlyVirtual && parts.used.length ? section('used', parts.used) : null}
-        {!onlyVirtual && parts.rest.length
-          ? section(
-              'rest',
-              parts.rest,
-              showOther ? (
-                <>
-                  <div className={styles.cards}>{otherShown.map(card)}</div>
-                  {parts.rest.length > otherShown.length ? (
-                    <button
-                      type="button"
-                      className={styles.more}
-                      onClick={() => setOtherLimit((n) => n + OTHER_PAGE)}
-                    >
-                      {t('provimux.models.show_more', {
-                        count: Math.min(OTHER_PAGE, parts.rest.length - otherShown.length),
-                        total: parts.rest.length - otherShown.length,
-                      })}
-                    </button>
-                  ) : null}
-                  {!narrowed ? (
-                    <button
-                      type="button"
-                      className={styles.more}
-                      onClick={() => setOtherOpen(false)}
-                    >
-                      {t('provimux.models.other_hide')}
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.fold}
-                  aria-expanded={false}
-                  onClick={() => setOtherOpen(true)}
-                >
-                  <span>{t('provimux.models.other_show', { count: parts.rest.length })}</span>
-                  <span className={styles.foldSample}>
-                    {parts.rest
-                      .slice(0, 6)
-                      .map((item) => item.name)
-                      .join(', ')}
-                    {parts.rest.length > 6 ? ', …' : ''}
-                  </span>
-                </button>
-              )
-            )
-          : null}
-      </fieldset>
-
-      <ModelsSettings
-        models={routes?.models ?? []}
-        offsetMs={props.routesOffsetMs}
-        nowMs={nowMs}
-        devin={props.devin}
-        withDevin={withDevin}
-        withOpenRouter={withOpenRouter}
-        lists={lists}
-        onRoutesChanged={props.onRoutesChanged}
-        onListsChanged={props.onRoutesChanged}
-        onShowOpenRouter={() => onFilter({ ...EMPTY_MODELS_FILTER, provider: 'openrouter' })}
-      />
-
-      <p className={shared.note}>
-        <IconInfo size={13} />
-        <span>{t('provimux.models.order_note')}</span>
-      </p>
+          <p className={shared.note}>
+            <IconInfo size={13} />
+            <span>{t('provimux.models.order_note')}</span>
+          </p>
+        </>
+      )}
 
       {sheet ? (
         <VirtualModelSheet
@@ -1026,7 +1167,13 @@ export function ModelsBoard(props: ModelsBoardProps) {
           onCommit={props.onCommit}
           onClose={closeSheet}
           onDirty={props.onSheetDirty}
-          onSaved={(name) => setFocusKey(name === null ? null : nameKey(name))}
+          onSaved={(name) => {
+            // A virtual model made from the header shows in its own view; one made from a provider model's
+            // row leaves that list where it is (its tab's count says where the name went).
+            const shows = name !== null && (active === 'virtual' || !sheet.stay);
+            if (shows && active !== 'virtual') goView('virtual');
+            setFocusKey(shows && name !== null ? nameKey(name) : null);
+          }}
         />
       ) : null}
     </>
