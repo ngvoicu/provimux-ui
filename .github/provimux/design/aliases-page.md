@@ -1,8 +1,18 @@
 # One page for all model aliases (ALP-02)
 
-> The Aliases page is now part of **Models** (`models-page.md`), which uses this page's data layer. Sections 0 to 5
-> still state the proxy's rules and the writes; the page described in 3.6 and 5 is now Models' list and editor, and
-> its old address leads there.
+> The Aliases page is now part of **Models** (`models-page.md`), which uses this page's data layer
+> (`src/provimux/pages/aliases/`). What still holds here, and what Models replaced:
+>
+> | Here | Now |
+> | --- | --- |
+> | Sections 0 to 2 and 4: the stores, the contracts, the row model, "one name, several services" | hold as written |
+> | Section 3: the operations and the save (3.4) | hold, with one more operation, `addKeyModel` (3.2). The draft is no longer the page's for as long as it is open: the virtual model sheet builds it and saves it on its button (3.7) |
+> | Section 3.6: after a save, nothing is carried | holds. The save bar is gone: there is nothing to save between presses (3.7) |
+> | The page itself: its list, its editor, `/provimux/aliases` | Models' three views (Virtual models, Provider models, Excluded) and its sheet; the old address leads there (`ModelsRedirect`) |
+> | "Alias", "your names" in the page's words | "virtual model": a name an alias row gives, or one the kept list holds (models-page.md 8) |
+>
+> Sections 7 and 8 are the record of how the page was built and tested; where a test or a file has moved, 6.1 and
+> the notes in 7 say where.
 
 Built: steps W1 to U4 of section 8: the data layer (W1 to W6, `src/provimux/pages/aliases/`), the page (U1,
 `/provimux/aliases`), the old address (U2), the provider forms (U3), W7, the save of 3.4, and U4, the page after a
@@ -371,10 +381,10 @@ whole.
 
 ## 3. The operations
 
-The page holds **one draft** over a loaded `AliasState` and commits it with one action. Operations are pure
-functions in `draft.ts`: `(draft, …) => draft`. Nothing is requested until `commit`. A draft never leaves its
-`base`: `startDraft` is the only function that gives a draft a state, and no function takes a draft and another
-state (3.6).
+A change is **one draft** over a loaded `AliasState`, committed with one action. Operations are pure functions in
+`draft.ts`: `(draft, …) => draft`. Nothing is requested until `commit`. A draft never leaves its `base`:
+`startDraft` is the only function that gives a draft a state, and no function takes a draft and another state
+(3.6). On Models the draft lives from a button's press to the save's answer (3.7).
 
 ```ts
 export interface AliasDraft { base: AliasState; rows: AliasRow[]; nextNew: number }
@@ -384,6 +394,8 @@ export function startDraft(state: AliasState): AliasDraft;
 export function changeRow(draft: AliasDraft, rowId: string, patch: AliasRowPatch): AliasDraft;
 /** Add a second client name for a model an API-key entry already lists. */
 export function addKeyAlias(draft: AliasDraft, entryId: string, upstream: string, alias: string): AliasDraft;
+/** Give a model an API key offers without a row a row under its own name: `{ name }` (3.2). */
+export function addKeyModel(draft: AliasDraft, entryId: string, upstream: string): AliasDraft;
 /** Add a login alias. fork defaults to true. */
 export function addLoginAlias(draft: AliasDraft, channel: string, row: NewLoginAlias): AliasDraft;
 /** Remove: see 3.2 and 3.3 for what it means per store. */
@@ -406,13 +418,23 @@ upstream name makes it null. A row of an `unread` entry takes no change (2.5).
 
 ### 3.2 Store A: add, remove, the request
 
-- **Add** (`addKeyAlias`): only for an entry with rows and an `upstream` that one of its rows already has. The new
-  row `{ upstream, alias }` is placed after the entry's last row with that upstream name. It copies no options:
-  options are per row and are edited in the provider form.
+- **Add** (`addKeyAlias`): only for an `upstream` that one of the entry's rows already has. The new row
+  `{ upstream, alias }` is placed after the entry's last row with that upstream name. It copies no options: options
+  are per row and are edited in the provider form.
+- **Add a model the key offers without a row** (`addKeyModel`): a key with no model in its settings serves what
+  its own service lists, and such a model has no row to give a name to. It gets one under its own name, `{ name }`,
+  after the entry's last row; the alias row then follows by `addKeyAlias`. Both are written, because the alias row
+  alone would take the model's own name away on that key. Nothing is added for a model the entry already lists; it
+  is refused for a login type and for an entry whose list the page could not read (2.5). This is the one operation
+  allowed on an entry without rows, and Models offers it only where the key's first row loses nothing
+  (models-page.md 4.4: the gate, and the four rules that go with it).
 - **Remove** (`removeRow`):
   - when another row of the entry has the same upstream name, the row is deleted (the key still serves the model);
-  - otherwise the row stays and its alias becomes null. The page never removes the last row of a model.
-  - Either way the page drops the alias text being typed for that row, so its box shows what the draft holds.
+  - otherwise the row stays and its alias becomes null. The page never removes the last row of a model the read
+    has.
+  - A model the read's rows do not name is the draft's own (`addKeyModel`) and goes as it came: its bare row stays
+    while an alias row of the model does, and goes with the last of them. So taking a pick back, or closing the
+    sheet, leaves a key that had no rows with none.
 - **Request**: one per family that has changed entries, whatever their number. Its body is built **from the
   page's own read**, never from another one (`planWrites`, 3.4):
 
@@ -593,10 +615,10 @@ export function rowIssues(draft: AliasDraft): Record<string, RowIssue>;   // by 
 A new row with neither name nor alias is not a row yet: no issue, not written. The three blocking issues are the
 old editor's (`getAliasRowIssues`), which are the proxy's drop rules.
 
-Because of `same-as-name`, a model cannot be made "his" under its own name with a row. The Models page keeps such a
-name in `models.only-my-names.keep` instead (models-page.md 8), written at once with `If-Match`, never through this
-draft: a kept name has no row, so it is neither renamed nor removed here, and a row still gives a name only by its
-alias.
+Because of `same-as-name`, a model cannot be made a virtual model under its own name with a row. The Models page
+keeps such a name in `models.only-virtual-models.keep` instead (models-page.md 8), written at once with `If-Match`,
+never through this draft: a kept name has no row, so it is neither renamed nor removed here, and a row still gives
+a name only by its alias.
 
 ### 3.6 After a save: nothing is carried
 
@@ -625,8 +647,8 @@ When `commit` returns, whatever it returns:
 "Undo this entry" is `discardEntry` (section 3): the entry's rows are its base rows again, on the same read.
 
 **The page's state, as one pure function.** What decides whether an edit is kept, shown or lost is not left to
-effects and refs in the component. `pageLogic.ts` holds it, and `AliasesPage` keeps one `PageState` and sends
-events:
+effects and refs in the component. `pageLogic.ts` holds it, and the page (`ModelsPage` now) keeps one `PageState`
+and sends events:
 
 ```ts
 export interface LostNotice { key: number; entry: AliasEntry; edits: LostEdit[]; failure: CommitOutcome['failure'] }
@@ -677,12 +699,11 @@ As built (U4), the page adds to this, in `pageLogic.ts` alone:
   start a read during a save.
 - Each `LostNotice` carries `save`, the number of the save it came from: the list shows one card per save, with
   its reason once, and one item per entry.
-- The save bar is up while the board takes input and the draft has edits, and stays while a save runs, to say
-  "Saving…" with nothing to click; it is not up while a read is pending or on a read without a tag.
+- There is no save bar any more (3.7): the Aliases page had one while its draft had edits.
 - A `commit` that rejects (the connection changed, 3.4) is answered as `error`, every planned entry unconfirmed.
 
 **What the page shows below its header**, always in this order, each part independent of the others
-(`AliasesBody`, a component of plain values, so it renders in a test without a request):
+(`ModelsBody` now, a component of plain values, so it renders in a test without a request):
 
 1. the edits not confirmed saved: page state, shown in every phase (reading, load error, empty, board);
 2. while a read is held: the line that the page cannot save, when the read has no tag; and the line naming what
@@ -691,6 +712,30 @@ As built (U4), the page adds to this, in `pageLogic.ts` alone:
 
 The empty state stands in for the board and for nothing else: a list of lost edits, or a path the page cannot
 read, is shown above it as above a board.
+
+### 3.7 On Models: a draft from a press to its answer
+
+The Aliases page held its draft for as long as it was open, with a save bar, and so did Models at first. That
+draft blocked everything else that writes the same file: while a name was being typed, no model could be kept, no
+exclusion written and the switch of "Serve only virtual models" not turned, because each of those writes changes
+the tag the names' save is conditional on.
+
+Models now holds no edit between presses (models-page.md 4):
+
+- The virtual model sheet keeps what is typed to itself (`models/sheetForm.ts`: `SheetState`). Its button builds
+  the draft (`sheetDraft`: options, removals, the rename, the ticked models one at a time, then priorities) and
+  hands it to the page as one change.
+- `models/commit.ts` (`runCommit`) puts that change on the page's read (`edited`), refuses it when it changes
+  nothing or leaves a row Provimux would ignore (`discarded`: the page never keeps an edit that was not sent),
+  and otherwise saves it at once (`save-started`, `commit` of 3.4, `save-answered`). A key's priority set on a row
+  goes the same way.
+- `pageStep`, `canEdit` and `unconfirmedEdits` are unchanged: a change is refused while a read or a write runs or
+  the read has no tag, the draft is dropped when the save answers, and what was not confirmed is listed above the
+  page in words to type again from. Leaving asks first only while that list is up or a sheet holds edits; closing a
+  sheet that holds edits asks too.
+- The lock is per control. The board was one `fieldset disabled={!canEdit(page)}`; it is now marked busy, and each
+  control that writes is disabled by itself, so the rows can still be opened and read while a read runs
+  (models-page.md 3.4).
 
 ## 4. "One name, several services"
 
@@ -835,9 +880,11 @@ page.
 
 - `/auth-files`: the "model aliases" entry tile (`ModelRulesEntry`) **is** the read-only line: it already shows
   the number of mappings and login types and leads to the alias address. No file there changes.
-- `/auth-files/oauth-model-alias` **leads to `/provimux/aliases?store=login`**, and
-  `…/oauth-model-alias?provider=<p>` to `/provimux/aliases?store=login&channel=<p>` (`AliasesRedirect`, replace,
-  no history entry). The tile, the "aliases" switch on the exclusions page and old links all arrive there.
+- `/auth-files/oauth-model-alias` **leads to Models, narrowed to the logins** (`/provimux/models?store=login`),
+  and `…/oauth-model-alias?provider=<p>` to that login type (`?channel=<p>`); `/provimux/aliases` leads there too,
+  its `store`, `family` and `channel` kept (`ModelsRedirect`, `modelsAddressFor`; replace, no history entry). The
+  tile, the "aliases" switch on the exclusions page and old links all arrive there, on the view that holds their
+  match (models-page.md 2.3).
 - `/auth-files/oauth-excluded` is unchanged.
 - **A login file's own aliases stay in that login's editor**, unchanged. The Aliases page shows, with its login
   rows and whenever there is a login entry, a fixed statement with a link to `/auth-files`
@@ -863,16 +910,21 @@ ledger. Cost: the old page's code remains in the built file, as today (decision 
 src/provimux/pages/aliases/
   types.ts            the types of sections 2, 3 and 4
   rows.ts             readAliasState: document + login files -> entries and rows
-  draft.ts            startDraft, changeRow, addKeyAlias, addLoginAlias, removeRow, discard, discardEntry,
-                      editsOf, rowIssues
+  draft.ts            startDraft, changeRow, addKeyAlias, addKeyModel, addLoginAlias, removeRow, discard,
+                      discardEntry, editsOf, rowIssues
   collisions.ts       clientNames, nameGroups, groupOfRow, serviceOf
   plan.ts             planCommit, planWrites, withModels, replaceChannel (2.4, 3.2, 3.3); no comparison of
                       stored content
   aliasesApi.ts       load, commit, putWithTag, loadServedNames
   formSeams.ts        aliasFieldType, countAliases (the forms' side)
   pageLogic.ts        the page's pure rules: its filter and marks; pageStep, canEdit, unconfirmedEdits (3.6)
-  AliasesPage.tsx, AliasesBody.tsx, LostEdits.tsx, AliasesPage.module.scss      the page (designer)
-  AliasesRedirect.tsx                           the old address
+  priority.ts         an API key's priority, in the family's request (models-page.md 5)
+  labels.ts           an entry's label, as the lists of edits name it
+  LostEdits.tsx, LostEdits.module.scss          the edits not confirmed saved (3.6)
+src/provimux/pages/models/                       the page now: ModelsPage, ModelsBody, ModelsBoard, the virtual
+                                                 model sheet, commit.ts; ModelsRedirect.tsx for the old addresses
+                                                 (models-page.md 11). AliasesPage, AliasesBody and AliasesRedirect
+                                                 are gone
 src/provimux/components/ProvimuxAliasesLine.tsx  "N aliases" + link
 src/provimux/components/ProvimuxRowAlias.tsx     a row's alias as text
 tests/provimux/aliases-*.test.ts, tests/provimux/fixtures/aliases/*.json
@@ -1051,11 +1103,12 @@ not finished.
 
 **The page** (`tests/provimux/aliases-page.test.ts`, `renderToStaticMarkup`)
 
-- **G-1 the frame**: `AliasesBody` with a read that has no entry and one item in `lost` shows the item (the
-  entry's label, the alias to type again) and the empty state; with a read that has no entry and a path in
-  `unread`, the path and the empty state; with a load error and an item, both; while reading, the item.
-- **G-2 not editable**: with `canEdit` false the board's fieldset is `disabled` and the save bar is not rendered;
-  a read without a tag shows the line that the page cannot save.
+- **G-1 the frame**: the body (`ModelsBody` now) with a read that has no entry and one item in `lost` shows the
+  item (the entry's label, the alias to type again) and the empty state; with a read that has no entry and a path
+  in `unread`, the path and the empty state; with a load error and an item, both; while reading, the item.
+- **G-2 not editable**: with `canEdit` false the list is marked locked and no control that writes takes a press
+  (the test lists every enabled button of the page and allows only the ones that open a row or lead to another
+  page); a read without a tag shows the line that the page cannot save.
 - **G-3 the reasons**: an item for `refused` shows the proxy's message and the sentence about correcting the
   named field first; for `error`, that the last write may have landed; for `changed` and `no-tag`, their lines.
 - **G-4 the remove control**: after `alias-typed` then `row-removed` on a model's only row, `texts` has no text
