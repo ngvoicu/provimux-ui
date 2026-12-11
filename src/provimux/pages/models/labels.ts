@@ -4,6 +4,13 @@ import { getTypeLabel } from '@/features/authFiles/constants';
 import { familyLabel } from '../aliases/labels';
 import type { AliasEntry } from '../aliases/types';
 import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
+import type { Candidate } from './catalogEdits';
+
+export const BLOCKED_TEXT: Record<NonNullable<Candidate['blocked']>, string> = {
+  'in-name': 'provimux.models.pick_in_name',
+  'own-name': 'provimux.models.pick_own_name',
+  taken: 'provimux.models.pick_taken',
+};
 
 /** "Claude", "OpenRouter", "lab": a provider as the routes carry it. */
 export function providerName(t: TFunction, provider: string, host: string | null): string {

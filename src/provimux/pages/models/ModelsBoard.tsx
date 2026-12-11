@@ -61,7 +61,7 @@ import {
   type VirtualModelsWrite,
 } from './OnlyVirtualModels';
 import { NotServedSection, RefusedStrip } from './OnlyVirtualModelsNotServed';
-import { NameComposer } from './NameEditor';
+import { NameComposer } from './NameComposer';
 import type { RuleApplying } from './ruleApplied';
 import { ModelsSettings } from './ModelsSettings';
 import shared from '../shared/Shared.module.scss';
