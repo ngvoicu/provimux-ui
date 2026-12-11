@@ -1124,6 +1124,9 @@ describe('strings', () => {
       'src/provimux/pages/accounts/keyListWords.ts',
       'src/provimux/pages/accounts/KeySettingsFields.tsx',
       'src/provimux/pages/models/NameCard.tsx',
+      'src/provimux/pages/models/NameCardParts.tsx',
+      'src/provimux/pages/models/NameLine.tsx',
+      'src/provimux/pages/models/NameLineParts.tsx',
       'src/provimux/pages/models/ModelsBoard.tsx',
       'src/provimux/pages/models/ModelsSettings.tsx',
     ]) {
