@@ -609,6 +609,20 @@
   font-size: 11px;
 }
 
+// The open row of the page's list: its accounts with their switches, then "Make a virtual model".
+.rowBody {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.rowFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
 .keep {
   min-width: 64px;
 }

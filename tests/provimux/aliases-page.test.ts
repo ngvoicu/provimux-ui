@@ -42,6 +42,7 @@ import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
 import { PROVIMUX_TRANSLATIONS, overlayStrings } from '@/provimux/i18n';
 import type { AliasDraft, AliasState, KeyEntry, SaveFailure } from '@/provimux/pages/aliases/types';
 import { pluralCategories } from '../helpers/pluralCategories';
+import { lockOf } from './support/models';
 
 type Tree = { [key: string]: unknown };
 const fixture = (name: string): unknown =>
@@ -174,6 +175,7 @@ const emptyRead = (etag: string | null = '"e2"'): AliasState => ({
 const noop = () => undefined;
 
 /** The Models page's body over a page state, without Provimux's endpoints (they are not read here). */
+// The rows are drawn open: these tests read what a row holds.
 function renderBody(page: PageState) {
   return renderToStaticMarkup(
     createElement(
@@ -181,6 +183,7 @@ function renderBody(page: PageState) {
       null,
       createElement(ModelsBody, {
         page,
+        rowsOpen: true,
         routes: null,
         routesKnown: null,
         routesError: null,
@@ -321,12 +324,12 @@ describe('G-1 the frame: the notices stand above the body, whatever the body is'
     const page = pageStep(afterSave('changed'), { type: 'read-answered', state: loaded('"e9"') });
     const html = renderBody(page);
     expect(html.indexOf('g-pro-2')).toBeGreaterThan(-1);
-    expect(html.indexOf('g-pro-2')).toBeLessThan(html.indexOf('<fieldset'));
+    expect(html.indexOf('g-pro-2')).toBeLessThan(html.indexOf('<div id="pmx-models-panel"'));
   });
 });
 
 describe('G-2 not editable', () => {
-  test('while a read is pending: the fieldset is disabled, and typing changes nothing', async () => {
+  test('while a read is pending: the list is locked, and typing changes nothing', async () => {
     await i18n.changeLanguage('en');
     const typed = pageStep(pageWith(loaded()), {
       type: 'alias-typed',
@@ -335,12 +338,12 @@ describe('G-2 not editable', () => {
     });
     expect(canEdit(typed)).toBe(true);
     expect(isDirty(typed)).toBe(true);
-    expect(renderBody(typed)).not.toMatch(/<fieldset[^>]*disabled/);
+    expect(lockOf(renderBody(typed)).locked).toBe(false);
     // The reload's confirmation was accepted: the read starts, the draft is still on screen.
     const reading = pageStep(typed, { type: 'read-started' });
     expect(canEdit(reading)).toBe(false);
     const html = renderBody(reading);
-    expect(html).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(lockOf(html)).toEqual({ locked: true, canWrite: [] });
     expect(html).toContain('Reading the configuration');
     for (const event of [
       { type: 'alias-typed', rowId: 'gemini/0/0#0', text: 'later' },
@@ -360,7 +363,7 @@ describe('G-2 not editable', () => {
     expect(canEdit(page)).toBe(false);
     const html = renderBody(page);
     expect(html).toContain('This page cannot save');
-    expect(html).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(lockOf(html)).toEqual({ locked: true, canWrite: [] });
     expect(pageStep(page, { type: 'alias-typed', rowId: 'gemini/0/0#0', text: 'x' })).toBe(page);
     expect(isDirty(page)).toBe(false);
     expect(renderBody(pageWith(loaded()))).not.toContain('This page cannot save');
@@ -374,7 +377,7 @@ describe('G-2 not editable', () => {
     });
     const saving = pageStep(typed, { type: 'save-started' });
     expect(canEdit(saving)).toBe(false);
-    expect(renderBody(saving)).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(lockOf(renderBody(saving))).toEqual({ locked: true, canWrite: [] });
     expect(pageStep(saving, { type: 'alias-typed', rowId: 'gemini/0/0#0', text: 'x' })).toBe(
       saving
     );

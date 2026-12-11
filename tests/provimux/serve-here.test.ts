@@ -615,7 +615,7 @@ describe('an open provider row', () => {
     expect(textOf(html)).toContain('Excluded: this key never serves it, under any name.');
     // The mark is a button of the row, not a link away from the view.
     expect(html).toMatch(
-      /<button[^>]*aria-expanded="true"[^>]*aria-controls="card-serve"[^>]*>.*Excluded in 1 place/
+      /<button[^>]*aria-expanded="true"[^>]*aria-controls="card-body"[^>]*>.*Excluded in 1 place/
     );
     expect(html).not.toMatch(/<a[^>]*tab=excluded/);
   });
@@ -984,6 +984,13 @@ describe('on the page', () => {
       );
     const inCard = (name: string) =>
       card().findAll((node) => node.tagName === 'BUTTON' && node.textContent.trim() === name)[0];
+    // The row's chevron: what opens it.
+    const opener = () =>
+      card().findAll(
+        (node) =>
+          node.tagName === 'BUTTON' &&
+          node.getAttribute('aria-label') === 'Routes and details of gemini-2.5-pro'
+      )[0];
 
     try {
       dom.render(createElement(Harness));
@@ -991,7 +998,9 @@ describe('on the page', () => {
       expect(before).toContain('gemini-2.5-pro');
       // Closed: no switch. Open: one, on.
       expect(toggle()).toBeUndefined();
-      await dom.click(inCard('Details'));
+      expect(opener().getAttribute('aria-expanded')).toBe('false');
+      await dom.click(opener());
+      expect(opener().getAttribute('aria-expanded')).toBe('true');
       expect(dom.props(toggle()).checked).toBe(true);
 
       // 1. Off: it is the model's only account, so the row asks; nothing is written yet.

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -34,9 +34,40 @@ function groupLabel(t: TFunction, group: AccountGroup): string {
 }
 
 /**
- * Who serves a model while it is served (and would, once kept), each kind with its colour and word: a subscription,
- * or an API key, which is paid per token.
+ * Accounts by service and kind, each kind with its colour and word: a subscription, or an API key, which is paid
+ * per token. What a row says of who serves its model, on Virtual models and Provider models alike.
  */
+export function WhoGroups({
+  groups,
+  lead,
+}: {
+  groups: readonly AccountGroup[];
+  /** Said before the accounts (a spelling that reaches another one). */
+  lead?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className={styles.who}>
+      {lead}
+      <span className="visually-hidden">{t('provimux.only_virtual_models.who_label')}</span>
+      {groups.map((group) => (
+        <span
+          key={`${group.access}|${group.provider}|${group.host ?? ''}`}
+          className={styles.whoItem}
+          data-access={group.access}
+        >
+          <span className={styles.whoDot} aria-hidden="true" />
+          {groupLabel(t, group)}
+          {group.access === 'api' ? (
+            <span className={styles.whoPaid}>{t('provimux.only_virtual_models.paid')}</span>
+          ) : null}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Who serves a model while it is served (and would, once kept). */
 export function Who({ item }: { item: OtherItem }) {
   const { t } = useTranslation();
   if (item.unoffered) {
@@ -57,25 +88,7 @@ export function Who({ item }: { item: OtherItem }) {
       )
     );
   }
-  return (
-    <span className={styles.who}>
-      {reaches}
-      <span className="visually-hidden">{t('provimux.only_virtual_models.who_label')}</span>
-      {groups.map((group) => (
-        <span
-          key={`${group.access}|${group.provider}|${group.host ?? ''}`}
-          className={styles.whoItem}
-          data-access={group.access}
-        >
-          <span className={styles.whoDot} aria-hidden="true" />
-          {groupLabel(t, group)}
-          {group.access === 'api' ? (
-            <span className={styles.whoPaid}>{t('provimux.only_virtual_models.paid')}</span>
-          ) : null}
-        </span>
-      ))}
-    </span>
-  );
+  return <WhoGroups groups={groups} lead={reaches} />;
 }
 
 /** What a row offers beside Keep: the virtual model sheet, started from its model or its name. */
@@ -96,6 +109,7 @@ export function OtherRow({
   serve,
   status,
   open: initialOpen,
+  compact,
 }: {
   item: OtherItem;
   state: VirtualModelsState;
@@ -113,11 +127,22 @@ export function OtherRow({
    * and for a refused name.
    */
   serve?: ServeContext;
-  /** The row is open from the start (a test's static render). */
+  /**
+   * The row is open unless its chevron was pressed: a view that asks for the rows' insides, or a test's static
+   * render.
+   */
   open?: boolean;
+  /**
+   * A row of the page's list: closed, it has its chevron and one action (Keep); "Make a virtual model" is in
+   * the open row, with the accounts. Without it (the preview's and the refused names' sheets) the row does not
+   * open and its actions stand side by side.
+   */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(initialOpen === true);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? initialOpen === true;
+  const toggle = () => setToggled(!open);
   const panelId = useId();
   // The accounts that would serve it, and the places that take it out (they are no account of the row any more).
   const held = serve?.heldOthers.get(item.key);
@@ -182,18 +207,25 @@ export function OtherRow({
         )}
       </button>
     ) : null;
+  // A row of the list opens whenever it has something inside: its accounts, or "Make a virtual model".
+  const opens = compact ? serveRows.length > 0 || making !== null : serve && serveRows.length > 0;
+  const beside = compact ? null : making;
   return (
-    <li className={styles.row} data-two-actions={making ? '' : undefined}>
+    <li
+      className={styles.row}
+      data-two-actions={beside ? '' : undefined}
+      data-open={(opens && open) || undefined}
+    >
       <div className={styles.rowText}>
         <span className={styles.rowTitle}>
-          {serve && serveRows.length ? (
+          {opens ? (
             <button
               type="button"
               className={serveStyles.opener}
               aria-expanded={open}
               aria-controls={panelId}
               aria-label={t('provimux.models.serve_open_label', { name: item.name })}
-              onClick={() => setOpen((shown) => !shown)}
+              onClick={toggle}
             >
               <IconChevronDown size={14} />
             </button>
@@ -206,32 +238,31 @@ export function OtherRow({
           ) : null}
           {use ? <span className={styles.rowUse}>{use}</span> : null}
           {serve ? (
-            <ServeMark
-              lines={serveRows}
-              expanded={open}
-              controls={panelId}
-              onOpen={() => setOpen((shown) => !shown)}
-            />
+            <ServeMark lines={serveRows} expanded={open} controls={panelId} onOpen={toggle} />
           ) : null}
         </span>
         <Who item={item} />
       </div>
-      {making ? (
+      {beside ? (
         <span className={styles.rowActions}>
-          {making}
+          {beside}
           {keep}
         </span>
       ) : (
         keep
       )}
-      {open && serve && serveRows.length ? (
-        <ServeHerePanel
-          id={panelId}
-          name={item.name}
-          lines={serveRows}
-          serve={serve}
-          onPress={() => serve.holdOther(item)}
-        />
+      {opens && open ? (
+        <div id={panelId} className={styles.rowBody}>
+          {serve && serveRows.length ? (
+            <ServeHerePanel
+              name={item.name}
+              lines={serveRows}
+              serve={serve}
+              onPress={() => serve.holdOther(item)}
+            />
+          ) : null}
+          {compact && making ? <div className={styles.rowFoot}>{making}</div> : null}
+        </div>
       ) : null}
     </li>
   );
@@ -245,6 +276,8 @@ export function Rows({
   make,
   serve,
   statusOf,
+  compact,
+  open,
 }: {
   items: readonly OtherItem[];
   state: VirtualModelsState;
@@ -253,6 +286,10 @@ export function Rows({
   serve?: ServeContext;
   /** The status a row carries, if any (Provider models: "Not served"). */
   statusOf?: (item: OtherItem) => 'not-served' | undefined;
+  /** Rows of the page's list: one action closed, the rest in the open row. */
+  compact?: boolean;
+  /** Every row is open unless its chevron was pressed. */
+  open?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [limit, setLimit] = useState(ROWS_PAGE);
@@ -268,6 +305,8 @@ export function Rows({
             make={make}
             serve={serve}
             status={statusOf?.(item)}
+            compact={compact}
+            open={open}
             use={
               item.requests
                 ? t('provimux.only_virtual_models.requests', {

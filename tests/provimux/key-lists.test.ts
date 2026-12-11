@@ -78,11 +78,11 @@ import {
   EMPTY_MODELS_FILTER,
   initialModelsFilter,
   matches,
-  summarizeNames,
   type ModelsFilter,
 } from '@/provimux/pages/models/catalogFilter';
 import { ModelsBoard } from '@/provimux/pages/models/ModelsBoard';
 import { NameCard } from '@/provimux/pages/models/NameCard';
+import { showCounts } from '@/provimux/pages/models/showViews';
 import { PaidOverlap } from '@/provimux/pages/models/NameCardParts';
 import { planCommit } from '@/provimux/pages/aliases/plan';
 import { createSheetDom } from './support/sheetDom';
@@ -1036,7 +1036,19 @@ describe('Models: a learned model is marked, and a subscription serving it too i
     expect(gpt.paid).toBe('shared');
     expect(named(items, 'o5-pro')).toMatchObject({ learned: true, paid: null });
     expect(named(items, 'gpt-4.1')).toMatchObject({ learned: false, paid: null });
-    expect(summarizeNames(items)).toMatchObject({ learned: 2, paid: 1 });
+    // What "Show" counts for the two views.
+    expect(
+      showCounts({
+        items,
+        onlyVirtual: false,
+        alsoServed: new Set(),
+        levelKeys: new Set(),
+        others: [],
+        filter: EMPTY_MODELS_FILTER,
+        entries: [],
+        learned: new Map(),
+      })
+    ).toMatchObject({ learned: 2, paid: 1 });
     // The views and the addresses that open them.
     expect(
       items
@@ -1135,6 +1147,7 @@ describe('Models: a learned model is marked, and a subscription serving it too i
           routesKnown: true,
           offsetMs: 0,
           locked: false,
+          open: true,
           onNewName: noop,
           onEdit: noop,
           onCommit: async () => 'saved' as const,

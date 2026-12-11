@@ -13,7 +13,7 @@ export const tried = (line: RouteLine) =>
  * The account behind a line, as Accounts counts them: a login (by its auth index); an API key, or an
  * OpenAI-compatible entry with all its keys (by the page's entry); else what the line has.
  */
-const accountOf = (line: RouteLine): string =>
+export const accountOf = (line: RouteLine): string =>
   line.access === 'sub' && line.authIndex
     ? `login:${line.authIndex}`
     : line.entryId

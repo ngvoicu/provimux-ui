@@ -83,6 +83,7 @@ import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling'
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
 import {
   OWNER_NOW,
+  lockOf,
   nameOf,
   ownerFixture,
   ownerLists,
@@ -169,6 +170,8 @@ function renderBody(
     tab?: ModelsView;
     /** The preview or the refused names, open in their sheet (the page opens them from the policy line). */
     policySheet?: 'preview' | 'refused';
+    /** The rows as the page starts them, closed; open when not given (these tests read what a row holds). */
+    closed?: boolean;
   } = {}
 ) {
   return renderToStaticMarkup(
@@ -178,6 +181,7 @@ function renderBody(
       createElement(ModelsBody, {
         page,
         tab: options.tab,
+        rowsOpen: options.closed !== true,
         routes: options.routes === undefined ? ownerRoutes() : readModelRoutes(options.routes),
         routesKnvirtual: true,
         routesError: null,
@@ -708,7 +712,7 @@ describe('the switch on the page', () => {
     expect(used).toContain(`Virtual models under a prefix 1`);
     expect(used).not.toContain('Used in the last 30 days');
     expect(used).not.toContain('Other models');
-    expect(used).toContain(`${copy.id} 1 account · 7 requests in 30 days`);
+    expect(used).toContain(`${copy.id} Served by: Claude subscription 7 requests in 30 days`);
     // Off, the same file: every name is counted once, the copy included.
     const off = keptAnswer(['claude-haiku-5-5'], withCopy);
     const offText = textOf(
@@ -1277,7 +1281,7 @@ describe('after a save: the panel stays while the page reads again', () => {
     expect(textOf(held)).toContain('Virtual models 13');
     expect(textOf(held)).toContain('Reading');
     // Locked while it reads: nothing can be edited.
-    expect(held).toMatch(/<fieldset[^>]*disabled/);
+    expect(lockOf(held)).toEqual({ locked: true, canWrite: [] });
     // Without a draft held (the page's first read), the skeleton as before; and once the read failed, its error.
     expect(renderBody(reading, boardNames(ownerAnswer()))).toContain('aria-busy="true"');
     const failed = pageStep(reading, { type: 'read-failed', message: 'down' });
@@ -1465,6 +1469,7 @@ function CardWithUnkeep({ item }: { item: NameItem }) {
     routesKnvirtual: true,
     offsetMs: 0,
     locked: false,
+    open: true,
     onNewName: noop,
     onEdit: noop,
     onCommit: async () => 'saved' as const,

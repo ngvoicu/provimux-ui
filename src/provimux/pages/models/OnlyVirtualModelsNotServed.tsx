@@ -124,8 +124,8 @@ const KEEP_ALL_ID = 'keep-all|provider';
 
 /**
  * Provider models while only virtual models are served: the view keeps the shape it has when every model is
- * served (the ones used in 30 days, then the others), and each row says "Not served", with Keep, "Make a virtual
- * model" and, opened, a "Serve here" switch per account. When "Served by" names an account none of whose models
+ * served (the ones used in 30 days, then the others), and each row says "Not served", with Keep and, opened, a
+ * "Serve here" switch per account and "Make a virtual model". When "Served by" names an account none of whose models
  * is served yet (a key just added), one line above the rows says why, with one button that keeps them all.
  */
 export function NotServedRows({
@@ -139,6 +139,7 @@ export function NotServedRows({
   make,
   serve,
   nothingServed,
+  rowsOpen,
 }: {
   state: VirtualModelsState;
   /** Used in the last 30 days, most used first; then every other model. Filtered by the page. */
@@ -156,6 +157,8 @@ export function NotServedRows({
   serve?: ServeContext;
   /** "Served by" names an account none of whose models is served: what the banner counts and keeps. */
   nothingServed: NothingServedYet | null;
+  /** Every row is open unless its chevron was pressed. */
+  rowsOpen?: boolean;
 }) {
   const { t } = useTranslation();
   const counted = (items: readonly OtherItem[]) =>
@@ -228,6 +231,8 @@ export function NotServedRows({
             make={make}
             serve={serve}
             statusOf={statusOf}
+            compact
+            open={rowsOpen}
           />
         </section>
       ) : null}
@@ -248,6 +253,8 @@ export function NotServedRows({
                 make={make}
                 serve={serve}
                 statusOf={statusOf}
+                compact
+                open={rowsOpen}
               />
               {!narrowed && used.length ? (
                 <button type="button" className={page.more} onClick={() => onRestOpen(false)}>
