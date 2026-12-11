@@ -130,7 +130,13 @@ describe('the other ways in are choices of "Add account"', () => {
     expect(i18n.t('provimux.accounts.service_custom')).toBe('OpenAI-compatible (any other provider)');
     expect(i18n.t('provimux.accounts.compatible_hint')).toMatch(/OpenAI-style API/);
     expect(SERVICES.filter((service) => service.offered).map((s) => s.id)).toContain('compatible');
-    const sheet = read('src/provimux/pages/accounts/AddAccountSheet.tsx');
+    const sheet = [
+      'src/provimux/pages/accounts/AddAccountSheet.tsx',
+      'src/provimux/pages/accounts/AddAccountChoices.tsx',
+      'src/provimux/pages/accounts/AddKeyForm.tsx',
+    ]
+      .map(read)
+      .join('\n');
     expect(sheet).not.toContain("to=\"/oauth\"");
     expect(sheet).not.toContain('add_other_ways');
     // The other ways are OAuth Login's own pieces, imported as they are.

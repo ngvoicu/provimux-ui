@@ -540,16 +540,18 @@ describe("the requests: the original pages' calls, nothing else", () => {
 
   test('the page never downloads a login file, and never shows a whole key', () => {
     const dir = 'src/provimux/pages/accounts';
-    for (const file of [
+    for (const entry of [
       'AccountsPage.tsx',
       'AccountsBoard.tsx',
       'AccountSheet.tsx',
-      'AddAccountSheet.tsx',
+      ['AddAccountSheet.tsx', 'AddAccountChoices.tsx', 'AddKeyForm.tsx'],
       'ReplaceKeyDialog.tsx',
       'accountsApi.ts',
       'accounts.ts',
     ]) {
-      const source = read(`${dir}/${file}`);
+      const files = Array.isArray(entry) ? entry : [entry];
+      const file = files[0];
+      const source = files.map((name) => read(`${dir}/${name}`)).join('\n');
       expect({ file, download: /\.download(Text)?\(|credentials\/download/.test(source) }).toEqual({
         file,
         download: false,
@@ -837,6 +839,8 @@ describe('strings in seven languages', () => {
       'AccountsBoard.tsx',
       'AccountSheet.tsx',
       'AddAccountSheet.tsx',
+      'AddAccountChoices.tsx',
+      'AddKeyForm.tsx',
       'ReplaceKeyDialog.tsx',
       'labels.ts',
       'services.ts',
