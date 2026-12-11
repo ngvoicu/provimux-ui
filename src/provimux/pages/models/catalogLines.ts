@@ -118,6 +118,7 @@ export function pendingLine(
   return {
     key: `row-${row.id}`,
     rowId: row.id,
+    alias: row.alias,
     entryId: entry.id,
     access: entry.store === 'login' ? 'sub' : 'api',
     provider: providerOfEntry(entry),

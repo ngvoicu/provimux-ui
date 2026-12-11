@@ -1,11 +1,6 @@
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
 import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/types';
-import {
-  clientNames,
-  nameKey as aliasKey,
-  servedAlias,
-  servedOnlyPrefixed,
-} from '../aliases/collisions';
+import { clientNames, nameKey as aliasKey, servedAlias } from '../aliases/collisions';
 import {
   addKeyAlias,
   addKeyModel,
@@ -372,44 +367,34 @@ export function addToName(draft: AliasDraft, candidate: Candidate, name: string)
 }
 
 /**
- * The rows that give a name as an alias (not a key's model under its own name): by their alias, or, for a key
- * whose prefix is forced, by the prefixed name they are served under.
+ * The editable names of one alias row. Optional prefixes make copies of the bare name. With a forced prefix,
+ * only the names the gateway registers count, including both `team` and `team/team` when the alias is `team`.
  */
-export function aliasRowsOf(draft: AliasDraft, key: string): AliasRow[] {
-  const byId = new Map(draftEntries(draft).map((entry) => [entry.id, entry]));
-  const force = draft.base.forceModelPrefix;
-  return draft.rows.filter((row) => {
-    if (row.alias === null) return false;
-    if (nameKey(row.alias) === key) return true;
-    const entry = byId.get(row.entryId);
-    return (
-      entry !== undefined &&
-      servedOnlyPrefixed(row, entry, force) &&
-      clientNames(row, entry, force).some((name) => nameKey(name) === key)
-    );
-  });
+function aliasKeysOf(
+  row: AliasRow,
+  entry: AliasEntry | undefined,
+  forceModelPrefix: boolean
+): string[] {
+  if (!entry || !row.alias?.trim()) return [];
+  return forceModelPrefix ? namesOf(row, entry, { forceModelPrefix }) : [nameKey(row.alias)];
 }
 
-/**
- * The names alias rows give, as the list keys them (`nameKey`): each row's alias, and for a key whose prefix is
- * forced, the prefixed name it is served under instead. A name among them is a virtual model the owner set.
- */
+/** The rows edited, renamed or removed together under one name. */
+export function aliasRowsOf(draft: AliasDraft, key: string): AliasRow[] {
+  const byId = new Map(draftEntries(draft).map((entry) => [entry.id, entry]));
+  return draft.rows.filter((row) =>
+    aliasKeysOf(row, byId.get(row.entryId), draft.base.forceModelPrefix).includes(key)
+  );
+}
+
+/** The same names for the list and the warning about names a save will drop. */
 export function aliasNameKeys(
   rows: readonly AliasRow[],
   entries: readonly AliasEntry[],
   forceModelPrefix: boolean
 ): Set<string> {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const keys = new Set<string>();
-  for (const row of rows) {
-    if (!row.alias || !row.alias.trim()) continue;
-    keys.add(nameKey(row.alias));
-    const entry = byId.get(row.entryId);
-    if (entry && servedOnlyPrefixed(row, entry, forceModelPrefix)) {
-      for (const name of clientNames(row, entry, forceModelPrefix)) keys.add(nameKey(name));
-    }
-  }
-  return keys;
+  return new Set(rows.flatMap((row) => aliasKeysOf(row, byId.get(row.entryId), forceModelPrefix)));
 }
 
 /**

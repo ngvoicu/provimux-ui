@@ -1358,14 +1358,66 @@ describe('a rename is checked as a model ticked under the new name is (rule 2, a
 
 describe('a key whose prefix is forced: its models go under the name as it serves it, and are counted', () => {
   /** `force-model-prefix: true`, and the Gemini key's prefix `team`. */
-  const forced = () =>
+  const forced = (alias?: string) =>
     startDraft(
       stateWith((config) => {
         config.routing = { ...(config.routing as Doc), 'force-model-prefix': true };
-        (config['api-keys'] as Record<string, Doc[]>).gemini[0].prefix = 'team';
+        const group = (config['api-keys'] as Record<string, Doc[]>).gemini[0];
+        group.prefix = 'team';
+        if (alias) {
+          (group.keys as Doc[])[0].models = [
+            { name: 'gemini-2.5-flash' },
+            { name: 'gemini-2.5-flash', alias },
+          ];
+        }
       })
     );
   const FLASH = pickKeyOf(GEMINI, 'gemini-2.5-flash');
+  const onlyVirtual = {
+    onlyVirtual: true,
+    reads: { setNames: { kept: new Set<string>(), spelled: new Map<string, string>() } },
+  };
+
+  test('haiku and team/haiku have separate members, writes and warnings', () => {
+    const draft = forced('haiku');
+    for (const [name, next, member, other] of [
+      ['haiku', 'qa', CLAUDE_KEY, GEMINI],
+      ['team/haiku', 'team/qa', GEMINI, CLAUDE_KEY],
+    ]) {
+      for (const change of [{ name: next }, { removing: true }]) {
+        const view = viewOf(draft, editing(name, change), onlyVirtual);
+        expect(view.aliased).toBe(true);
+        expect(view.block).toBeNull();
+        expect(view.renameConflicts).toEqual([]);
+        expect(view.dropped).toEqual([name]);
+        expect(planCommit(view.working).flatMap((write) => write.entryIds)).toEqual([member]);
+        expect(rowsOf(view.working, other)).toEqual(rowsOf(draft, other));
+      }
+    }
+  });
+
+  test('a forced alias alone cannot turn an unrelated bare provider model into a virtual model', () => {
+    const draft = forced('swe-2');
+    const names = ownerNames(draft);
+    expect(nameOf(names, 'swe-2')).toMatchObject({ virtual: false, aliased: false });
+    expect(nameOf(names, 'team/swe-2')).toMatchObject({ virtual: true, aliased: true });
+    const view = viewOf(draft, editing('swe-2', { removing: true }), onlyVirtual);
+    expect(view.aliased).toBe(false);
+    expect(planCommit(view.working)).toEqual([]);
+    expect(view.dropped).toEqual([]);
+  });
+
+  test('an alias equal to its forced prefix serves both spellings through the same row', () => {
+    const draft = forced('team');
+    for (const key of ['team', 'team/team']) {
+      expect(nameOf(ownerNames(draft), key)).toMatchObject({ aliased: true, virtual: true });
+      const view = viewOf(draft, editing(key, { name: 'team/qa' }), onlyVirtual);
+      expect(view.aliased).toBe(true);
+      expect(view.block).toBeNull();
+      expect(view.dropped).toEqual(['team', 'team/team']);
+      expect(rowsOf(view.working, GEMINI).at(-1)?.alias).toBe('qa');
+    }
+  });
 
   test('team/test-virtual with Flash: one member, Create ready; the row is written without the prefix', () => {
     const draft = forced();

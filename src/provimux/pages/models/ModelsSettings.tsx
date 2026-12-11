@@ -4,9 +4,6 @@ import { Button } from '@/components/ui/Button';
 import { IconDownload, IconRefreshCw } from '@/components/ui/icons';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useModelCatalogSync } from '@/features/authFiles/hooks/useModelCatalogSync';
-import { useConfigStore, useNotificationStore } from '@/stores';
-import { getErrorMessage } from '@/utils/helpers';
-import { provimuxApi } from '../../api/provimuxApi';
 import type { ProvimuxModel, ProvimuxModelListsResponse } from '../../api/types';
 import { requestRefresh, type RefreshOutcome } from '../liveLists/refreshRequest';
 import { DevinCoolingCard } from '../modelRoutes/DevinCoolingCard';
@@ -31,12 +28,10 @@ export interface ModelsSettingsProps {
   withOpenRouter: boolean;
   /** Model lists' answer; null when the proxy has none (the card is not shown) or it is not read yet. */
   lists: ProvimuxModelListsResponse | null;
-  onRoutesChanged: () => void;
+  /** The page owns the write even after the sheet closes. Absent while another write or read runs. */
+  onSetLiveLists?: (next: boolean) => void;
   onListsChanged: () => void;
-  /**
-   * A card wrote the configuration (the live lists switch, Devin's quota pause): its tag moved, so the page reads
-   * the configuration again, with its routes and lists, before its next write sends a stale If-Match.
-   */
+  /** Devin's quota pause moved the configuration's tag. */
   onConfigWritten: () => void;
   onShowOpenRouter: () => void;
 }
@@ -56,7 +51,7 @@ export function ModelsSettings(props: ModelsSettingsProps) {
           lists={lists}
           nowMs={props.nowMs}
           onChanged={props.onListsChanged}
-          onWritten={props.onConfigWritten}
+          onSetLiveLists={props.onSetLiveLists}
         />
       ) : null}
       {withDevin ? (
@@ -85,21 +80,17 @@ function ListsCard({
   lists,
   nowMs,
   onChanged,
-  onWritten,
+  onSetLiveLists,
 }: {
   lists: ProvimuxModelListsResponse;
   nowMs: number;
   /** The lists may have moved (a refresh asked, the catalog synced): they and the routes are read again. */
   onChanged: () => void;
-  /** The switch was written to the configuration: the page reads it again too. */
-  onWritten: () => void;
+  onSetLiveLists?: (next: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const showNotification = useNotificationStore((state) => state.showNotification);
-  const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState<RefreshState>({ phase: 'idle' });
   const refreshGuard = useRequestGuard();
-  const switchGuard = useRequestGuard();
   const enabled = lists.options.live_lists;
   const { syncingModelCatalog, syncModelCatalog } = useModelCatalogSync(onChanged);
 
@@ -109,29 +100,6 @@ function ListsCard({
       setRefresh({ phase: 'answered', outcome });
       if (outcome.kind !== 'failed') onChanged();
     });
-  };
-
-  const toggle = async (next: boolean) => {
-    const { client, isCurrent } = switchGuard.begin();
-    setSaving(true);
-    try {
-      await provimuxApi.setLiveLists(next, client);
-      if (!isCurrent()) return;
-      useConfigStore.getState().clearCache();
-      showNotification(
-        next ? t('provimux.lists.saved_on') : t('provimux.lists.saved_off'),
-        'success'
-      );
-      onWritten();
-    } catch (error) {
-      if (!isCurrent()) return;
-      showNotification(
-        t('provimux.common.save_failed', { message: getErrorMessage(error) }),
-        'error'
-      );
-    } finally {
-      if (isCurrent()) setSaving(false);
-    }
   };
 
   const status = (() => {
@@ -181,8 +149,8 @@ function ListsCard({
         <div className={shared.featureControl}>
           <ToggleSwitch
             checked={enabled === true}
-            onChange={(next) => void toggle(next)}
-            disabled={saving || enabled === null}
+            onChange={(next) => onSetLiveLists?.(next)}
+            disabled={!onSetLiveLists || enabled === null}
             ariaLabel={t('provimux.live.switch_label')}
             labelPosition="left"
             label={

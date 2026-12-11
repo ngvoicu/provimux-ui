@@ -27,6 +27,7 @@ import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { ExclusionWriteError } from '../excluded/writes';
 import type { ProvimuxModelListsResponse } from '../../api/types';
 import { usePageClock } from '../shared/clocks';
+import { useRequestGuard } from '../shared/requestGuard';
 import { useProvimuxResource } from '../shared/useProvimuxResource';
 import { formatClock, formatExact, screenNow } from '../time';
 import { useDevinCooling } from '../modelRoutes/useDevinCooling';
@@ -494,6 +495,34 @@ export function ModelsPage() {
     void Promise.all([read(), loadRoutes(), loadLists()]);
   }, [loadLists, loadRoutes, read]);
 
+  // The sheet can close while the PUT is pending. Keep the guard and the write lock on the page
+  // until the answer arrives, then start the config read before another edit can use the old tag.
+  const liveListsGuard = useRequestGuard();
+  const setLiveLists = async (next: boolean) => {
+    const before = pageRef.current;
+    if (send({ type: 'write-started' }) === before) return;
+    const { client, isCurrent } = liveListsGuard.begin();
+    try {
+      await provimuxApi.setLiveLists(next, client);
+    } catch (error) {
+      if (isCurrent()) {
+        showNotification(
+          t('provimux.common.save_failed', { message: getErrorMessage(error) }),
+          'error'
+        );
+      }
+      return;
+    } finally {
+      send({ type: 'write-ended' });
+    }
+    if (!isCurrent()) return;
+    configWritten();
+    showNotification(
+      next ? t('provimux.lists.saved_on') : t('provimux.lists.saved_off'),
+      'success'
+    );
+  };
+
   /**
    * "Serve only virtual models" written whole, at once: with If-Match on the page's read, and only
    * over a draft with no edits. The page then reads the configuration, the routes and virtual models again.
@@ -691,6 +720,7 @@ export function ModelsPage() {
         onExcludeDirty={setExcludeDirty}
         devin={devin}
         onRoutesChanged={() => void Promise.all([loadRoutes(), loadLists()])}
+        onSetLiveLists={setLiveLists}
         onConfigWritten={configWritten}
         onRetry={() => void read()}
         onDismiss={(key) => send({ type: 'dismissed', key })}

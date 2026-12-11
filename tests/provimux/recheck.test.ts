@@ -205,9 +205,10 @@ describe('1, 2. Refresh lists now: one request, its answer, nothing followed', (
     );
   });
 
-  test('the switch write is bound to the page and connection too', () => {
-    const page = read('src/provimux/pages/models/ModelsSettings.tsx');
-    expect(page).toMatch(/const \{ client, isCurrent \} = switchGuard\.begin\(\);/);
+  test('the switch write is bound to the page and connection, even after Settings closes', () => {
+    const page = read('src/provimux/pages/models/ModelsPage.tsx');
+    expect(page).toContain('const liveListsGuard = useRequestGuard();');
+    expect(page).toContain('const { client, isCurrent } = liveListsGuard.begin();');
     expect(page).toContain('await provimuxApi.setLiveLists(next, client);');
   });
 });

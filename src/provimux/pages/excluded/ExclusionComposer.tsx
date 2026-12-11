@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { AutocompleteInput } from '@/components/ui/AutocompleteInput';
@@ -89,10 +89,11 @@ export function ExclusionComposer(props: ExclusionComposerProps) {
   const [start] = useState(() => ({ model: props.initialModel.trim(), place: place?.id ?? null }));
   const dirty = model.trim() !== start.model || (place?.id ?? null) !== start.place;
   const { onDirty } = props;
-  useEffect(() => {
+  // The sheet must guard the first edit before an immediate click on the overlay can dismiss it.
+  useLayoutEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
-  useEffect(() => () => onDirty?.(false), [onDirty]);
+  useLayoutEffect(() => () => onDirty?.(false), [onDirty]);
 
   const listed = useModelNames(place ? channelOf(place) : null);
   const options = useMemo(() => {

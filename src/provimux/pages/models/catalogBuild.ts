@@ -142,6 +142,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
       found.lines.push({
         key: lineKey,
         rowId: baseRow?.id ?? null,
+        alias: (draftRow ?? baseRow)?.alias ?? null,
         entryId: entry?.id ?? null,
         access: accessOf(route.kind),
         provider: route.provider,
@@ -178,6 +179,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
           ...routeLine,
           key: `${lineKey}-pool-${mate.id}`,
           rowId: mate.id,
+          alias: (draftMate ?? mate).alias,
           upstream: (draftMate ?? mate).upstream.trim(),
           state: stateOn(entry!, mate, key),
           issue: draftMate ? issues[draftMate.id] : undefined,

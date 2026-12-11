@@ -58,6 +58,7 @@ export interface ModelsBodyProps {
   onExcludeDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
+  onSetLiveLists?: (next: boolean) => void;
   /** The settings sheet wrote the configuration: the page reads it again (its tag moved). */
   onConfigWritten?: () => void;
   /** The load error's retry. */
@@ -164,6 +165,7 @@ export function ModelsBody(props: ModelsBodyProps) {
             onExcludeDirty={props.onExcludeDirty}
             devin={props.devin}
             onRoutesChanged={props.onRoutesChanged}
+            onSetLiveLists={props.onSetLiveLists}
             onConfigWritten={props.onConfigWritten}
             compatibleExclusions={props.compatibleExclusions === true}
             dirty={isDirty(page)}

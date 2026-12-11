@@ -4,9 +4,11 @@ import type {
   ProvimuxVirtualModelAccount,
   ProvimuxVirtualModelsResponse,
 } from '../../api/types';
+import { draftEntries } from '../aliases/draft';
 import type { AliasDraft, AliasEntry } from '../aliases/types';
 import { accessOf, compatibleEntryOf, type Access } from '../modelRoutes/logic';
 import { nameKey, type SetNames } from './catalog';
+import { aliasNameKeys } from './catalogEdits';
 import { lineProviderKeys, type ModelsFilter } from './catalogFilter';
 import { entryOfRoute } from './catalogReads';
 import { keepable, thinkingBase } from './onlyVirtualModelsSetting';
@@ -305,17 +307,8 @@ export function switchState(answer: ProvimuxVirtualModelsResponse): 'not-applied
  * keeps them as virtual models.
  */
 export function droppedBySave(draft: AliasDraft, setNames: SetNames): string[] {
-  const aliasNames = (rows: AliasDraft['rows']) => {
-    const names = new Map<string, string>();
-    for (const row of rows) {
-      const alias = row.alias?.trim();
-      if (alias && !names.has(nameKey(alias))) names.set(nameKey(alias), alias);
-    }
-    return names;
-  };
-  const before = aliasNames(draft.base.rows);
-  const after = aliasNames(draft.rows);
-  return [...before.entries()]
-    .filter(([key]) => !after.has(key) && !setNames.kept.has(key))
-    .map(([, name]) => name);
+  const { base } = draft;
+  const before = aliasNameKeys(base.rows, base.entries, base.forceModelPrefix);
+  const after = aliasNameKeys(draft.rows, draftEntries(draft), base.forceModelPrefix);
+  return [...before].filter((key) => !after.has(key) && !setNames.kept.has(key));
 }

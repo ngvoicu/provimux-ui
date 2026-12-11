@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -111,10 +111,11 @@ export function ExcludedView(props: ExcludedViewProps) {
   const showConfirmation = useNotificationStore((store) => store.showConfirmation);
   const addingOpen = adding?.open === true;
   const { onDirty } = props;
-  useEffect(() => {
+  // Arm the page's leave prompt in the same update as the sheet's discard prompt.
+  useLayoutEffect(() => {
     onDirty?.(addingOpen && composerDirty);
   }, [addingOpen, composerDirty, onDirty]);
-  useEffect(() => () => onDirty?.(false), [onDirty]);
+  useLayoutEffect(() => () => onDirty?.(false), [onDirty]);
   // Each close is the same function from one render to the next: a sliding Sheet starts over on a new one.
   const closeAdding = useCallback(
     () => setAdding((prev) => (prev ? { ...prev, open: false } : prev)),

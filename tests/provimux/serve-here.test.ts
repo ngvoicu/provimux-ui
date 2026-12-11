@@ -620,7 +620,7 @@ describe('an open provider row', () => {
       ['on', false],
       ['off', true],
     ]);
-    expect(textOf(html)).toContain('Excluded: this key never serves it, under any name.');
+    expect(textOf(html)).toContain('This key no longer serves the model under its own name.');
     // The mark is a button of the row, not a link away from the view.
     expect(html).toMatch(
       /<button[^>]*aria-expanded="true"[^>]*aria-controls="card-body"[^>]*>.*Excluded in 1 place/
@@ -640,7 +640,7 @@ describe('an open provider row', () => {
     const held = { ...nameOf(read().items, 'claude-sonnet-5-5'), lines: [], accounts: 0 };
     const html = cardOf(r, 'claude-sonnet-5-5', { item: held });
     const text = textOf(html);
-    expect(text).toContain('Every account that offers it excludes it: no account serves it now.');
+    expect(text).toContain('No account currently serves the model under this name.');
     expect(text).toContain('Excluded in 2 places');
     expect(text).toContain(
       'Excluded: no Claude subscription serves it, under any name, unless its login file has a list of its own.'
@@ -766,6 +766,39 @@ function keyWithBareAndAlias(excluded: string[] = []) {
 }
 
 describe('an API key whose model a virtual model sends there: Serve here says what it really stops', () => {
+  test.each([
+    ['claude', 'claude-haiku-5-5', 'haiku'],
+    ['openai-compatibility', 'deepseek/deepseek-v4', 'deepseek'],
+  ])(
+    'the configured %s name survives a missing route, unless excluded itself',
+    (family, model, alias) => {
+      const doc = ownerDoc({ keys: { [family]: [model] } });
+      const routes = { ...ownerRoutes(), models: [] };
+      const impact = () => {
+        const r = read(doc, { routes, compatible: true });
+        const [line] = serveLines({ name: model, offers: [], exclusions: r.exclusions });
+        expect(line.status).toBe('off');
+        expect(nameOf(r.items, alias).lines[0].state).toBe('idle');
+        return serveImpact([line], line, r.items);
+      };
+      expect(impact()).toEqual({ nowhere: true, losing: [], keeping: [alias] });
+      (doc['api-keys'] as Record<string, Doc[]>)[family][0]['excluded-models'] = [model, alias];
+      expect(impact().keeping).toEqual([]);
+    }
+  );
+
+  test('an excluded compatible entry without a matching alias only rules out the direct name', async () => {
+    await i18n.changeLanguage('en');
+    const name = 'qa-direct';
+    const r = read(ownerDoc({ keys: { 'openai-compatibility': [name] } }), { compatible: true });
+    const lines = serveLines({ name, offers: [], exclusions: r.exclusions });
+    const html = renderToStaticMarkup(
+      createElement(ServeHerePanel, { name, lines, serve: serveOf(r) })
+    );
+    expect(textOf(html)).toContain('This entry no longer serves the model under its own name.');
+    expect(textOf(html)).not.toContain('under any name');
+  });
+
   test('the key keeps the virtual models (keeping), a subscription loses them (losing)', () => {
     const r = keyWithBareAndAlias();
     const lines = linesOf(r, 'claude-haiku-5-5');
@@ -935,7 +968,7 @@ describe('an open "Not served" row', () => {
       [false, false],
     ]);
     expect(textOf(html)).toContain('Excluded in 1 place');
-    expect(textOf(html)).toContain('Excluded: this key never serves it, under any name.');
+    expect(textOf(html)).toContain('This key no longer serves the model under its own name.');
     // The subscription is now the only account that serves it.
     const lines = serveLines({
       name: item.name,
@@ -990,7 +1023,7 @@ const boardProps = (change: Record<string, unknown>): Record<string, unknown> =>
 });
 
 describe('on the page', () => {
-  test('provider models carry the mark that opens the row; virtual models keep the link; no route report, no switch', async () => {
+  test('provider cards need routes for switches, held-back rows have their own account list', async () => {
     await i18n.changeLanguage('en');
     const doc = ownerDoc({
       logins: { claude: ['claude-opus-5-5'] },
@@ -1038,6 +1071,20 @@ describe('on the page', () => {
     // Without the proxy's routes nothing says who serves what: the row keeps the link.
     const unknown = card(board({ routesKnown: false }), 'gemini-2.5-pro');
     expect(unknown).not.toMatch(/<button[^>]*aria-controls="[^"]*-serve"/);
+    // The first routes read failed, but the held-back row has its own accounts and exclusions.
+    const held = board({
+      routes: null,
+      routesKnown: null,
+      routesError: '503',
+      rowsOpen: true,
+      names: { answer: answerOn(), error: null, usage: 'known', write: async () => true },
+    });
+    expect(
+      switchesOf(held).find((s) => s.label.startsWith('Serve gemini-2.5-pro on'))
+    ).toMatchObject({
+      checked: false,
+      disabled: false,
+    });
   });
 
   test('pressed through: off writes at once, the row stays when its last route goes, and the same switch brings it back', async () => {
@@ -1134,11 +1181,11 @@ describe('on the page', () => {
       await flip(false);
       expect(requests).toEqual([]);
       expect(card().textContent).toContain(
-        'No other account serves it now: it will be served nowhere.'
+        'No other account serves it under its own name now: a request for gemini-2.5-pro will find no account.'
       );
       await dom.click(inCard('Cancel'));
       expect(requests).toEqual([]);
-      expect(card().textContent).not.toContain('it will be served nowhere');
+      expect(card().textContent).not.toContain('a request for gemini-2.5-pro will find no account');
 
       // 2. Off, and "Exclude": one request, the key's own list, with the tag of the read.
       await flip(false);
@@ -1163,9 +1210,11 @@ describe('on the page', () => {
       expect(cards()).toEqual(before);
       expect(dom.props(toggle()).checked).toBe(false);
       expect(dom.props(toggle()).disabled).toBe(false);
-      expect(card().textContent).toContain('Excluded: this key never serves it, under any name.');
       expect(card().textContent).toContain(
-        'Every account that offers it excludes it: no account serves it now.'
+        'This key no longer serves the model under its own name.'
+      );
+      expect(card().textContent).toContain(
+        'No account currently serves the model under this name.'
       );
       expect(card().textContent).toContain('Excluded in 1 place');
 
@@ -1331,6 +1380,7 @@ describe('the words, in seven languages', () => {
       'serve_mark_title',
       'serve_excluded_key',
       'serve_excluded_entry',
+      'serve_excluded_own',
       'serve_excluded_logins',
       'serve_pattern',
       'serve_manage',
@@ -1338,6 +1388,8 @@ describe('the words, in seven languages', () => {
       'serve_fixed_unread',
       'serve_fixed_missing',
       'serve_losing',
+      'serve_keeps',
+      'serve_nowhere_own_name',
       'serve_ask_label',
       'serve_nowhere',
     ];

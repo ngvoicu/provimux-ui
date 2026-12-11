@@ -9,7 +9,9 @@
  * - "Exclude a model" is a sheet that asks before a model typed there is dropped.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { flushSync } from 'react-dom';
 import i18n from '../../src/i18n/index';
+import { apiClient } from '@/services/api/client';
 import { useNotificationStore } from '@/stores';
 import { MODELS_PATH } from '@/provimux/pages/models/address';
 import { httpError } from '../helpers/aliasesStore';
@@ -278,12 +280,136 @@ describe('a save reads the lists again, and a key keeps its models’ names', ()
   }
 });
 
+describe('Serve here with a newly configured name', () => {
+  for (const mode of ['pending', '503']) {
+    test(`Flash keeps qa-first when the routes read after Create is ${mode}`, async () => {
+      await i18n.changeLanguage('en');
+      const flash = 'gemini-2.5-flash';
+      const pending = Promise.withResolvers<unknown>();
+      const answer = ownerFixture('virtual-models') as { applied: Doc; virtual_models: Doc[] };
+      let stalled = 0;
+      const { dom, proxy, teardown } = await mountModelsPage(`${MODELS_PATH}?q=${flash}`, {
+        reads: {
+          '/provimux/model-lists': listsWith(),
+          '/provimux/virtual-models': answer,
+          '/provimux/model-routes': () => {
+            if (!answer.virtual_models.some((item) => item.name === 'qa-first'))
+              return ownerFixture('model-routes');
+            stalled++;
+            if (mode === '503') throw httpError(503, 'routes unavailable');
+            return pending.promise;
+          },
+        },
+      });
+      try {
+        await openNew(dom);
+        await typeName(dom, 'qa-first');
+        await pickOf(dom, /^Gemini API key/, flash).tick();
+        answer.applied.config_etag = '"t2"';
+        answer.virtual_models.push({
+          name: 'qa-first',
+          set_by: ['alias'],
+          accounts: 1,
+          copies: [],
+        });
+        await submit(dom);
+        await settle(dom, 400);
+        expect(stalled).toBeGreaterThan(0);
+        await dom.click(
+          dom.find(
+            'Provider models',
+            (node) => node.getAttribute('role') === 'tab' && node.textContent.startsWith('Provider')
+          )
+        );
+        await dom.click(dom.button(`Routes and details of ${flash}`));
+        const card = () => dom.find(flash, (node) => node.getAttribute('aria-label') === flash);
+        const input = card().findAll((node) => node.tagName === 'INPUT')[0];
+        await dom.fire(() =>
+          (dom.props(input).onChange as (event: { target: { checked: boolean } }) => void)({
+            target: { checked: false },
+          })
+        );
+        expect(textOf(card())).toContain('still serves it as qa-first');
+        expect(textOf(card())).not.toContain('served nowhere');
+        answer.applied.config_etag = '"t3"';
+        await dom.click(dom.button('Exclude'));
+        await settle(dom);
+        expect(proxy.puts().map((put) => [put.path, put.status])).toEqual([
+          ['/config/api-keys/gemini', 200],
+          ['/config/api-keys/gemini', 200],
+        ]);
+        expect(textOf(card())).toContain('Excluded under its own name only');
+        expect(textOf(card())).toContain('still serves it as qa-first');
+        expect(textOf(card())).not.toContain('under any name');
+      } finally {
+        teardown();
+        pending.resolve(ownerFixture('model-routes'));
+      }
+    });
+  }
+});
+
+describe('forced prefixes on an API key', () => {
+  for (const action of ['rename', 'remove']) {
+    test(`${action} haiku on Claude leaves Gemini's team/haiku intact`, async () => {
+      await i18n.changeLanguage('en');
+      const config = ownerFixture('config') as Doc;
+      (config.routing as Doc)['force-model-prefix'] = true;
+      const gemini = (config['api-keys'] as Families).gemini[0];
+      gemini.prefix = 'team';
+      gemini.keys[0].models = [
+        { name: 'gemini-2.5-flash' },
+        { name: 'gemini-2.5-flash', alias: 'haiku' },
+      ];
+      const answer = ownerFixture('virtual-models') as { only_virtual_models: Doc };
+      answer.only_virtual_models.enabled = true;
+      const { dom, proxy, teardown } = await mountModelsPage(MODELS_PATH, {
+        config,
+        reads: { '/provimux/virtual-models': answer },
+      });
+      try {
+        expect(dom.button('Edit team/haiku')).toBeDefined();
+        await dom.click(dom.button('Edit haiku'));
+        if (action === 'rename') await typeName(dom, 'qa');
+        else await dom.click(dom.button('Remove this virtual model'));
+        expect(textOf(dialog(dom)!)).toContain('1 name will no longer be served: haiku');
+        expect(saveDisabled(dom)).toBe(false);
+        await submit(dom);
+        expect(proxy.puts().map((put) => [put.path, put.status])).toEqual([
+          ['/config/api-keys/claude', 200],
+        ]);
+        expect((proxy.doc()['api-keys'] as Families).gemini[0]).toEqual(gemini);
+        expect(dom.button('Edit team/haiku')).toBeDefined();
+      } finally {
+        teardown();
+      }
+    });
+  }
+});
+
 // --- a setting written from the sheet moves the tag: the page reads it before its next write --------------
 
 describe('the settings sheet’s write of live model lists', () => {
-  test('the next priority save carries the tag the setting left, and lands (no 412)', async () => {
+  test.each(['before', 'after'])('close %s the PUT answers, then save priority', async (when) => {
     await i18n.changeLanguage('en');
-    const { dom, proxy, teardown } = await mountModelsPage(MODELS_PATH);
+    const reads = new Set<string>();
+    const track = (name: string) => () => {
+      reads.add(name);
+      return ownerFixture(name);
+    };
+    const { dom, proxy, teardown } = await mountModelsPage(MODELS_PATH, {
+      reads: {
+        '/provimux/model-routes': track('model-routes'),
+        '/provimux/model-lists': track('model-lists'),
+      },
+    });
+    const response = Promise.withResolvers<void>();
+    const put = apiClient.put;
+    apiClient.put = (async (...args: Parameters<typeof put>) => {
+      const result = await put(...args);
+      if (args[0] === '/config/models/live-lists') await response.promise;
+      return result;
+    }) as typeof put;
     // The settings sheet gives the header its focus back on the next frame.
     const previous = globalThis.requestAnimationFrame;
     globalThis.requestAnimationFrame = (callback) => setTimeout(() => callback(0), 0) as never;
@@ -296,16 +422,24 @@ describe('the settings sheet’s write of live model lists', () => {
           node.getAttribute('aria-label') === "Each login's own model list"
       )[0];
       const tagBefore = proxy.tag();
+      reads.clear();
       await dom.fire(() =>
         (dom.props(live).onChange as (event: { target: { checked: boolean } }) => void)({
           target: { checked: false },
         })
       );
-      await settle(dom, 60);
       expect(proxy.puts().map((put) => [put.path, put.body, put.status])).toEqual([
         ['/config/models/live-lists', false, 200],
       ]);
       expect(proxy.tag()).not.toBe(tagBefore);
+      if (when === 'before') {
+        await closeSheet(dom);
+        expect(proxy.gets().at(-1)?.tag).toBe(tagBefore);
+        expect(dom.props(dom.button('Edit haiku')).disabled).toBe(true);
+      }
+      response.resolve();
+      await settle(dom, 60);
+      expect([...reads].sort()).toEqual(['model-lists', 'model-routes']);
       // The page read the configuration again, with the tag the setting left.
       expect(
         proxy
@@ -313,7 +447,7 @@ describe('the settings sheet’s write of live model lists', () => {
           .filter((get) => get.path === '/config')
           .at(-1)?.tag
       ).toBe(proxy.tag());
-      await closeSheet(dom);
+      if (when === 'after') await closeSheet(dom);
 
       // The next write: an API key's priority, from the virtual model's sheet.
       await dom.click(dom.button('Edit haiku'));
@@ -331,6 +465,7 @@ describe('the settings sheet’s write of live model lists', () => {
       ]);
       expect(proxy.puts().some((put) => put.status === 412)).toBe(false);
     } finally {
+      response.resolve();
       if (previous) globalThis.requestAnimationFrame = previous;
       else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
       teardown();
@@ -361,11 +496,25 @@ describe('"Exclude a model"', () => {
             node.tagName === 'INPUT' &&
             (node.getAttribute('placeholder') ?? '').startsWith('claude-opus-4-1, or a pattern')
         )[0];
-      await dom.type(model(), 'qa-unwritten-*');
+      // The first input is on screen. Press the overlay before a later render can catch up.
+      const overlay = sheet.parentNode!;
+      await dom.actAsync(() => {
+        const type = dom.props(model()).onChange as (event: { target: { value: string } }) => void;
+        flushSync(() => type({ target: { value: 'qa-unwritten-*' } }));
+        const press = dom.props(overlay).onMouseDown as (event: {
+          target: FakeNode;
+          currentTarget: FakeNode;
+        }) => void;
+        press({ target: overlay, currentTarget: overlay });
+      });
+      let asked = useNotificationStore.getState().confirmation;
+      expect(asked.isOpen).toBe(true);
+      await dom.fire(() => asked.options?.onCancel?.());
+      useNotificationStore.getState().hideConfirmation();
 
       // The sheet's close asks; keeping on editing keeps it open with the model as typed.
       await dom.click(sheet.findAll((node) => node.getAttribute('aria-label') === 'Close')[0]);
-      let asked = useNotificationStore.getState().confirmation;
+      asked = useNotificationStore.getState().confirmation;
       expect(asked.isOpen).toBe(true);
       expect(asked.options?.title).toBe('Discard unsaved changes?');
       await dom.fire(() => asked.options?.onCancel?.());
@@ -379,6 +528,7 @@ describe('"Exclude a model"', () => {
       await settle(dom);
       asked = useNotificationStore.getState().confirmation;
       expect(asked.isOpen).toBe(true);
+      expect(asked.options?.message).toBe('Your unsaved changes on this page will be lost.');
       expect(router.state.location.pathname).toBe(MODELS_PATH);
       await dom.fire(() => asked.options?.onCancel?.());
       useNotificationStore.getState().hideConfirmation();

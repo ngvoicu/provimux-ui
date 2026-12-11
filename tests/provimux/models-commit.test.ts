@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { fixture, httpError, loginMap, restoreClient, server } from '../helpers/aliasesStore';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
+import { provimuxApi } from '@/provimux/api/provimuxApi';
 import { aliasesApi } from '@/provimux/pages/aliases/aliasesApi';
 import { changeRow } from '@/provimux/pages/aliases/draft';
 import {
@@ -28,6 +29,7 @@ import {
   takeOut,
   type SheetReads,
 } from '@/provimux/pages/models/sheetForm';
+import { fakeProxy } from './support/fakeProxy';
 import { OWNER_NOW, ownerFixture, ownerRoutes } from './support/models';
 
 afterEach(restoreClient);
@@ -91,6 +93,25 @@ describe('one change, written at once', () => {
       ['/config/api-keys/xai', '"v1"'],
     ]);
     expect(isDirty(page.now())).toBe(false);
+  });
+
+  test('a priority change waits through the Settings write and the following tag refresh', async () => {
+    const proxy = fakeProxy(ownerFixture('config'));
+    const page = pageOver(await aliasesApi.load());
+    const priority = () => runCommit(page.api, (draft) => setKeyPriority(draft, 'claude/0/0', 7));
+    page.step({ type: 'write-started' });
+    const pending = provimuxApi.setLiveLists(false);
+    expect((await priority()).result).toBe('busy');
+    await pending;
+    page.step({ type: 'write-ended' });
+    page.step({ type: 'read-started' });
+    expect((await priority()).result).toBe('busy');
+    page.step({ type: 'read-answered', state: await aliasesApi.load() });
+    expect((await priority()).result).toBe('saved');
+    expect(proxy.puts().map(({ path, ifMatch, status }) => [path, ifMatch, status])).toEqual([
+      ['/config/models/live-lists', undefined, 200],
+      ['/config/api-keys/claude', '"t2"', 200],
+    ]);
   });
 
   test('a change over two stores: two requests, the second with the tag the first answered', async () => {
