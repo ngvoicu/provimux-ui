@@ -70,19 +70,6 @@ export function servedAlias(
 }
 
 /**
- * Whether a row's own name (its alias, else its model) is not among the names it is served under: a key whose
- * prefix is forced serves `opus` only as `team/opus`. The names it is listed under are then the prefixed ones.
- */
-export const servedOnlyPrefixed = (
-  row: Pick<AliasRow, 'alias' | 'upstream'>,
-  entry: AliasEntry,
-  forceModelPrefix: boolean
-): boolean => {
-  const own = nameKey(row.alias ?? row.upstream);
-  return !clientNames(row, entry, forceModelPrefix).some((name) => nameKey(name) === own);
-};
-
-/**
  * 4.4: whether the base state accounts for a route of a name: it has a row answering under that name in
  * the route's entry (API key: the entry whose `authIndexes` include the route's index; login: the channel
  * of the route's provider).

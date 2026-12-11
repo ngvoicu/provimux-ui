@@ -132,10 +132,8 @@ export interface ModelsBoardProps {
   onExcludeDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
-  /**
-   * The settings sheet wrote the configuration (live model lists, Devin's quota pause): its tag moved, so the
-   * page reads it again before its next write. Without it, the routes and lists are read again only.
-   */
+  onSetLiveLists?: (next: boolean) => void;
+  /** Devin's quota pause moved the configuration's tag. */
   onConfigWritten?: () => void;
   /**
    * The view shown: Virtual models, Provider models or Excluded. null (or not given): the page has not chosen
@@ -731,7 +729,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [openSheet]
   );
   const sheetBlocked = locked ? t('provimux.only_virtual_models.blocked_busy') : null;
-  // The switches of provider models: only where the proxy says who serves what, and where this page can write.
+  // Provider cards get their accounts from routes. Held-back rows get theirs independently
+  // from virtual-models, even when the first routes read is still pending or failed.
+  const offersKnown = routesKnown === true || onlyVirtual;
   const serveBlocked =
     draft.base.etag === null
       ? t('provimux.excluded.write_no_tag')
@@ -743,7 +743,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
   const onManage = showExcluded;
   const serve = useMemo(
     (): ServeContext | undefined =>
-      onWriteExclusion && routesKnown === true
+      onWriteExclusion && offersKnown
         ? {
             exclusions: exclusionState,
             entries,
@@ -769,7 +769,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       holdOther,
       onManage,
       onWriteExclusion,
-      routesKnown,
+      offersKnown,
       serveBlocked,
       serveBusy,
       serveWriting,
@@ -1262,7 +1262,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
         withDevin={withDevin}
         withOpenRouter={withOpenRouter}
         lists={lists}
-        onRoutesChanged={props.onRoutesChanged}
+        onSetLiveLists={
+          locked || props.dirty || props.devin.saving ? undefined : props.onSetLiveLists
+        }
         onListsChanged={props.onRoutesChanged}
         onConfigWritten={props.onConfigWritten ?? props.onRoutesChanged}
         onShowOpenRouter={() => {

@@ -249,8 +249,10 @@ the gateway holds back (the answer's `others`), and every model each API key lis
 - **A key whose prefix is forced** (`routing.force-model-prefix` and the key's `prefix`) serves its rows only as
   `<prefix>/<name>`. The name typed is the name served: `team/fast` is written as the row's `fast`
   (`servedAlias` in `aliases/collisions.ts`, the inverse of `clientNames`), so the order and the count show the key's
-  model under it. A name without the prefix cannot be served by that key: its models say so beside their box
-  ("serves models only under its prefix"), and a rename to such a name names the prefixed one.
+  model under it. The list, edits and warnings all use the same served names. Editing or removing `fast` on
+  another account leaves this key's `team/fast` alone. A name without the prefix is unavailable for this key,
+  and a rename to such a name suggests the prefixed one. When the alias equals the prefix, the gateway serves
+  both `team` and `team/team`. Editing either changes the same row, and the warning accounts for both names.
 - **Whether the name can be changed** is decided by the name the sheet opened on: Edit of a virtual model keeps the
   field editable whatever is typed (its model's own id included); "Add models under this name" keeps the model's own
   name fixed whatever is ticked.
@@ -373,8 +375,8 @@ model's name again.
   subscription of a login type. Two logins of one type are one line ("Every Claude subscription · 1 login now").
 - Where a switch stands is read from the configuration's rules, never from the routes: a route goes a moment after
   its exclusion is written, and a login with a list in its own file keeps its own. So a place that excludes the
-  model stays a line of its row, dimmed, with the sentence "Excluded: this key never serves it, under any name",
-  and turning it back on is the same switch. The lines keep an order a write cannot change.
+  model stays a line of its row, dimmed, and turning it back on uses the same switch. The lines keep their order.
+  For a held-back model, the accounts come from `virtual-models` even if the first routes read fails.
 - The rule is the model as the account's service lists it: the gateway takes excluded models out before it gives
   them a prefix. What else it takes depends on the place (`service_models.go`):
   - **every subscription of a login type**: the rule runs before the logins' names too, so it takes the model off
@@ -386,11 +388,11 @@ model's name again.
     doing so. The line says that, never more ("Turning it off only stops this account serving it under its own
     name: the account still serves it as haiku. To stop that too, take this account out of haiku with Edit."), and
     once excluded it says "Excluded under its own name only" with the same names instead of "under any name".
-    Taking the key out of the virtual model is the virtual model's sheet.
-- Turning off the last account that serves the model asks once, in the line itself: that no other account serves
-  it, so it will be served nowhere, with the same warning and its own confirm and cancel; on a key that virtual
-  models still send it to, that no other account serves it under its own name, and what still serves it. A row
-  whose every account excludes the model says "no account serves it now".
+    A configured row counts even while the routes read lags or fails, unless the row is disabled, ignored or
+    excluded under that name as well. The virtual model's sheet can take the key out of the virtual model.
+- Turning off the last account asks once, in the line itself, with confirm and cancel. For a key or compatible
+  entry the question and the excluded line always refer to the model's own name, even when no other name is
+  known. A row whose every account excludes the model says "No account currently serves the model under this name."
 - A line a pattern excludes is locked, names the pattern, and links **Manage in Excluded**. A line that cannot be
   switched says why: an OpenAI-compatible entry has no exclusions on this server; a part of the configuration the
   page cannot read; an account the read does not hold.
@@ -568,9 +570,9 @@ pure, `useRoutingNames.ts`, `RoutingNames.tsx`). Tests: `tests/provimux/routing-
   only where Provimux answers.
 - **How the order is decided**: the note that stood under the list.
 
-A switch written here (live model lists, Devin's quota pause) moves the configuration's tag, so the page reads the
-configuration again, with its routes and lists, before any other write: the next priority or virtual model saved
-carries the new tag in If-Match instead of failing with 412.
+A switch written here (live model lists, Devin's quota pause) moves the configuration's tag. The page owns the
+write and reads the configuration again, with its routes and lists, even if the sheet closes before the response.
+The next priority or virtual model saved carries the new tag in If-Match.
 
 Closing it takes `settings` out of the address, so a reload does not open it again. Accounts links here where a
 key's list says "The switch is on Models, under its settings".

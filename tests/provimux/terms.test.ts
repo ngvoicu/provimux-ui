@@ -200,6 +200,7 @@ describe('terminology and retired-endpoint rules (T1–T4)', () => {
       expect(placeholderMismatches, `${lang} placeholder mismatches`).toEqual([]);
 
       const provimux = doc.provimux as {
+        aliases: Record<string, string>;
         models: Record<string, string>;
         only_virtual_models: Record<string, string>;
       };
@@ -207,6 +208,10 @@ describe('terminology and retired-endpoint rules (T1–T4)', () => {
         term.toLowerCase()
       );
       expect(provimux.models.tag_virtual.toLowerCase(), `${lang} tag_virtual`).toContain(
+        term.toLowerCase()
+      );
+      // The same navigation prompt protects edits in both the virtual model and exclusion sheets.
+      expect(provimux.aliases.unsaved_message.toLowerCase(), `${lang} leave prompt`).not.toContain(
         term.toLowerCase()
       );
       expect(

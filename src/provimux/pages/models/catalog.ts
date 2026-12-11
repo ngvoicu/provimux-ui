@@ -48,6 +48,8 @@ export interface RouteLine {
   key: string;
   /** The configuration row behind the line; null for a route the proxy serves without one (built in). */
   rowId: string | null;
+  /** The row's alias before the gateway adds the key's prefix. Exclusions match this spelling. */
+  alias: string | null;
   /** The page's entry for the route (an API key, or a login type); null when the page has none. */
   entryId: string | null;
   access: Access;

@@ -63,8 +63,8 @@ const inlineOf = (t: TFunction, line: ServeLine): string =>
   line.place ? placeInline(t, line.place) : titleOf(t, line);
 
 /**
- * What an excluded line says: who never serves the model. A key, or an OpenAI-compatible entry, that virtual models
- * still send the model to serves it under their names (`keeping`): the line says so instead of "under any name".
+ * On keys and compatible entries the rule only stops direct service. Name the virtual models
+ * that keep using this account when known.
  */
 function excludedSentence(
   t: TFunction,
@@ -90,12 +90,12 @@ function excludedSentence(
  * What turning a line off asks, when no other account serves the model: on a login type the model goes under every
  * name; on a key only under its own, while the virtual models that send it there keep doing so.
  */
-function askSentence(t: TFunction, model: string, impact: ServeImpact): string {
-  if (impact.keeping.length) {
-    return [
-      t('provimux.models.serve_nowhere_own_name', { model }),
-      t('provimux.models.serve_keeps', { names: impact.keeping.join(', ') }),
-    ].join(' ');
+function askSentence(t: TFunction, line: ServeLine, model: string, impact: ServeImpact): string {
+  if (line.place?.kind === 'key') {
+    const direct = t('provimux.models.serve_nowhere_own_name', { model });
+    return impact.keeping.length
+      ? `${direct} ${t('provimux.models.serve_keeps', { names: impact.keeping.join(', ') })}`
+      : direct;
   }
   return [
     t('provimux.excluded.composer.preview_nowhere'),
@@ -359,7 +359,7 @@ export function ServeHerePanel({
                   >
                     <p className={styles.askText}>
                       <IconAlertTriangle size={14} />
-                      <span>{askSentence(t, name, impact)}</span>
+                      <span>{askSentence(t, line, name, impact)}</span>
                     </p>
                     <span className={styles.askActions}>
                       <Button variant="danger" size="sm" onClick={() => write(line, true)}>

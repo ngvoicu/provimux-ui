@@ -34,6 +34,7 @@ import {
 } from '../excluded/exclusions';
 import { accessOf, type Access } from '../modelRoutes/logic';
 import type { NameItem, RouteLine } from './catalog';
+import { tried } from './catalogLines';
 import { entryOfRoute } from './catalogReads';
 
 /** An account that offers a model now: a route of its card, or an account of its "Not served" row. */
@@ -321,13 +322,19 @@ export function serveImpact(
     const rule = ruleKey(line.rule);
     for (const item of items) {
       if (!item.aliased) continue;
-      const sends = item.lines.some(
-        (route) =>
-          route.state !== 'removed' &&
-          route.state !== 'idle' &&
-          lineOfPlace(route, place) &&
-          ruleKey(route.upstream) === rule
-      );
+      const sends = item.lines.some((route) => {
+        if (!lineOfPlace(route, place) || ruleKey(route.upstream) !== rule) return false;
+        if (place.kind === 'logins') return route.state !== 'removed' && route.state !== 'idle';
+        // A key's configured row can precede its route. Count it even while idle, unless the
+        // gateway ignores the row or an exclusion also matches the alias itself (before prefixing).
+        const alias = route.alias?.trim();
+        return (
+          tried(route) &&
+          !!alias &&
+          ruleKey(alias) !== rule &&
+          !place.rules.some((pattern) => matchesExcludedRule(pattern, alias))
+        );
+      });
       if (sends) names.push(item.name);
     }
   }
