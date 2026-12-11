@@ -16,3 +16,8 @@ export function modelsAddressOf(account: Account, routesKnown: boolean, view?: '
   if (view) params.set('view', view);
   return `${MODELS_PATH}?${params.toString()}`;
 }
+
+/** Config field target used when an OAuth flow reports a missing configuration field. */
+export function configFieldAddress(fieldId: string): string {
+  return `/config?field=${encodeURIComponent(fieldId)}`;
+}
