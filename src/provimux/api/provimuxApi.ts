@@ -1,5 +1,7 @@
 import { apiClient } from '@/services/api/client';
-import { readModelLists, readModelRoutes, readSavings, readVirtualModels } from './normalize';
+import { readModelLists, readModelRoutes } from './normalize';
+import { readSavings } from './normalizeSavings';
+import { readVirtualModels } from './normalizeVirtualModels';
 import type {
   ProvimuxModelListsResponse,
   ProvimuxModelRoutesResponse,

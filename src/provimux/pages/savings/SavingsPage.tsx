@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconRefreshCw } from '@/components/ui/icons';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { readSavingsUnavailable } from '../../api/normalize';
+import { readSavingsUnavailable } from '../../api/normalizeSavings';
 import { provimuxApi } from '../../api/provimuxApi';
 import type { ProvimuxSavingsPeriod } from '../../api/types';
 import { usePageClock } from '../shared/clocks';

@@ -4,7 +4,8 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { apiClient } from '../../src/services/api/client';
 import { PROVIMUX_PATHS, errorStatus, provimuxApi } from '../../src/provimux/api/provimuxApi';
-import { readModelRoutes, readVirtualModels } from '../../src/provimux/api/normalize';
+import { readModelRoutes } from '../../src/provimux/api/normalize';
+import { readVirtualModels } from '../../src/provimux/api/normalizeVirtualModels';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(`tests/provimux/fixtures/${name}.json`, 'utf8'));
