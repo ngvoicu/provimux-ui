@@ -1070,14 +1070,23 @@ describe('on the page', () => {
     const onWriteExclusion = async (request: ExclusionWriteRequest) => {
       await exclusionsApi.write(page.state, request.change);
       page.state = stateOfOwner(proxy.doc(), proxy.tag());
-      // The gateway holds back what accounts offer: an excluded model is offered by none.
-      const full = answerOn();
-      page.answer = request.change.excluded
-        ? { ...full, others: full.others.filter((other) => other.name !== 'claude-opus-4-1') }
-        : full;
+      // The gateway holds back what accounts offer: an excluded model is offered by none. It takes it a
+      // moment longer to list one again (`offeredAgain`).
+      if (request.change.excluded) {
+        const full = answerOn();
+        page.answer = {
+          ...full,
+          others: full.others.filter((other) => other.name !== 'claude-opus-4-1'),
+        };
+      }
       page.show();
       return true;
     };
+    const offeredAgain = () =>
+      dom.fire(() => {
+        page.answer = answerOn();
+        page.show();
+      });
     function Harness() {
       const [, setTick] = useState(0);
       useEffect(() => {
@@ -1151,8 +1160,16 @@ describe('on the page', () => {
 
       await flip(true);
       expect((proxy.doc().oauth as Doc)['excluded-models']).toEqual({});
+      // The rule is gone and the gateway does not list the model yet: the row and its line are still there, on.
+      expect(page.answer.others.some((other) => other.name === 'claude-opus-4-1')).toBe(false);
       expect(rows()).toEqual(before);
       expect(dom.props(toggle()).checked).toBe(true);
+      expect(row().textContent).not.toContain('Excluded in');
+      // Listed again: the row is as it was before anything was pressed.
+      await offeredAgain();
+      expect(rows()).toEqual(before);
+      expect(dom.props(toggle()).checked).toBe(true);
+      expect(row().textContent).toContain('priority 10');
       expect(proxy.unconditional).toBe(0);
     } finally {
       dom.teardown();
