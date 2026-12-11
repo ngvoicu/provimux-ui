@@ -145,6 +145,8 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
   backdrop-filter: blur(8px);
+  // Brought into sight by a press under the list: clear of the console's floating controls.
+  scroll-margin-top: calc(var(--header-height, 80px) + 12px);
 
   @include mobile {
     position: static;

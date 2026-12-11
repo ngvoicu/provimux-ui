@@ -54,6 +54,7 @@ import {
   nothingServedYet,
   placeProviderKeys,
   viewEmptyState,
+  viewHolding,
   viewRows,
   viewTabId,
   type ViewRowsInput,
@@ -535,6 +536,25 @@ describe('a key just added, while only virtual models are served', () => {
 });
 
 // --- a view with no row ------------------------------------------------------------------------------------
+
+describe('a filter set by one press away from the list (a settings card)', () => {
+  test('the view on screen keeps it when it holds a match; otherwise the first view that does', () => {
+    // On Virtual models, which has none of OpenRouter's models: Provider models has the seven.
+    expect(viewHolding(counts(0, 7, 0), 'virtual')).toBe('provider');
+    // A virtual model served by OpenRouter: the view on screen has a match, so it stays.
+    expect(viewHolding(counts(1, 7, 0), 'virtual')).toBe('virtual');
+    expect(viewHolding(counts(1, 7, 0), 'provider')).toBe('provider');
+    // The view on screen has none: the first that has, in the tabs' order.
+    expect(viewHolding(counts(2, 0, 3), 'provider')).toBe('virtual');
+    expect(viewHolding(counts(0, 0, 3), 'provider')).toBe('excluded');
+  });
+
+  test('no view holds a match, or none is chosen yet: the view stays, or the first with a match', () => {
+    expect(viewHolding(counts(0, 0, 0), 'virtual')).toBeNull();
+    expect(viewHolding(counts(0, 4, 0), null)).toBe('provider');
+    expect(viewHolding(counts(0, 0, 0), null)).toBeNull();
+  });
+});
 
 describe('what a view says in place of its rows', () => {
   const base = {
