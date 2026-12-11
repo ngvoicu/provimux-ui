@@ -541,7 +541,7 @@ describe("the requests: the original pages' calls, nothing else", () => {
   test('the page never downloads a login file, and never shows a whole key', () => {
     const dir = 'src/provimux/pages/accounts';
     for (const entry of [
-      'AccountsPage.tsx',
+      ['AccountsPage.tsx', 'useAccountsRead.ts'],
       'AccountsBoard.tsx',
       'AccountSheet.tsx',
       ['AddAccountSheet.tsx', 'AddAccountChoices.tsx', 'AddKeyForm.tsx'],

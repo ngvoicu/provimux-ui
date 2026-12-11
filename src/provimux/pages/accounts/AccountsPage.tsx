@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { IconRefreshCw } from '@/components/ui/icons';
-import { AUTH_FILES_CHANGED_EVENT } from '@/features/authFiles/authFilesEvents';
 import { OAuthFlowDialog } from '@/features/oauth/components/OAuthFlowDialog';
 import { SiwcBindDialog } from '@/features/oauth/components/SiwcBindDialog';
 import { VertexImportDialog } from '@/features/oauth/components/VertexImportDialog';
@@ -17,10 +16,8 @@ import {
   type OAuthProviderCard,
 } from '@/features/oauth/providers';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { apiClient } from '@/services/api/client';
 import type { AuthFileFieldsPatch } from '@/services/api/authFiles';
 import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
-import { getErrorMessage } from '@/utils/helpers';
 import { provimuxApi } from '../../api/provimuxApi';
 import { useProvimuxPresence } from '../../presence';
 import { useOpenInAuthFiles } from '../shared/authFilesLink';
@@ -36,7 +33,7 @@ import {
   type AccountsFilter,
   type KeyAccount,
 } from './accounts';
-import { accountsApi, type AccountsRead } from './accountsApi';
+import { accountsApi } from './accountsApi';
 import { AccountSheet } from './AccountSheet';
 import { AccountsBoard } from './AccountsBoard';
 import { AddAccountSheet } from './AddAccountSheet';
@@ -65,6 +62,7 @@ import {
 import { configFieldAddress, modelsAddressOf } from './links';
 import { ReplaceKeyDialog } from './ReplaceKeyDialog';
 import { serviceById } from './services';
+import { useAccountsRead } from './useAccountsRead';
 import shared from '../shared/Shared.module.scss';
 import styles from './AccountsPage.module.scss';
 
@@ -96,43 +94,7 @@ export function AccountsPage() {
   const openInProviders = useOpenInProviders();
 
   // --- reading -------------------------------------------------------------------------------------------
-  const [read, setRead] = useState<AccountsRead | null>(null);
-  const [reading, setReading] = useState(true);
-  const [readError, setReadError] = useState<string | null>(null);
-  const requestRef = useRef(0);
-  const load = useCallback(async () => {
-    const id = ++requestRef.current;
-    const revision = apiClient.getConnectionRevision();
-    const isCurrent = () =>
-      id === requestRef.current && revision === apiClient.getConnectionRevision();
-    setReading(true);
-    try {
-      const answer = await accountsApi.load(apiClient.captureConnection(isCurrent));
-      if (!isCurrent()) return;
-      setRead(answer);
-      setReadError(null);
-    } catch (error) {
-      if (!isCurrent()) return;
-      setReadError(getErrorMessage(error));
-    } finally {
-      if (isCurrent()) setReading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (connectionStatus !== 'connected') return;
-    void load();
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [connectionStatus, load]);
-
-  // A sign-in that ends while its dialog is closed (OAuth Login's flow announces it) adds a login.
-  useEffect(() => {
-    const reload = () => void load();
-    window.addEventListener(AUTH_FILES_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(AUTH_FILES_CHANGED_EVENT, reload);
-  }, [load]);
+  const { read, reading, readError, load } = useAccountsRead(connectionStatus);
 
   const routes = useProvimuxResource('modelRoutes', fetchRoutes, POLL_MS, undefined, {
     headerRefresh: false,
