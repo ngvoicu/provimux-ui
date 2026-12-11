@@ -143,7 +143,9 @@ describe('the other ways in are choices of "Add account"', () => {
     const page = read('src/provimux/pages/accounts/AccountsPage.tsx');
     expect(page).toContain("from '@/features/oauth/components/VertexImportDialog'");
     expect(page).toContain("from '@/features/oauth/components/SiwcBindDialog'");
-    expect(page).toContain("from '@/features/oauth/hooks/useVertexImport'");
+    expect(read('src/provimux/pages/accounts/useAccountSignIn.ts')).toContain(
+      "from '@/features/oauth/hooks/useVertexImport'"
+    );
     expect(page).toContain('flows.setLoginProxy');
   });
 
