@@ -55,12 +55,12 @@ import {
   signInFlowOf,
 } from '@/provimux/pages/accounts/services';
 import { keyState, loginState } from '@/provimux/pages/accounts/state';
+import type { RouteLine } from '@/provimux/pages/models/catalog';
 import {
   accountNameOf,
   initialModelsFilter,
   lineProviderKeys,
-  type RouteLine,
-} from '@/provimux/pages/models/catalog';
+} from '@/provimux/pages/models/catalogFilter';
 import { accountsAddressOfLogin } from '@/provimux/pages/shared/accountsLink';
 import { openProvidersState } from '@/provimux/pages/shared/providersLink';
 import { PROVIMUX_ROUTES } from '@/provimux/routes';

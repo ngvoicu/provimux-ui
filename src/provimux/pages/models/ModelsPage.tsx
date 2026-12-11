@@ -38,14 +38,9 @@ import { useProvimuxResource } from '../shared/useProvimuxResource';
 import { formatClock, formatExact, screenNow } from '../time';
 import { useDevinCooling } from '../modelRoutes/useDevinCooling';
 import { keyListsSupported } from '../keyLists/keyLists';
-import {
-  initialModelsFilter,
-  detailsByLogin,
-  loginsToDetail,
-  type ModelDetail,
-  usageByName,
-  type ModelsFilter,
-} from './catalog';
+import type { ModelDetail } from './catalog';
+import { initialModelsFilter, type ModelsFilter } from './catalogFilter';
+import { detailsByLogin, loginsToDetail, usageByName } from './catalogReads';
 import { ModelsBody, type ModelsTab } from './ModelsBody';
 import type { BoardNames } from './ModelsBoard';
 import {

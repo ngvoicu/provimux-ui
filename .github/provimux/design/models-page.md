@@ -19,7 +19,7 @@ only by an API key's priority (section 4 below).
 | `GET /provimux/model-lists?auth_index=…`, per login, again when its list changes | where each model's limits come from: which routes say "limits estimated", the sources in Details | no such marks or sources |
 | `GET /provimux/savings?period=30d&group=model` | requests per name in 30 days, to find the names he uses | no "used" section |
 
-`catalog.ts` (pure) joins them: a served route is matched to its configuration row (an API key by `auth_index`, a
+`catalogBuild.ts` (pure) joins them: a served route is matched to its configuration row (an API key by `auth_index`, a
 login type by provider) when the read has a row answering that name in that entry; such a route is the row's, and the
 draft says whether it is changed or removed. A route without a row is "built in" (a login's own model, a key's
 built-in list, or an alias in a login's own file, which the page never reads). A draft row the proxy does not serve
@@ -300,7 +300,7 @@ the panel stayed away for the 50 ms or so of that read before.
 `namesSetting.ts` (pure: the setting, the bodies, his names and their copies, the preview's order, the usage state,
 the filter, the save's names), `namesApplied.ts` (pure: whether a write is applied, and the wait), `onlyMyNamesApi.ts`
 (the write), `OnlyMyNames.tsx` and `.module.scss` (the switch with its preview, the refused strip,
-Not served); `catalog.ts` takes the kept and login-file names (`SetNames`: `own`, `aliased`, `kept`). Tests:
+Not served); `catalogBuild.ts` takes the kept and login-file names (`SetNames`: `own`, `aliased`, `kept`). Tests:
 `tests/provimux/only-my-names.test.ts`, with `fixtures/models/owner-names.json`, the gateway's answer for
 `owner-config.json` (the fixture the gateway's test S2 can share): Your names equals the answer's `names`; the preview
 orders used names first and counts them; Keep sends the whole object with `If-Match` and nothing else of the file

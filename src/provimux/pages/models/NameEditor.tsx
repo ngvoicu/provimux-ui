@@ -6,19 +6,17 @@ import { IconInfo, IconLock, IconPlus, IconSearch, IconX } from '@/components/ui
 import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/types';
 import { changeRow, draftEntries, removeRow } from '../aliases/draft';
 import type { AliasDraft, AliasEntry, AliasRow } from '../aliases/types';
+import { nameKey, type NameItem, type RouteLine } from './catalog';
 import {
   addToName,
   candidatesFor,
   listlessKeys,
-  nameKey,
   removable,
   removeName,
   rowEditable,
   renameName,
   type Candidate,
-  type NameItem,
-  type RouteLine,
-} from './catalog';
+} from './catalogEdits';
 import { providerName, sourceName } from './labels';
 import styles from './ModelsPage.module.scss';
 

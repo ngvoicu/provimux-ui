@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import i18n from '../../src/i18n/index';
 import { readModelRoutes } from '../../src/provimux/api/normalize';
-import { buildNames } from '../../src/provimux/pages/models/catalog';
+import { buildNames } from '../../src/provimux/pages/models/catalogBuild';
 import { startDraft } from '../../src/provimux/pages/aliases/draft';
 import { readAliasState } from '../../src/provimux/pages/aliases/rows';
 import { renderCard } from './support/models';

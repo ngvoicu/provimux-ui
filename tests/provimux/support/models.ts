@@ -11,7 +11,9 @@ import type { ProvimuxModelRoutesResponse } from '@/provimux/api/types';
 import { startDraft } from '@/provimux/pages/aliases/draft';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasDraft, AliasState } from '@/provimux/pages/aliases/types';
-import { buildNames, usageByName, type NameItem } from '@/provimux/pages/models/catalog';
+import type { NameItem } from '@/provimux/pages/models/catalog';
+import { buildNames } from '@/provimux/pages/models/catalogBuild';
+import { usageByName } from '@/provimux/pages/models/catalogReads';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import { draftEntries } from '@/provimux/pages/aliases/draft';
 

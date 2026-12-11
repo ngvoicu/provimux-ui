@@ -71,13 +71,13 @@ import {
   paysPerToken,
   priorityBelow,
 } from '@/provimux/pages/keyLists/keyLists';
+import type { NameItem } from '@/provimux/pages/models/catalog';
+import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import {
-  buildNames,
   initialModelsFilter,
   matches,
   summarizeNames,
-  type NameItem,
-} from '@/provimux/pages/models/catalog';
+} from '@/provimux/pages/models/catalogFilter';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import { draftEntries } from '@/provimux/pages/aliases/draft';
 import { accountsAddressOfKeyLists } from '@/provimux/pages/shared/accountsLink';
