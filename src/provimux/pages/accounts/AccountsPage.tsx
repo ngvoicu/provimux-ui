@@ -6,11 +6,8 @@ import { IconRefreshCw } from '@/components/ui/icons';
 import { OAuthFlowDialog } from '@/features/oauth/components/OAuthFlowDialog';
 import { SiwcBindDialog } from '@/features/oauth/components/SiwcBindDialog';
 import { VertexImportDialog } from '@/features/oauth/components/VertexImportDialog';
-import { useOAuthFlows, usePluginOAuthProviders } from '@/features/oauth/hooks/useOAuthFlows';
-import { useVertexImport } from '@/features/oauth/hooks/useVertexImport';
 import iconVertex from '@/assets/icons/vertex.svg';
 import {
-  OAUTH_PROVIDERS,
   resolveThemedIcon,
   supportsManualCallback,
   type OAuthProviderCard,
@@ -63,13 +60,12 @@ import { configFieldAddress, modelsAddressOf } from './links';
 import { ReplaceKeyDialog } from './ReplaceKeyDialog';
 import { serviceById } from './services';
 import { useAccountsRead } from './useAccountsRead';
+import { useAccountSignIn } from './useAccountSignIn';
 import shared from '../shared/Shared.module.scss';
 import styles from './AccountsPage.module.scss';
 
 /** The routes' rhythm, as on Models: a key's cooldowns are read from them. */
 const POLL_MS = 30_000;
-/** The sign-in dialogs' focus mark for the Vertex import (not one of OAuth Login's flows). */
-const VERTEX_FOCUS = '__vertex__';
 const fetchRoutes = (client: Parameters<typeof provimuxApi.modelRoutes>[0]) =>
   provimuxApi.modelRoutes(client);
 const fetchLists = (client: Parameters<typeof provimuxApi.modelLists>[0]) =>
@@ -192,76 +188,23 @@ export function AccountsPage() {
   const [replacing, setReplacing] = useState<KeyAccount | null>(null);
 
   // --- sign-in (OAuth Login's own flow and dialog) -------------------------------------------------------
-  const pluginCards = usePluginOAuthProviders(apiBase);
-  const providerCards = useMemo<OAuthProviderCard[]>(
-    () => [...OAUTH_PROVIDERS, ...pluginCards],
-    [pluginCards]
-  );
-  const focusedRef = useRef<string | null>(null);
-  const flows = useOAuthFlows({
-    providerCards,
-    isFocused: (provider) => focusedRef.current === provider,
-  });
-  /** The sign-in shown: its flow, the service, and the account it signs in again (null: a new one). */
-  const [signIn, setSignIn] = useState<{ flow: string; service: string; who: string | null } | null>(
-    null
-  );
-  const [signInOpen, setSignInOpen] = useState(false);
-
-  const startSignIn = (flow: string, service: string, who: string | null = null) => {
-    focusedRef.current = flow;
-    setSignIn({ flow, service, who });
-    setSignInOpen(true);
-    setAddOpen(false);
-    setSheetOpen(false);
-    if (!flows.states[flow]?.status) void flows.startAuth(flow);
-  };
-  const closeSignIn = useCallback(() => {
-    if (signIn) flows.dismissSuccess(signIn.flow);
-    focusedRef.current = null;
-    setSignInOpen(false);
-  }, [flows, signIn]);
-
-  // A sign-in that succeeds while its dialog is open: the dialog closes and the list shows the account.
-  const signInStatus = signIn ? flows.states[signIn.flow]?.status : undefined;
-  useEffect(() => {
-    if (!signIn || !signInOpen || signInStatus !== 'success') return;
-    showNotification(
-      t('provimux.accounts.signed_in', { service: serviceLabel(t, signIn.service) }),
-      'success'
-    );
-    closeSignIn();
-    void load();
-  }, [signIn, signInOpen, signInStatus, closeSignIn, load, showNotification, t]);
-
-  const signInCard = signIn ? providerCards.find((card) => card.id === signIn.flow) : undefined;
-
-  // --- the other ways in: OAuth Login's Vertex service account import and Sign in with ChatGPT binding ------
-  const vertexImport = useVertexImport({
-    isFocused: () => focusedRef.current === VERTEX_FOCUS,
-    onCredentialAdded: flows.recordCredentialAdded,
-  });
-  const [vertexOpen, setVertexOpen] = useState(false);
-  const openVertex = () => {
-    focusedRef.current = VERTEX_FOCUS;
-    setAddOpen(false);
-    setVertexOpen(true);
-  };
-  const closeVertex = () => {
-    if (vertexImport.vertex.result) vertexImport.resetForAnother();
-    focusedRef.current = null;
-    setVertexOpen(false);
-    void load();
-  };
-  // Mounted afresh for each binding (a new choice and session); kept mounted while it closes.
-  const [siwcKey, setSiwcKey] = useState(0);
-  const [siwcOpen, setSiwcOpen] = useState(false);
-  const openSiwc = () => {
-    setSiwcKey((key) => key + 1);
-    setAddOpen(false);
-    setSheetOpen(false);
-    setSiwcOpen(true);
-  };
+  const {
+    pluginCards,
+    flows,
+    signIn,
+    signInOpen,
+    signInCard,
+    startSignIn,
+    closeSignIn,
+    vertexImport,
+    vertexOpen,
+    openVertex,
+    closeVertex,
+    siwcKey,
+    siwcOpen,
+    setSiwcOpen,
+    openSiwc,
+  } = useAccountSignIn({ apiBase, load, showNotification, t, setAddOpen, setSheetOpen });
 
   // --- links that open the page on an account, or on adding one --------------------------------------------
   const handledParams = useRef(false);
