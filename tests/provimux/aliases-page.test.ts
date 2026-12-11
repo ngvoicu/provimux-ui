@@ -551,6 +551,12 @@ describe('what the page cannot read', () => {
     const draft = startDraft(state);
     expect(listlessKeys(draft).map((entry) => entry.id)).not.toContain(xai.id);
     expect(candidatesFor(draft, null, 'x').some((c) => c.entryId === xai.id)).toBe(false);
+    // Not even the models its own list would let through: nothing is added to a list the page cannot read.
+    const pickable = new Map([[xai.id, ['grok-5']]]);
+    expect(candidatesFor(draft, null, 'x', null, pickable).some((c) => c.entryId === xai.id)).toBe(
+      false
+    );
+    expect(listlessKeys(draft, pickable).map((entry) => entry.id)).not.toContain(xai.id);
   });
 
   test('a login type partly unreadable: its rows are shown, take no edit, and nothing is added to it', () => {

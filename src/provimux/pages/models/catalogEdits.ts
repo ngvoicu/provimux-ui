@@ -3,15 +3,21 @@ import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/
 import { nameKey as aliasKey } from '../aliases/collisions';
 import {
   addKeyAlias,
+  addKeyModel,
   addLoginAlias,
   changeRow,
   draftEntries,
   isBlankNewRow,
+  keyListUnread,
   loginMapUnread,
   removeRow,
 } from '../aliases/draft';
 import type { AliasDraft, AliasEntry, KeyEntry, LoginEntry } from '../aliases/types';
+import { listSettingsIn } from '../accounts/keyListSettings';
+import { pickableModels, type PickableReads } from '../keyLists/keyLists';
 import { nameKey, namesOf, type RouteLine } from './catalog';
+
+export { keyListUnread } from '../aliases/draft';
 
 // --- editing a name ---------------------------------------------------------------------------------
 
@@ -27,26 +33,76 @@ export interface Candidate {
    * the second row; an OpenAI-compatible entry pools them instead).
    */
   blocked: 'in-name' | 'own-name' | 'taken' | null;
+  /**
+   * An API key offers the model without a row of its settings (its service lists it): putting it under a name
+   * gives the key a row for it (`addToName`). Set only when so.
+   */
+  learned?: true;
 }
+
+/**
+ * The models each API key offers beyond its rows that can go behind a virtual model, by entry id
+ * (`pickableOf`): the picker's gate, worked out where key lists are read (`keyLists.pickableModels`).
+ */
+export type PickableModels = ReadonlyMap<string, readonly string[]>;
 
 /** Whether nothing can be written for a login type (2.5). */
 const loginLocked = (draft: AliasDraft, entry: LoginEntry) =>
   entry.unread || loginMapUnread(draft.base);
 
 /**
+ * The gate's answer for the read's API keys (`keyLists.pickableModels`): what each one offers beyond its rows
+ * that can go behind a virtual model. A key turned off offers nothing.
+ */
+export function pickableOf(
+  state: Pick<AliasDraft['base'], 'entries' | 'rows'>,
+  reads: PickableReads
+): Map<string, string[]> {
+  const withRows = new Set(state.rows.map((row) => row.entryId));
+  return pickableModels(
+    state.entries.flatMap((entry) =>
+      entry.store !== 'api-key' || entry.disabled
+        ? []
+        : [
+            {
+              id: entry.id,
+              authIndexes: entry.authIndexes,
+              prefix: entry.prefix,
+              hasRows: withRows.has(entry.id),
+              compatible: entry.family === 'openai-compatibility',
+              gemini:
+                entry.family === 'gemini'
+                  ? { fixed: listSettingsIn('gemini', entry.storedGroup, entry.keyIndex).fixed }
+                  : null,
+            },
+          ]
+    ),
+    reads
+  );
+}
+
+/**
  * What can go under a name: every model each login type serves (from the routes) plus held-back
  * subscription models from `/provimux/virtual-models` (`others`), and every model each API key
- * lists, minus the login types' own aliases. A key without a model list offers nothing (its first
- * alias would replace its built-in list); a key turned off neither.
+ * lists, minus the login types' own aliases. A key offers the rows of its settings, and beyond them only
+ * what `pickable` holds for it (a list held and in use): a key without rows and without such a list offers
+ * nothing (its first row would replace what it serves now); a key turned off neither. Without `pickable` a
+ * key offers its rows alone.
  */
 export function candidatesFor(
   draft: AliasDraft,
   routes: ProvimuxModelRoutesResponse | null,
   targetKey: string,
-  others?: readonly ProvimuxOtherModel[] | null
+  others?: readonly ProvimuxOtherModel[] | null,
+  pickable?: PickableModels | null
 ): Candidate[] {
   const entries = draftEntries(draft);
   const out: Candidate[] = [];
+  /** What a key offers without a row, as read; nothing where the page could not read its list (2.5). */
+  const beyondRows = (entry: AliasEntry): readonly string[] =>
+    entry.store === 'api-key' && !keyListUnread(entry, draft.base.unread)
+      ? (pickable?.get(entry.id) ?? [])
+      : [];
   const inName = (entry: AliasEntry, upstream: string) =>
     draft.rows.some(
       (row) =>
@@ -67,12 +123,23 @@ export function candidatesFor(
             row.alias !== null && aliasKey(row.alias) === aliasKey(targetKey)
           : namesOf(row, entry, draft.base).includes(targetKey))
     );
-  const blockedOf = (entry: AliasEntry, upstream: string): Candidate['blocked'] =>
+  /**
+   * The key serves a model of this very name without a row: an alias row with the name would replace that
+   * model on the key (and an OpenAI-compatible entry does not pool the two). Names are compared without case,
+   * as the proxy resolves them.
+   */
+  const servesAsModel = (entry: AliasEntry, upstream: string) =>
+    beyondRows(entry).some(
+      (id) => aliasKey(id) === aliasKey(targetKey) && aliasKey(id) !== aliasKey(upstream)
+    );
+  const blockedOf = (entry: AliasEntry, upstream: string, learned = false): Candidate['blocked'] =>
     entry.store === 'login' && aliasKey(upstream) === aliasKey(targetKey)
       ? 'own-name'
-      : inName(entry, upstream)
+      : inName(entry, upstream) ||
+          // A model the key serves by itself already answers its own name.
+          (learned && aliasKey(upstream) === aliasKey(targetKey))
         ? 'in-name'
-        : taken(entry, upstream)
+        : taken(entry, upstream) || servesAsModel(entry, upstream)
           ? 'taken'
           : null;
   for (const entry of entries) {
@@ -114,7 +181,7 @@ export function candidatesFor(
       }
       continue;
     }
-    if (entry.listSource === 'none' || entry.disabled) continue;
+    if (entry.disabled) continue;
     const upstreams = [
       ...new Set(
         draft.rows
@@ -122,6 +189,8 @@ export function candidatesFor(
           .map((row) => row.upstream.trim())
       ),
     ];
+    const listed = new Set(upstreams);
+    const beyond = beyondRows(entry).filter((id) => !listed.has(id));
     for (const upstream of upstreams) {
       out.push({
         key: `${entry.id}\n${upstream}`,
@@ -131,29 +200,44 @@ export function candidatesFor(
         blocked: blockedOf(entry, upstream),
       });
     }
+    for (const upstream of beyond) {
+      out.push({
+        key: `${entry.id}\n${upstream}`,
+        entryId: entry.id,
+        store: 'api-key',
+        upstream,
+        blocked: blockedOf(entry, upstream, true),
+        learned: true,
+      });
+    }
   }
   return out;
 }
 
-/** aliases-page.md 2.5: whether a key's model list is a part the page could not read. */
-export function keyListUnread(entry: KeyEntry, unread: readonly string[]): boolean {
-  const group = `api-keys.${entry.family}[${entry.groupIndex}]`;
-  return (
-    unread.includes(`${group}.models`) ||
-    (entry.keyIndex !== null && unread.includes(`${group}.keys[${entry.keyIndex}].models`))
-  );
-}
-
 /**
- * API keys that list no models: they serve their built-in list, and cannot take a name here. A key whose
- * list the page could not read is not one of them (the line about unread parts names it).
+ * API keys that can give no model here: they have no rows (they serve a built-in list) and no list of their
+ * own that is held and in use (`pickable`). A key whose list the page could not read is not one of them (the
+ * line about unread parts names it).
  */
-export const listlessKeys = (draft: AliasDraft): KeyEntry[] =>
+export const listlessKeys = (draft: AliasDraft, pickable?: PickableModels | null): KeyEntry[] =>
   draftEntries(draft).filter(
     (entry): entry is KeyEntry =>
       entry.store === 'api-key' &&
       entry.listSource === 'none' &&
-      !keyListUnread(entry, draft.base.unread)
+      !keyListUnread(entry, draft.base.unread) &&
+      !pickable?.get(entry.id)?.length
+  );
+
+/**
+ * The API keys the draft gives their first row: from then on such a key serves its rows plus what its own
+ * service lists, and its rows alone if that list stops refreshing. The sheet says so once.
+ */
+export const firstRowKeys = (draft: AliasDraft): KeyEntry[] =>
+  draft.base.entries.filter(
+    (entry): entry is KeyEntry =>
+      entry.store === 'api-key' &&
+      !draft.base.rows.some((row) => row.entryId === entry.id) &&
+      draft.rows.some((row) => row.entryId === entry.id && !isBlankNewRow(row))
   );
 
 /**
@@ -173,6 +257,10 @@ export function rowEditable(draft: AliasDraft, rowId: string): boolean {
  * Puts a model under a name. A login type gets an alias row (`fork` on: the model keeps its own name too);
  * an API key gets a second row for the model, so it keeps answering under the model's name as well. A
  * login model whose own name is the name is already under it: nothing is added.
+ *
+ * A model a key offers without a row (`learned`) gets two rows, `{ name }` then `{ name, alias }`: the alias
+ * row alone would take the model's own name away on that key, and stop a kept name from being served by it.
+ * When the name is the model's own (compared without case) the first row is all there is to write.
  */
 export function addToName(draft: AliasDraft, candidate: Candidate, name: string): AliasDraft {
   const target = name.trim();
@@ -186,7 +274,11 @@ export function addToName(draft: AliasDraft, candidate: Candidate, name: string)
       fork: true,
     });
   }
-  return addKeyAlias(draft, entry.id, candidate.upstream, target);
+  if (!candidate.learned) return addKeyAlias(draft, entry.id, candidate.upstream, target);
+  const listed = addKeyModel(draft, entry.id, candidate.upstream);
+  return aliasKey(target) === aliasKey(candidate.upstream)
+    ? listed
+    : addKeyAlias(listed, entry.id, candidate.upstream, target);
 }
 
 /** The rows that give a name as an alias (not a key's model under its own name). */
@@ -219,7 +311,14 @@ export function removable(draft: AliasDraft, line: RouteLine): boolean {
   if (row.store === 'login') return true;
   if (row.alias !== null) return true;
   // A key's model under its own name: removing it would remove the model from the key's list.
-  return draft.rows.some(
+  const mates = draft.rows.filter(
     (r) => r.id !== row.id && r.entryId === row.entryId && r.upstream.trim() === row.upstream.trim()
   );
+  // A row the draft added for a model the key had no row for stays while a name of the model does.
+  const own =
+    row.sourceIndex === null &&
+    !draft.base.rows.some(
+      (r) => r.entryId === row.entryId && r.upstream.trim() === row.upstream.trim()
+    );
+  return own ? !mates.some((r) => r.alias !== null) : mates.length > 0;
 }
