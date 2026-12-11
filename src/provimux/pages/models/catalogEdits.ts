@@ -1,6 +1,11 @@
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
 import type { ProvimuxModelRoutesResponse, ProvimuxOtherModel } from '../../api/types';
-import { nameKey as aliasKey } from '../aliases/collisions';
+import {
+  clientNames,
+  nameKey as aliasKey,
+  servedAlias,
+  servedOnlyPrefixed,
+} from '../aliases/collisions';
 import {
   addKeyAlias,
   addKeyModel,
@@ -12,9 +17,14 @@ import {
   loginMapUnread,
   removeRow,
 } from '../aliases/draft';
-import type { AliasDraft, AliasEntry, KeyEntry, LoginEntry } from '../aliases/types';
+import type { AliasDraft, AliasEntry, AliasRow, KeyEntry, LoginEntry } from '../aliases/types';
 import { listSettingsIn } from '../accounts/keyListSettings';
-import { pickableModels, type PickableReads } from '../keyLists/keyLists';
+import {
+  GOOGLE_GEMINI_HOST,
+  offeredModels,
+  pickableModels,
+  type PickableReads,
+} from '../keyLists/keyLists';
 import { nameKey, namesOf, type RouteLine } from './catalog';
 
 export { keyListUnread } from '../aliases/draft';
@@ -28,11 +38,12 @@ export interface Candidate {
   store: 'login' | 'api-key';
   upstream: string;
   /**
-   * Why it cannot be added to the name: already under it; the login serves it under its own name; or its
-   * login type or key already answers the name with another model (Provimux would ignore, or never use,
-   * the second row; an OpenAI-compatible entry pools them instead).
+   * Why it cannot be added to the name: already under it; the login serves it under its own name; its login
+   * type or key already answers the name with another model (Provimux would ignore, or never use, the second
+   * row; an OpenAI-compatible entry pools them instead), or the key serves a model of that name by itself; or
+   * the key's prefix is forced, and the name does not start with it (`prefixed`: the key cannot serve it).
    */
-  blocked: 'in-name' | 'own-name' | 'taken' | null;
+  blocked: 'in-name' | 'own-name' | 'taken' | 'prefixed' | null;
   /**
    * An API key offers the model without a row of its settings (its service lists it): putting it under a name
    * gives the key a row for it (`addToName`). Set only when so.
@@ -46,16 +57,37 @@ export interface Candidate {
  */
 export type PickableModels = ReadonlyMap<string, readonly string[]>;
 
+/**
+ * Stands in for a name not typed yet, so the ticked models can be shown in their order. Never saved; every
+ * account can take it (a key whose prefix is forced serves it as `<prefix>/` it).
+ */
+export const UNNAMED = '\uffffpmx-unnamed';
+
 /** Whether nothing can be written for a login type (2.5). */
 const loginLocked = (draft: AliasDraft, entry: LoginEntry) =>
   entry.unread || loginMapUnread(draft.base);
 
+/** `models.live-lists` in a configuration as read: unset is on (the gateway's `LiveListsOn`). */
+export function liveListsIn(document: unknown): boolean {
+  const models =
+    document && typeof document === 'object'
+      ? (document as Record<string, unknown>).models
+      : undefined;
+  const value =
+    models && typeof models === 'object'
+      ? (models as Record<string, unknown>)['live-lists']
+      : undefined;
+  return value !== false;
+}
+
 /**
  * The gate's answer for the read's API keys (`keyLists.pickableModels`): what each one offers beyond its rows
- * that can go behind a virtual model. A key turned off offers nothing.
+ * that can go behind a virtual model. A key turned off offers nothing. Whether a key has rows, its family, its
+ * host, its list setting and `models.live-lists` are taken from this read of the configuration, never from the
+ * lists: `reads.lists` must be the lists' latest answer, or null when their last read failed.
  */
 export function pickableOf(
-  state: Pick<AliasDraft['base'], 'entries' | 'rows'>,
+  state: Pick<AliasDraft['base'], 'entries' | 'rows' | 'document'>,
   reads: PickableReads
 ): Map<string, string[]> {
   const withRows = new Set(state.rows.map((row) => row.entryId));
@@ -72,11 +104,42 @@ export function pickableOf(
               compatible: entry.family === 'openai-compatibility',
               gemini:
                 entry.family === 'gemini'
-                  ? { fixed: listSettingsIn('gemini', entry.storedGroup, entry.keyIndex).fixed }
+                  ? {
+                      fixed: listSettingsIn('gemini', entry.storedGroup, entry.keyIndex).fixed,
+                      googleHost: entry.host === null || entry.host === GOOGLE_GEMINI_HOST,
+                    }
                   : null,
             },
           ]
     ),
+    { ...reads, liveListsOn: liveListsIn(state.document) }
+  );
+}
+
+/**
+ * What each of the read's API keys is known to serve by itself, beyond the names its rows give (`keyLists.
+ * offeredModels`): the names a virtual model must not take on that key (rule 2). Wider than `pickableOf`: it reads
+ * the lists as last answered, even when a later read failed, and what the routes and the held-back models say.
+ */
+export function offeredOf(
+  state: Pick<AliasDraft['base'], 'entries' | 'rows' | 'forceModelPrefix'>,
+  reads: Pick<PickableReads, 'routes' | 'others'> & {
+    lists: Parameters<typeof offeredModels>[1]['lists'];
+  }
+): Map<string, string[]> {
+  return offeredModels(
+    state.entries.flatMap((entry) => {
+      if (entry.store !== 'api-key') return [];
+      // As the gateway leaves out of what a key learned: the model a row names, and the name it gives.
+      const rowNames = new Set<string>();
+      for (const row of state.rows) {
+        if (row.entryId !== entry.id) continue;
+        for (const name of [row.upstream, row.alias ?? '']) {
+          if (name.trim()) rowNames.add(aliasKey(name));
+        }
+      }
+      return [{ id: entry.id, authIndexes: entry.authIndexes, prefix: entry.prefix, rowNames }];
+    }),
     reads
   );
 }
@@ -94,15 +157,27 @@ export function candidatesFor(
   routes: ProvimuxModelRoutesResponse | null,
   targetKey: string,
   others?: readonly ProvimuxOtherModel[] | null,
-  pickable?: PickableModels | null
+  pickable?: PickableModels | null,
+  offered?: PickableModels | null
 ): Candidate[] {
   const entries = draftEntries(draft);
   const out: Candidate[] = [];
+  const force = draft.base.forceModelPrefix;
   /** What a key offers without a row, as read; nothing where the page could not read its list (2.5). */
   const beyondRows = (entry: AliasEntry): readonly string[] =>
     entry.store === 'api-key' && !keyListUnread(entry, draft.base.unread)
       ? (pickable?.get(entry.id) ?? [])
       : [];
+  /** Every model the key is known to serve by itself: what its rows must not take the name of (rule 2). */
+  const servedByItself = (entry: AliasEntry): readonly string[] =>
+    entry.store === 'api-key'
+      ? [...new Set([...beyondRows(entry), ...(offered?.get(entry.id) ?? [])])]
+      : [];
+  /** The name a row of the entry is written with to serve the name typed; null when the entry cannot serve it. */
+  const aliasFor = (entry: AliasEntry): string | null =>
+    targetKey === UNNAMED ? targetKey : servedAlias(targetKey, entry, force);
+  const servedKeys = (name: string, entry: AliasEntry) =>
+    clientNames({ alias: name, upstream: name }, entry, force).map(aliasKey);
   const inName = (entry: AliasEntry, upstream: string) =>
     draft.rows.some(
       (row) =>
@@ -126,22 +201,31 @@ export function candidatesFor(
   /**
    * The key serves a model of this very name without a row: an alias row with the name would replace that
    * model on the key (and an OpenAI-compatible entry does not pool the two). Names are compared without case,
-   * as the proxy resolves them.
+   * as the proxy resolves them, and under the key's prefix too: an alias row and the model it would hide
+   * share a name there.
    */
-  const servesAsModel = (entry: AliasEntry, upstream: string) =>
-    beyondRows(entry).some(
-      (id) => aliasKey(id) === aliasKey(targetKey) && aliasKey(id) !== aliasKey(upstream)
+  const servesAsModel = (entry: AliasEntry, upstream: string) => {
+    const alias = aliasFor(entry);
+    if (!alias) return false;
+    const mine = new Set(servedKeys(alias, entry));
+    return servedByItself(entry).some(
+      (id) =>
+        aliasKey(id) !== aliasKey(upstream) &&
+        (aliasKey(id) === aliasKey(alias) || servedKeys(id, entry).some((name) => mine.has(name)))
     );
+  };
   const blockedOf = (entry: AliasEntry, upstream: string, learned = false): Candidate['blocked'] =>
     entry.store === 'login' && aliasKey(upstream) === aliasKey(targetKey)
       ? 'own-name'
       : inName(entry, upstream) ||
           // A model the key serves by itself already answers its own name.
-          (learned && aliasKey(upstream) === aliasKey(targetKey))
+          (learned && aliasKey(upstream) === aliasKey(aliasFor(entry) ?? targetKey))
         ? 'in-name'
-        : taken(entry, upstream) || servesAsModel(entry, upstream)
-          ? 'taken'
-          : null;
+        : entry.store === 'api-key' && targetKey !== '' && aliasFor(entry) === null
+          ? 'prefixed'
+          : taken(entry, upstream) || servesAsModel(entry, upstream)
+            ? 'taken'
+            : null;
   for (const entry of entries) {
     if (entry.store === 'login') {
       if (loginLocked(draft, entry)) continue;
@@ -261,6 +345,9 @@ export function rowEditable(draft: AliasDraft, rowId: string): boolean {
  * A model a key offers without a row (`learned`) gets two rows, `{ name }` then `{ name, alias }`: the alias
  * row alone would take the model's own name away on that key, and stop a kept name from being served by it.
  * When the name is the model's own (compared without case) the first row is all there is to write.
+ *
+ * A key whose prefix is forced serves its rows only under it: its row is written without the prefix the name
+ * starts with (`servedAlias`), so the key serves the name as typed.
  */
 export function addToName(draft: AliasDraft, candidate: Candidate, name: string): AliasDraft {
   const target = name.trim();
@@ -274,28 +361,72 @@ export function addToName(draft: AliasDraft, candidate: Candidate, name: string)
       fork: true,
     });
   }
-  if (!candidate.learned) return addKeyAlias(draft, entry.id, candidate.upstream, target);
+  const alias =
+    target === UNNAMED ? target : servedAlias(target, entry, draft.base.forceModelPrefix);
+  if (alias === null) return draft;
+  if (!candidate.learned) return addKeyAlias(draft, entry.id, candidate.upstream, alias);
   const listed = addKeyModel(draft, entry.id, candidate.upstream);
-  return aliasKey(target) === aliasKey(candidate.upstream)
+  return aliasKey(alias) === aliasKey(candidate.upstream)
     ? listed
-    : addKeyAlias(listed, entry.id, candidate.upstream, target);
+    : addKeyAlias(listed, entry.id, candidate.upstream, alias);
 }
 
-/** The rows that give a name as an alias (not a key's model under its own name). */
-const aliasRowsOf = (draft: AliasDraft, key: string) =>
-  draft.rows.filter((row) => row.alias !== null && nameKey(row.alias) === key);
+/**
+ * The rows that give a name as an alias (not a key's model under its own name): by their alias, or, for a key
+ * whose prefix is forced, by the prefixed name they are served under.
+ */
+export function aliasRowsOf(draft: AliasDraft, key: string): AliasRow[] {
+  const byId = new Map(draftEntries(draft).map((entry) => [entry.id, entry]));
+  const force = draft.base.forceModelPrefix;
+  return draft.rows.filter((row) => {
+    if (row.alias === null) return false;
+    if (nameKey(row.alias) === key) return true;
+    const entry = byId.get(row.entryId);
+    return (
+      entry !== undefined &&
+      servedOnlyPrefixed(row, entry, force) &&
+      clientNames(row, entry, force).some((name) => nameKey(name) === key)
+    );
+  });
+}
+
+/**
+ * The names alias rows give, as the list keys them (`nameKey`): each row's alias, and for a key whose prefix is
+ * forced, the prefixed name it is served under instead. A name among them is a virtual model the owner set.
+ */
+export function aliasNameKeys(
+  rows: readonly AliasRow[],
+  entries: readonly AliasEntry[],
+  forceModelPrefix: boolean
+): Set<string> {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const keys = new Set<string>();
+  for (const row of rows) {
+    if (!row.alias || !row.alias.trim()) continue;
+    keys.add(nameKey(row.alias));
+    const entry = byId.get(row.entryId);
+    if (entry && servedOnlyPrefixed(row, entry, forceModelPrefix)) {
+      for (const name of clientNames(row, entry, forceModelPrefix)) keys.add(nameKey(name));
+    }
+  }
+  return keys;
+}
 
 /**
  * Renames a name: every alias row of it takes the new name. Routes that serve the name as the model's own
- * name (a login's built-in model, a model an API key lists without an alias) keep it.
+ * name (a login's built-in model, a model an API key lists without an alias) keep it. A key whose prefix is
+ * forced is written the name without that prefix (`servedAlias`); a name it cannot serve is written as typed,
+ * and the sheet holds the save (`renameConflicts`).
  */
 export function renameName(draft: AliasDraft, key: string, to: string): AliasDraft {
   const next = to.trim();
   if (!next || nameKey(next) === key) return draft;
-  return aliasRowsOf(draft, key).reduce(
-    (current, row) => changeRow(current, row.id, { alias: next }),
-    draft
-  );
+  const entries = draftEntries(draft);
+  return aliasRowsOf(draft, key).reduce((current, row) => {
+    const entry = entries.find((e) => e.id === row.entryId);
+    const alias = entry ? (servedAlias(next, entry, draft.base.forceModelPrefix) ?? next) : next;
+    return changeRow(current, row.id, { alias });
+  }, draft);
 }
 
 /** Removes a name: every alias row of it goes (an API key's model goes back to its own name). */

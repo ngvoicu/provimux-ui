@@ -350,7 +350,7 @@ const KINDS: Array<{ value: PickKind; label: string }> = [
 function reasonOf(pick: PickItem): string | null {
   const why = pick.conflict ? pick.candidate.blocked : pick.disabled;
   if (!why) return null;
-  return why === 'in-name' || why === 'own-name' || why === 'taken'
+  return why === 'in-name' || why === 'own-name' || why === 'taken' || why === 'prefixed'
     ? BLOCKED_TEXT[why]
     : LOCK_TEXT[why].text;
 }

@@ -54,6 +54,23 @@ export function applyBody(doc: Doc, path: string, body: unknown): Doc {
     next.models = { ...((next.models as Doc) ?? {}), 'only-virtual-models': structuredClone(body) };
     return next;
   }
+  // The settings sheet's switches: written without If-Match, and they move the tag all the same.
+  if (path === '/config/models/live-lists') {
+    next.models = { ...((next.models as Doc) ?? {}), 'live-lists': body };
+    return next;
+  }
+  if (path === '/config/oauth/providers/devin/model-level-cooling') {
+    const oauth = (next.oauth as Doc) ?? {};
+    const providers = (oauth.providers as Doc) ?? {};
+    next.oauth = {
+      ...oauth,
+      providers: {
+        ...providers,
+        devin: { ...((providers.devin as Doc) ?? {}), 'model-level-cooling': body },
+      },
+    };
+    return next;
+  }
   throw new Error(`fakeProxy: unexpected PUT ${path}`);
 }
 
@@ -90,7 +107,41 @@ function transform(
   return data;
 }
 
+/**
+ * A read as the proxy answers it: the auth index injected again on each group and key of `api-keys`, where the
+ * first document had one at that place (a write strips them; the proxy's read puts them back).
+ */
+function withIndexes(doc: Doc, first: Doc): Doc {
+  const read = structuredClone(doc);
+  const families = read['api-keys'] as Record<string, unknown> | undefined;
+  const before = first['api-keys'] as Record<string, unknown> | undefined;
+  if (!families || !before) return read;
+  for (const [family, groups] of Object.entries(families)) {
+    const old = before[family];
+    if (!Array.isArray(groups) || !Array.isArray(old)) continue;
+    groups.forEach((group, g) => {
+      const was = old[g] as Doc | undefined;
+      if (!group || typeof group !== 'object' || !was) return;
+      const target = group as Doc;
+      if (was.auth_index !== undefined && target.auth_index === undefined) {
+        target.auth_index = was.auth_index;
+      }
+      const keys = target.keys;
+      const wasKeys = was.keys;
+      if (!Array.isArray(keys) || !Array.isArray(wasKeys)) return;
+      keys.forEach((key, k) => {
+        const from = wasKeys[k] as Doc | undefined;
+        if (key && typeof key === 'object' && from?.auth_index !== undefined) {
+          (key as Doc).auth_index ??= from.auth_index;
+        }
+      });
+    });
+  }
+  return read;
+}
+
 export function fakeProxy(document: unknown) {
+  const first = structuredClone(document) as Doc;
   let doc = structuredClone(document) as Doc;
   let version = 1;
   const tag = () => `"t${version}"`;
@@ -101,6 +152,8 @@ export function fakeProxy(document: unknown) {
   const p = {
     /** The read's answer carries a tag. */
     readTag: true,
+    /** Reads inject the auth indexes the first document had again, as the proxy's do after a write. */
+    reinject: false,
     /** Whether the 200 of the n-th put carries a tag (from 1). */
     answerTag: (_n: number) => true,
     requests,
@@ -134,7 +187,7 @@ export function fakeProxy(document: unknown) {
     const answered = p.readTag ? tag() : null;
     requests.push({ method: 'GET', path, status: 200, tag: answered });
     return {
-      data: structuredClone(doc),
+      data: p.reinject ? withIndexes(doc, first) : structuredClone(doc),
       headers: new AxiosHeaders(answered ? { etag: answered } : {}),
       status: 200,
     };

@@ -142,6 +142,32 @@ describe('the view an address opens', () => {
     }
   });
 
+  test('an excluded mark’s link left for Provider models keeps its search across a reload', async () => {
+    await i18n.changeLanguage('en');
+    const { dom, router, teardown } = await mountModelsPage(
+      `${MODELS_PATH}?tab=excluded&model=gemini-2.5-flash`
+    );
+    try {
+      await dom.click(
+        dom.find(
+          'Provider models',
+          (node) => node.getAttribute('role') === 'tab' && node.textContent.startsWith('Provider')
+        )
+      );
+      const reload = params(router.state.location.search);
+      expect(explicitViewOf(reload)).toBe('provider');
+      expect(reload.get('q')).toBe('gemini-2.5-flash');
+      expect(reload.has('model')).toBe(false);
+      // The reload shows the search the page showed.
+      expect(initialModelsFilter(reload)).toEqual({
+        ...EMPTY_MODELS_FILTER,
+        query: 'gemini-2.5-flash',
+      });
+    } finally {
+      teardown();
+    }
+  });
+
   test('a bare address opens Virtual models, whatever the views hold', () => {
     expect(landingView(params(''), null)).toBe('virtual');
     expect(landingView(params(''), counts(0, 547, 3))).toBe('virtual');
@@ -275,10 +301,17 @@ describe('the view an address opens', () => {
       expect(initialModelsFilter(next)).toEqual(initialModelsFilter(params(all)));
       expect(landingView(next, counts(0, 0, 0))).toBe(view);
     }
-    // From one view to another: the view replaced, nothing doubled; a model the old address searched for goes.
-    expect(viewAddress(params('tab=excluded&model=claude-opus-4-1'), 'provider').toString()).toBe(
-      'tab=provider'
+    // From one view to another: the view replaced, nothing doubled; the model the old address searched for is
+    // still the search shown, so it stays, as the address's search (a reload shows it too).
+    const left = viewAddress(params('tab=excluded&model=claude-opus-4-1'), 'provider');
+    expect(left.toString()).toBe('tab=provider&q=claude-opus-4-1');
+    expect(initialModelsFilter(left)).toEqual(
+      initialModelsFilter(params('tab=excluded&model=claude-opus-4-1'))
     );
+    // A search of its own is the one shown: the model the link named goes.
+    expect(
+      viewAddress(params('tab=excluded&model=claude-opus-4-1&q=opus'), 'virtual').toString()
+    ).toBe('tab=virtual&q=opus');
     expect(viewAddress(params('tab=virtual&account=ak-1'), 'excluded').toString()).toBe(
       'tab=excluded&account=ak-1'
     );

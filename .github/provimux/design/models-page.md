@@ -100,7 +100,7 @@ Which view a link opens (`landingView` in `address.ts`):
 | bare | Virtual models |
 | anything else that narrows the list (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`) | the first view that holds a match, Virtual models first, known once the reads have answered; with no match anywhere, Provider models for a link that names an account or "Learned", else Virtual models |
 | `?settings=lists` | the page with its Settings sheet open on the live model lists |
-| `?tab=excluded&model=<name>` | Excluded, searched for that model |
+| `?tab=excluded&model=<name>` | Excluded, searched for that model; another view pressed from there keeps that search as `?q=<name>`, so a reload shows what the page showed |
 
 A key just added has no virtual model yet, so its link from Accounts opens Provider models; so does "what it
 learned". The old pages' addresses become these (`modelsAddressFor`, `ModelsRedirect.tsx`): `/provimux/aliases`
@@ -227,8 +227,9 @@ unsaved name: before, a name being typed held every Keep, every exclusion and th
 | `busy` | the page was reading or writing, or the read has no tag: nothing was sent |
 | `nothing` | the change changed nothing |
 
-After the first three the save was sent: the sheet closes and the page reads again. After the others the sheet
-stays as it is. A change that was not sent is dropped again: the page never keeps an edit. Leaving the page asks
+After the first three the save was sent: the sheet closes and the page reads again: the configuration, then the
+model lists (a key's rows decide what it learned), and the routes and virtual models once the gateway applied the
+save (the lists again with them). After the others the sheet stays as it is. A change that was not sent is dropped again: the page never keeps an edit. Leaving the page asks
 first only while a sheet holds edits or the list of edits not confirmed saved is up.
 
 ### 4.3 What can go under a name
@@ -242,6 +243,17 @@ the gateway holds back (the answer's `others`), and every model each API key lis
   that already answers the name with another model (Provimux would ignore, or never use, the second row; an
   OpenAI-compatible entry pools them instead).
 - **Rename**: every alias row of the name takes the new name; routes under the model's own name keep the old one.
+  Each row is checked as a model ticked under the new name is (`renameConflicts`): an account that answers the new
+  name with another model, or a key that serves a model of that name by itself (rule 2 of 4.4, without case), holds
+  the save, and the name's line names the account.
+- **A key whose prefix is forced** (`routing.force-model-prefix` and the key's `prefix`) serves its rows only as
+  `<prefix>/<name>`. The name typed is the name served: `team/fast` is written as the row's `fast`
+  (`servedAlias` in `aliases/collisions.ts`, the inverse of `clientNames`), so the order and the count show the key's
+  model under it. A name without the prefix cannot be served by that key: its models say so beside their box
+  ("serves models only under its prefix"), and a rename to such a name names the prefixed one.
+- **Whether the name can be changed** is decided by the name the sheet opened on: Edit of a virtual model keeps the
+  field editable whatever is typed (its model's own id included); "Add models under this name" keeps the model's own
+  name fixed whatever is ticked.
 - **Remove**: a login row is deleted; a key's row loses its alias, so the key keeps the model under its own name.
 - Rows of a part the page cannot read take no edit (aliases-page.md 2.5).
 
@@ -262,13 +274,22 @@ offered only while its own list is held and in use (`keyListState(…).kind === 
 | a Gemini key on Google's own host without rows | every model its auth index serves or the gateway holds back, and only while that list is also healthy (not a day old, no newer fetch that failed): a first row must not be written onto a list that is already failing |
 | every other key without rows (Claude, Codex, xAI, Meta, a Gemini key with its own address, Interactions, Vertex), a key set to a fixed list, live lists off, a server without key lists | nothing: its first row would leave it with that row alone. One line names these keys and says to set their models on AI Providers first |
 
+A first row is checked against two reads, and both must agree: the lists' **latest** answer (a list held, in use
+and healthy; when the last read of the lists failed, the answer before it is not used, `stale` in
+`useProvimuxResource`), and the configuration read now (the key has no rows, is a Gemini key on Google's own host,
+is not set to a fixed list, and `models.live-lists` is not off). A Reload whose lists answer 503 after the key was
+set to a fixed list, or after a Claude key's rows were taken out elsewhere, offers no first row.
+
 Four rules go with the gate:
 
 1. **Two rows for such a pick**, `{ name: X }` then `{ name: X, alias: V }` (`addToName`, `addKeyModel`): the alias
    row alone would take the model's own name away on that key. When the name is the model's own, the first row is
    all there is to write.
 2. **A name equal to a model the same key offers without a row is refused**, compared without case as the gateway
-   does, unless the pick is that model itself.
+   does, unless the pick is that model itself, and under the key's prefix too. Unlike the gate, this check reads
+   wide (`offeredOf`): what the lists say a key learned whatever their state, and what its auth indexes serve or the
+   gateway holds back, less what its rows name. So it holds right after a key's first row, before its lists are read
+   again, and while their read fails.
 3. **The draft stays reversible**: a bare row a pick added goes with its last alias row, so unticking or closing
    leaves a key that had no rows with none.
 4. **Said once, in the sheet, when the save gives a key its first row**: from then on the key serves the models in
@@ -320,8 +341,10 @@ key's line links to its account on Accounts; a key that uses its connection's li
 model the rule matches: **Served nowhere now**, or "Still served by 1 account" with who. The page's search finds a
 pattern by a model it takes out, and Served by narrows the places.
 
-**Exclude a model** opens the form in the view: the model (the service's built-in list and the served names
+**Exclude a model** opens the form in a sheet: the model (the service's built-in list and the served names
 offered, free text and patterns allowed), the service, then where: every subscription of it or one of its keys.
+Closing it with a model typed or a place chosen asks first (`confirmClose`, as the virtual model sheet does), and
+so does leaving the page; closed, the focus goes back to the button that opened it.
 Before writing, one line says what it will mean. Refused, with why: `*` alone, a space or a comma, a rule the place
 has, a model a pattern of the place already takes out. Most exclusions no longer start here: a model on the list is
 excluded from its own row (6.4); the form is for patterns and for models no account lists now.
@@ -353,12 +376,21 @@ model's name again.
   model stays a line of its row, dimmed, with the sentence "Excluded: this key never serves it, under any name",
   and turning it back on is the same switch. The lines keep an order a write cannot change.
 - The rule is the model as the account's service lists it: the gateway takes excluded models out before it gives
-  them a prefix or another name, so the switch takes the model off that account under every name. When virtual
-  models go through that account's model, the line says which ("Turning it off also takes this account from opus,
-  sonnet") before the press.
+  them a prefix. What else it takes depends on the place (`service_models.go`):
+  - **every subscription of a login type**: the rule runs before the logins' names too, so it takes the model off
+    them under every name. When virtual models go through it, the line says which ("Turning it off also takes this
+    account from opus, sonnet") before the press.
+  - **one API key, or an OpenAI-compatible entry**: the key's rows are its models already, each under the name it
+    gives (`{ name: X, alias: V }` is the model `V` sent upstream as `X`), and the rule is matched against that name.
+    So the switch stops the key serving `X` under its own name only; a virtual model that sends `X` to the key keeps
+    doing so. The line says that, never more ("Turning it off only stops this account serving it under its own
+    name: the account still serves it as haiku. To stop that too, take this account out of haiku with Edit."), and
+    once excluded it says "Excluded under its own name only" with the same names instead of "under any name".
+    Taking the key out of the virtual model is the virtual model's sheet.
 - Turning off the last account that serves the model asks once, in the line itself: that no other account serves
-  it, so it will be served nowhere, with the same warning and its own confirm and cancel. A row whose every account
-  excludes the model says "no account serves it now".
+  it, so it will be served nowhere, with the same warning and its own confirm and cancel; on a key that virtual
+  models still send it to, that no other account serves it under its own name, and what still serves it. A row
+  whose every account excludes the model says "no account serves it now".
 - A line a pattern excludes is locked, names the pattern, and links **Manage in Excluded**. A line that cannot be
   switched says why: an OpenAI-compatible entry has no exclusions on this server; a part of the configuration the
   page cannot read; an account the read does not hold.
@@ -372,6 +404,7 @@ System's "Available models" list is a duplicate of Models. The theme hides that 
 line takes its place: "Every model your accounts serve, with its names, its routes and where it is excluded, is on
 Models", with **Open Models**. `SystemPage.tsx` is not edited: the line comes from Provimux's seam already in its
 Quick links card (`ProvimuxLinks` renders `ProvimuxSystemModels`), placed after the hidden card through a portal.
+**Open Models** opens Provider models (`?tab=provider`): the card listed the models the accounts serve.
 When upstream no longer has that card, nothing is placed and nothing is hidden. The card's "Update model catalog"
 is the settings sheet's Sync model catalog (section 9).
 
@@ -534,6 +567,10 @@ pure, `useRoutingNames.ts`, `RoutingNames.tsx`). Tests: `tests/provimux/routing-
 - **Devin's quota pause**, only with a Devin login; **OpenRouter built in**, only with an OpenRouter entry; both
   only where Provimux answers.
 - **How the order is decided**: the note that stood under the list.
+
+A switch written here (live model lists, Devin's quota pause) moves the configuration's tag, so the page reads the
+configuration again, with its routes and lists, before any other write: the next priority or virtual model saved
+carries the new tag in If-Match instead of failing with 412.
 
 Closing it takes `settings` out of the address, so a reload does not open it again. Accounts links here where a
 key's list says "The switch is on Models, under its settings".

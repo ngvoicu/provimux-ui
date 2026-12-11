@@ -33,6 +33,11 @@ export interface ModelsSettingsProps {
   lists: ProvimuxModelListsResponse | null;
   onRoutesChanged: () => void;
   onListsChanged: () => void;
+  /**
+   * A card wrote the configuration (the live lists switch, Devin's quota pause): its tag moved, so the page reads
+   * the configuration again, with its routes and lists, before its next write sends a stale If-Match.
+   */
+  onConfigWritten: () => void;
   onShowOpenRouter: () => void;
 }
 
@@ -46,14 +51,21 @@ export function ModelsSettings(props: ModelsSettingsProps) {
   if (!withDevin && !withOpenRouter && !lists) return null;
   return (
     <div className={`${shared.features} ${styles.settings}`}>
-      {lists ? <ListsCard lists={lists} nowMs={props.nowMs} onChanged={props.onListsChanged} /> : null}
+      {lists ? (
+        <ListsCard
+          lists={lists}
+          nowMs={props.nowMs}
+          onChanged={props.onListsChanged}
+          onWritten={props.onConfigWritten}
+        />
+      ) : null}
       {withDevin ? (
         <DevinCoolingCard
           models={props.models}
           offsetMs={props.offsetMs}
           nowMs={props.nowMs}
           devin={props.devin}
-          onChanged={props.onRoutesChanged}
+          onChanged={props.onConfigWritten}
         />
       ) : null}
       {withOpenRouter ? (
@@ -73,10 +85,14 @@ function ListsCard({
   lists,
   nowMs,
   onChanged,
+  onWritten,
 }: {
   lists: ProvimuxModelListsResponse;
   nowMs: number;
+  /** The lists may have moved (a refresh asked, the catalog synced): they and the routes are read again. */
   onChanged: () => void;
+  /** The switch was written to the configuration: the page reads it again too. */
+  onWritten: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -106,7 +122,7 @@ function ListsCard({
         next ? t('provimux.lists.saved_on') : t('provimux.lists.saved_off'),
         'success'
       );
-      onChanged();
+      onWritten();
     } catch (error) {
       if (!isCurrent()) return;
       showNotification(

@@ -20,7 +20,7 @@ import { compatibleEntryOf, isOpenRouterHost } from '../modelRoutes/logic';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
 import { nameKey, type ModelDetail, type NameItem, type RouteLine } from './catalog';
 import { buildNames } from './catalogBuild';
-import { candidatesFor, pickableOf } from './catalogEdits';
+import { candidatesFor, offeredOf, pickableOf } from './catalogEdits';
 import type { Commit } from './commit';
 import {
   EMPTY_MODELS_FILTER,
@@ -128,8 +128,15 @@ export interface ModelsBoardProps {
   onCommit: Commit;
   /** The virtual model sheet holds edits (or no longer does): the page asks before it is left. */
   onSheetDirty?: (dirty: boolean) => void;
+  /** "Exclude a model" holds a model typed or a place chosen (or no longer does): the page asks too. */
+  onExcludeDirty?: (dirty: boolean) => void;
   devin: DevinCooling;
   onRoutesChanged: () => void;
+  /**
+   * The settings sheet wrote the configuration (live model lists, Devin's quota pause): its tag moved, so the
+   * page reads it again before its next write. Without it, the routes and lists are read again only.
+   */
+  onConfigWritten?: () => void;
   /**
    * The view shown: Virtual models, Provider models or Excluded. null (or not given): the page has not chosen
    * yet, and the board shows the view its address lands on (`landingView`), then says so through `onView`.
@@ -144,6 +151,11 @@ export interface ModelsBoardProps {
   onView?: (view: ModelsView, change: { by: 'user' | 'landing'; model?: string }) => void;
   /** The model lists have not answered yet: what a key learned is not known, so "Learned" is not either. */
   listsReading?: boolean;
+  /**
+   * `lists` is an earlier answer: the latest read of the lists failed. It still draws what it drew, but no key
+   * is offered a model beyond its rows on it (its first row would be decided on a list that may be gone).
+   */
+  listsStale?: boolean;
   /** OpenAI-compatible entries have exclusions of their own (a server with self-refreshing key lists). */
   compatibleExclusions?: boolean;
   /** A change of names is being saved: an exclusion, Keep and the switch wait for it. */
@@ -658,14 +670,29 @@ export function ModelsBoard(props: ModelsBoardProps) {
     routesKnown === true &&
     entries.some((entry) => entry.store === 'api-key' && isOpenRouterHost(entry.host));
 
-  // What each key offers beyond the rows of its settings that can go behind a virtual model (the gate).
+  // What each key offers beyond the rows of its settings that can go behind a virtual model (the gate): on the
+  // lists' latest answer only. A failed read leaves nothing to pick beyond a key's rows until one answers again.
+  const pickLists = props.listsStale ? null : lists;
   const pickable = useMemo(
-    () => pickableOf(draft.base, { lists, routes, others: candidateOthers, nowMs }),
-    [draft.base, lists, routes, candidateOthers, nowMs]
+    () => pickableOf(draft.base, { lists: pickLists, routes, others: candidateOthers, nowMs }),
+    [draft.base, pickLists, routes, candidateOthers, nowMs]
+  );
+  // What each key serves by itself, for the name check: from every read held, an older one included.
+  const servedByKeys = useMemo(
+    () => offeredOf(draft.base, { lists, routes, others: candidateOthers }),
+    [draft.base, lists, routes, candidateOthers]
   );
   const sheetReads = useMemo(
-    (): SheetReads => ({ routes, others: candidateOthers, pickable, lists, nowMs, setNames }),
-    [routes, candidateOthers, pickable, lists, nowMs, setNames]
+    (): SheetReads => ({
+      routes,
+      others: candidateOthers,
+      pickable,
+      offered: servedByKeys,
+      lists,
+      nowMs,
+      setNames,
+    }),
+    [routes, candidateOthers, pickable, servedByKeys, lists, nowMs, setNames]
   );
   // Every name on the page, served or held back: a name typed that is among them takes the models in.
   const existing = useMemo(
@@ -679,11 +706,14 @@ export function ModelsBoard(props: ModelsBoardProps) {
    */
   const makeFrom = useCallback(
     (name: string, sources: readonly PickSource[]) => {
-      const pick = seedPick(candidatesFor(draft, routes, '', candidateOthers, pickable), sources);
+      const pick = seedPick(
+        candidatesFor(draft, routes, '', candidateOthers, pickable, servedByKeys),
+        sources
+      );
       // Made from a provider model's row: the owner goes on down that list.
       openSheet({ mode: 'create', ...(pick ? { picks: [pick] } : { query: name }) }, true);
     },
-    [candidateOthers, draft, openSheet, pickable, routes]
+    [candidateOthers, draft, openSheet, pickable, routes, servedByKeys]
   );
   const makeFromCard = useCallback(
     (named: NameItem) =>
@@ -1048,6 +1078,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       filter={EMPTY_EXCLUDED_FILTER}
       onFilter={noFilter}
       onWrite={onWriteExclusion ?? noWrite}
+      onDirty={props.onExcludeDirty}
       pageFilter={{
         visible: excludedShown,
         narrowed,
@@ -1233,6 +1264,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
         lists={lists}
         onRoutesChanged={props.onRoutesChanged}
         onListsChanged={props.onRoutesChanged}
+        onConfigWritten={props.onConfigWritten ?? props.onRoutesChanged}
         onShowOpenRouter={() => {
           // The card's "Show its models": the sheet closes, then the list shows them.
           closeSettings();

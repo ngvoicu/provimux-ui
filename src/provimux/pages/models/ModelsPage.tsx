@@ -109,6 +109,8 @@ export function ModelsPage() {
   const [writing, setWriting] = useState<string | null>(null);
   // The virtual model sheet holds edits of its own until its button is pressed: leaving asks first then too.
   const [sheetDirty, setSheetDirty] = useState(false);
+  // So does "Exclude a model" with a model typed or a place chosen, until it is written or discarded.
+  const [excludeDirty, setExcludeDirty] = useState(false);
   // The address as the page last wrote it. The page's own location stays the one it opened with (see above),
   // so each change is made on this copy: a view pressed after the settings were closed does not bring the
   // settings' parameter back.
@@ -197,15 +199,20 @@ export function ModelsPage() {
       const id = ++waitRef.current;
       for (const timer of fallbackTimers.current) window.clearTimeout(timer);
       fallbackTimers.current = [];
+      // What a key serves, and so what it learned, moves with what the gateway registers: the lists are read
+      // with the routes, so the picker never decides a key's rows from the lists before a write.
       const fallback = () => {
         setPending(null);
         fallbackTimers.current = FALLBACK_READS_MS.map((delay) =>
-          window.setTimeout(() => void Promise.all([loadRoutes(), loadVirtualModels()]), delay)
+          window.setTimeout(
+            () => void Promise.all([loadRoutes(), loadVirtualModels(), loadLists()]),
+            delay
+          )
         );
       };
       if (!target) {
         fallback();
-        await Promise.all([loadRoutes(), loadVirtualModels()]);
+        await Promise.all([loadRoutes(), loadVirtualModels(), loadLists()]);
         return 'unsupported' as const;
       }
       let first = true;
@@ -245,10 +252,10 @@ export function ModelsPage() {
       if (outcome === 'unsupported') fallback();
       else if (outcome === 'late') setPending({ target, late: true });
       else setPending(null);
-      await loadRoutes();
+      await Promise.all([loadRoutes(), loadLists()]);
       return outcome;
     },
-    [loadVirtualModels, loadRoutes]
+    [loadVirtualModels, loadRoutes, loadLists]
   );
   useEffect(
     () => () => {
@@ -307,7 +314,7 @@ export function ModelsPage() {
   // The draft drawn while the read after a save answers (ModelsBody's `held`): the last one the page had.
   const [held, setHeld] = useState<AliasDraft | null>(null);
   if (draft !== null && draft !== held) setHeld(draft);
-  const dirty = isDirty(page) || sheetDirty;
+  const dirty = isDirty(page) || sheetDirty || excludeDirty;
 
   /**
    * Everything the page shows, read again; the configuration only after asking, when it has edits. While the
@@ -342,7 +349,7 @@ export function ModelsPage() {
   useHeaderRefresh(refresh);
 
   // The list of edits not saved is the only copy of what was typed: leaving asks first, as with edits.
-  const guarded = leaveGuarded(page) || sheetDirty;
+  const guarded = leaveGuarded(page) || sheetDirty || excludeDirty;
   // Switching between names and excluded models keeps the draft: only leaving the page asks.
   const leaving = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) =>
@@ -407,14 +414,17 @@ export function ModelsPage() {
       } else showNotification(t('provimux.aliases.save_not_whole'), 'warning');
       // His names follow his alias rows: with the switch on, what is served changes with a save. The control
       // that asked is free at once; the page reads again, and the switch says while the gateway applies it.
+      // A key's rows decide what it learned: its lists are read again with the configuration, so a name check
+      // never runs on what a key offered before its first row (and again once the gateway applied the save).
       void (async () => {
         await read();
+        void loadLists();
         if (outcome.confirmed.length) void settle(tagAfter(sent.base.etag, null), sent.base.etag);
         else await Promise.all([loadRoutes(), loadVirtualModels()]);
       })();
       return run.result;
     },
-    [loadVirtualModels, loadRoutes, read, send, settle, showNotification, t, tagAfter]
+    [loadLists, loadVirtualModels, loadRoutes, read, send, settle, showNotification, t, tagAfter]
   );
 
   /**
@@ -465,13 +475,24 @@ export function ModelsPage() {
         useConfigStore.getState().clearCache();
       }
       await read();
+      void loadLists();
       // What accounts register moves with an exclusion: the names wait on it as on their own writes.
       if (done) void settle(tagAfter(base.etag, written), base.etag);
       else await loadRoutes();
       return done;
     },
-    [loadRoutes, read, send, settle, showNotification, t, tagAfter]
+    [loadLists, loadRoutes, read, send, settle, showNotification, t, tagAfter]
   );
+
+  /**
+   * A setting of the settings sheet was written (live model lists, Devin's quota pause): the configuration's tag
+   * moved with it, so the page reads the configuration again before any other write (which carries that tag in
+   * If-Match), and the routes and lists the setting changes.
+   */
+  const configWritten = useCallback(() => {
+    useConfigStore.getState().clearCache();
+    void Promise.all([read(), loadRoutes(), loadLists()]);
+  }, [loadLists, loadRoutes, read]);
 
   /**
    * "Serve only virtual models" written whole, at once: with If-Match on the page's read, and only
@@ -658,6 +679,7 @@ export function ModelsPage() {
         routesError={routes.error}
         routesOffsetMs={routes.offsetMs}
         lists={lists.data}
+        listsStale={lists.stale}
         listsReading={lists.data === null && lists.error === null && listsStatus !== 'unsupported'}
         usage={usageMap}
         details={details}
@@ -666,8 +688,10 @@ export function ModelsPage() {
         onFilter={changeFilter}
         onCommit={commit}
         onSheetDirty={setSheetDirty}
+        onExcludeDirty={setExcludeDirty}
         devin={devin}
         onRoutesChanged={() => void Promise.all([loadRoutes(), loadLists()])}
+        onConfigWritten={configWritten}
         onRetry={() => void read()}
         onDismiss={(key) => send({ type: 'dismissed', key })}
         names={boardNames}

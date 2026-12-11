@@ -34,6 +34,13 @@ export interface ExclusionComposerProps {
   writing: boolean;
   onCancel: () => void;
   onSubmit: (change: ExclusionChange, words: { model: string; place: string }) => void;
+  /**
+   * The form holds something it was not opened with: a model typed, another service or place chosen. Its
+   * sheet asks before that is discarded.
+   */
+  onDirty?: (dirty: boolean) => void;
+  /** Draw the form's own title: false inside a sheet, whose title it is. */
+  heading?: boolean;
 }
 
 /** Model names per channel, asked once per page (a failed ask leaves free text only). */
@@ -78,6 +85,14 @@ export function ExclusionComposer(props: ExclusionComposerProps) {
   const [placeId, setPlaceId] = useState<string | null>(() => inService[0]?.id ?? null);
   const place = inService.find((candidate) => candidate.id === placeId) ?? inService[0] ?? null;
   const [model, setModel] = useState(props.initialModel);
+  // What it opened with: anything else is the owner's, and closing asks before it is dropped.
+  const [start] = useState(() => ({ model: props.initialModel.trim(), place: place?.id ?? null }));
+  const dirty = model.trim() !== start.model || (place?.id ?? null) !== start.place;
+  const { onDirty } = props;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
 
   const listed = useModelNames(place ? channelOf(place) : null);
   const options = useMemo(() => {
@@ -112,15 +127,21 @@ export function ExclusionComposer(props: ExclusionComposerProps) {
   };
 
   return (
-    <section className={styles.composer} aria-labelledby={titleId}>
-      <header className={styles.composerHead}>
-        <span className={styles.modelIcon} aria-hidden="true">
-          <IconExcluded size={15} />
-        </span>
-        <h3 id={titleId} className={styles.composerTitle}>
-          {t('provimux.excluded.composer.title')}
-        </h3>
-      </header>
+    <section
+      className={styles.composer}
+      aria-labelledby={props.heading === false ? undefined : titleId}
+      aria-label={props.heading === false ? t('provimux.excluded.composer.title') : undefined}
+    >
+      {props.heading === false ? null : (
+        <header className={styles.composerHead}>
+          <span className={styles.modelIcon} aria-hidden="true">
+            <IconExcluded size={15} />
+          </span>
+          <h3 id={titleId} className={styles.composerTitle}>
+            {t('provimux.excluded.composer.title')}
+          </h3>
+        </header>
+      )}
 
       {offered.length === 0 ? (
         <p className={shared.note}>

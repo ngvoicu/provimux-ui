@@ -16,6 +16,7 @@ import {
   type NameProblem,
   type RouteLine,
 } from './catalog';
+import { aliasNameKeys } from './catalogEdits';
 import { entryOfRoute, servedOf } from './catalogReads';
 import {
   accountsOf,
@@ -250,10 +251,8 @@ export function buildNames(input: CatalogInput): NameItem[] {
   const mixed = new Set(
     groups.filter((g) => g.verdict === 'several-models' && !g.pool).map((g) => g.key)
   );
-  const aliasKeys = new Set<string>();
-  for (const row of [...base.rows, ...draft.rows]) {
-    if (row.alias && row.alias.trim()) aliasKeys.add(nameKey(row.alias));
-  }
+  // His names: each alias row's (a key whose prefix is forced serves it only under that prefix).
+  const aliasKeys = aliasNameKeys([...base.rows, ...draft.rows], entries, base.forceModelPrefix);
   // A kept name no account offers now still stands under his names: it is served once one does.
   for (const key of input.setNames?.kept ?? []) {
     if (!byName.has(key)) collect(key, input.setNames?.spelled.get(key) ?? key);

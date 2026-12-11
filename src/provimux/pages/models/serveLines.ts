@@ -10,9 +10,16 @@
  *   switch.
  * - The lines are in an order a write cannot change (`placeOrder`, then the place's id).
  *
- * The gateway takes excluded models out before it gives them a prefix or another name (`applyExcludedModels`
- * runs before the aliases and before `applyModelPrefixes`): the rule is the model as the account's service
- * lists it, and it takes the model off that account under every name. Pure.
+ * The gateway takes excluded models out before it gives them a prefix (`applyExcludedModels` runs before
+ * `applyModelPrefixes`): the rule is the model as the account's service lists it. What else it takes depends on
+ * the place (`service_models.go`):
+ *
+ * - every subscription of a login type: the rule runs before the logins' aliases too, so the model goes under
+ *   every name, a virtual model's included;
+ * - one API key, or an OpenAI-compatible entry: the key's rows are its models already, each under the name it
+ *   gives (`{ name: X, alias: V }` is the model `V`, sent upstream as `X`), and an exclusion matches that name. So
+ *   it stops the key serving `X` under its own name, and every virtual model that sends `X` to the key keeps
+ *   doing so. The page says so, and never promises more (`serveImpact`). Pure.
  */
 import { matchesExcludedRule } from '@/components/excludedModels';
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
@@ -278,15 +285,25 @@ export function lineOfPlace(
 
 /** What turning a line off means beyond the line itself. */
 export interface ServeImpact {
-  /** No other account of the row serves the model: it will be served nowhere. */
+  /** No other account of the row serves the model under its own name: under that name it will be served nowhere. */
   nowhere: boolean;
-  /** The virtual models this account answers with the model: they lose the account too. */
+  /**
+   * Every subscription of a login type: the virtual models these logins answer with the model. The exclusion
+   * takes the model off them too, so they lose the account.
+   */
   losing: string[];
+  /**
+   * One API key, or an OpenAI-compatible entry: the virtual models that send the model to it. The exclusion
+   * does not reach them (the gateway matches it against the name a row serves): they keep the account, and still
+   * send it the model. Only editing them takes the account out of them.
+   */
+  keeping: string[];
 }
 
 /**
- * What an exclusion on a line takes away: the model's other accounts (those that serve it now, and those this
- * page cannot exclude), and the virtual models the same account answers with the same model. `items` is every
+ * What an exclusion on a line takes away, and what it leaves: the model's other accounts (those that serve it
+ * now, and those this page cannot exclude), and the virtual models the same account answers with the same
+ * model, which lose the account on a login type and keep it on a key (see the file's head). `items` is every
  * name of the page, not only the ones a filter shows.
  */
 export function serveImpact(
@@ -298,23 +315,26 @@ export function serveImpact(
     (other) =>
       other.key !== line.key && other.offered && (other.status === 'on' || other.status === 'fixed')
   );
-  const losing: string[] = [];
+  const names: string[] = [];
   const { place } = line;
   if (place) {
     const rule = ruleKey(line.rule);
     for (const item of items) {
       if (!item.aliased) continue;
-      const taken = item.lines.some(
+      const sends = item.lines.some(
         (route) =>
           route.state !== 'removed' &&
           route.state !== 'idle' &&
           lineOfPlace(route, place) &&
           ruleKey(route.upstream) === rule
       );
-      if (taken) losing.push(item.name);
+      if (sends) names.push(item.name);
     }
   }
-  return { nowhere, losing: losing.sort() };
+  names.sort();
+  return place?.kind === 'key'
+    ? { nowhere, losing: [], keeping: names }
+    : { nowhere, losing: names, keeping: [] };
 }
 
 /** Whether turning a line off asks first: no other account serves the model. */

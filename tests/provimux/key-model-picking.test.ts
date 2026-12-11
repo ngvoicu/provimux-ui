@@ -22,6 +22,7 @@ import {
   candidatesFor,
   firstRowKeys,
   listlessKeys,
+  offeredOf,
   pickableOf,
   removable,
   removeName,
@@ -169,7 +170,8 @@ describe('the gate: when a key’s models beyond its rows can go behind a virtua
       prefix: null,
       hasRows: false,
       compatible: false,
-      gemini: family === 'gemini' ? { fixed: false } : null,
+      // A Gemini key with its own address: not Google's host.
+      gemini: family === 'gemini' ? { fixed: false, googleHost: false } : null,
     }));
     // The routes serve models on every one of those indexes; no `keys` row and no `logins` row names them.
     const route = (index: number) => ({ kind: 'apikey', auth_index: `ak-${index}` });
@@ -181,7 +183,9 @@ describe('the gate: when a key’s models beyond its rows can go behind a virtua
     ).toBe(0);
   });
 
-  test('a built-in key without rows that a server gave a keys row: offered only on a healthy list', () => {
+  test('a built-in key without rows that a server gave a keys row: never offered, even on a healthy list', () => {
+    // The configuration read now says the key has no rows: its first row would leave it with that row alone,
+    // whatever an answer of the lists (an older one, or a server's) says it learned.
     const key: PickableKey = {
       id: 'claude/0/0',
       authIndexes: ['ak-x'],
@@ -196,8 +200,18 @@ describe('the gate: when a key’s models beyond its rows can go behind a virtua
         routes: null,
         nowMs: OWNER_NOW,
       }).get(key.id);
-    expect(models({})).toEqual(['claude-next']);
+    expect(models({})).toBeUndefined();
     expect(models({ fetched_at: '2026-11-23T13:00:00.000Z' })).toBeUndefined();
+    // A Gemini key on Google's own host is the one key a first row is offered on, its keys row healthy.
+    const gemini: PickableKey = { ...key, id: GEMINI, gemini: { fixed: false, googleHost: true } };
+    const ofGemini = (live: Doc) =>
+      pickableModels([gemini], {
+        lists: ownerKeyLists({ keys: [keyListRow('ak-x', 'gemini', ['gemini-next'], { live })] }),
+        routes: null,
+        nowMs: OWNER_NOW,
+      }).get(GEMINI);
+    expect(ofGemini({})).toEqual(['gemini-next']);
+    expect(ofGemini({ fetched_at: '2026-11-23T13:00:00.000Z' })).toBeUndefined();
   });
 
   test('a key with rows: what it learned, while its list is in use; a failing list still only adds', () => {
@@ -241,7 +255,7 @@ describe('the gate: when a key’s models beyond its rows can go behind a virtua
       prefix: 'team',
       hasRows: false,
       compatible: false,
-      gemini: { fixed: false },
+      gemini: { fixed: false, googleHost: true },
     };
     const mine = [{ kind: 'apikey', auth_index: 'ak-gemini-1' }];
     const routes = {
@@ -611,5 +625,145 @@ describe('the list: a model the key already serves is one line, with or without 
     expect(nameOf(names(picked), 'pro').lines.map((line) => [line.entryId, line.state])).toEqual([
       [GEMINI, 'new'],
     ]);
+  });
+});
+
+// --- the gate reads the configuration as it is now ----------------------------------------------------------
+
+describe('a first row is decided on the configuration read now, not on what the lists said before', () => {
+  test('the Gemini key set to a fixed list, or live lists turned off, in the configuration: nothing, though the lists still say live', () => {
+    const fixed = stateWith((config) => {
+      apiKeys(config).gemini[0].keys[0]['fixed-models'] = true;
+    });
+    // The lists were read before the change: their login row is live and healthy.
+    expect(gate(ownerKeyLists(), fixed).has(GEMINI)).toBe(false);
+    const fixedGroup = stateWith((config) => {
+      apiKeys(config).gemini[0]['fixed-models'] = true;
+    });
+    expect(gate(ownerKeyLists(), fixedGroup).has(GEMINI)).toBe(false);
+    const off = stateWith((config) => {
+      config.models = { ...(config.models as Doc), 'live-lists': false };
+    });
+    expect(gate(ownerKeyLists(), off).has(GEMINI)).toBe(false);
+    // Unset is on, as the gateway reads it.
+    const unset = stateWith((config) => {
+      delete (config.models as Doc)['live-lists'];
+    });
+    expect(gate(ownerKeyLists(), unset).get(GEMINI)).toEqual(GEMINI_MODELS);
+  });
+
+  test('the Gemini key moved to its own address: nothing; Google’s own address written out: offered', () => {
+    const own = stateWith((config) => {
+      apiKeys(config).gemini[0]['base-url'] = 'https://relay.example.com/v1beta';
+    });
+    expect(gate(ownerKeyLists(), own).has(GEMINI)).toBe(false);
+    const google = stateWith((config) => {
+      apiKeys(config).gemini[0]['base-url'] = 'https://generativelanguage.googleapis.com';
+    });
+    expect(gate(ownerKeyLists(), google).get(GEMINI)).toEqual(GEMINI_MODELS);
+  });
+
+  test('a Claude key whose rows were taken out: nothing, whatever its keys row from before says it learned', () => {
+    const lists = ownerKeyLists({
+      keys: [keyListRow('ak-anthropic-1', 'claude', ['claude-fable-5-2'])],
+    });
+    expect(gate(lists).get('claude/0/0')).toEqual(['claude-fable-5-2']);
+    const rowless = stateWith((config) => {
+      delete apiKeys(config).claude[0].keys[0].models;
+    });
+    expect(gate(lists, rowless).has('claude/0/0')).toBe(false);
+    const draft = startDraft(rowless);
+    expect(
+      candidatesFor(draft, ownerRoutes(), 'fable', others(), gate(lists, rowless)).some(
+        (c) => c.entryId === 'claude/0/0'
+      )
+    ).toBe(false);
+  });
+});
+
+// --- the name check reads wide ----------------------------------------------------------------------------------
+
+describe('rule 2 keeps a key’s own models after its first row, on any read the page holds', () => {
+  /** The Gemini key after Flash → qa-first was saved: its two rows. */
+  const afterFirstRow = () =>
+    stateWith((config) => {
+      apiKeys(config).gemini[0].keys[0].models = [
+        { name: 'gemini-2.5-flash' },
+        { name: 'gemini-2.5-flash', alias: 'qa-first' },
+      ];
+    });
+  const FLASH = `${GEMINI}\ngemini-2.5-flash`;
+
+  test('offeredOf: what each key serves by itself, less what its rows name', () => {
+    const state = afterFirstRow();
+    const offered = offeredOf(state, {
+      lists: ownerKeyLists(),
+      routes: ownerRoutes(),
+      others: others(),
+    });
+    expect(offered.get(GEMINI)).toEqual([
+      'gemini-2.5-pro',
+      'gemini-3-flash',
+      'gemini-3-flash-lite',
+      'gemini-3-pro',
+    ]);
+    // A key whose rows give all it serves offers nothing by itself.
+    expect(offered.has('claude/0/0')).toBe(false);
+    // What a keys row says it learned counts too, whatever its list's state.
+    const learned = offeredOf(state, {
+      lists: ownerKeyLists({
+        keys: [keyListRow('ak-anthropic-1', 'claude', ['claude-fable-5-2'], { source: 'config' })],
+      }),
+      routes: null,
+      others: null,
+    });
+    expect(learned.get('claude/0/0')).toEqual(['claude-fable-5-2']);
+  });
+
+  test('Flash → gemini-3-pro after Flash → qa-first: refused with the lists from before the save, or none at all', () => {
+    const state = afterFirstRow();
+    const draft = startDraft(state);
+    for (const lists of [ownerKeyLists(), null]) {
+      // The gate offers nothing beyond the key's rows on such lists...
+      const pickable = pickableOf(state, {
+        lists,
+        routes: ownerRoutes(),
+        others: others(),
+        nowMs: OWNER_NOW,
+      });
+      expect(pickable.has(GEMINI)).toBe(false);
+      // ...and the name check still knows what the key serves by itself.
+      const offered = offeredOf(state, { lists, routes: ownerRoutes(), others: others() });
+      const blocked = (name: string) =>
+        candidatesFor(draft, ownerRoutes(), name, others(), pickable, offered).find(
+          (c) => c.key === FLASH
+        )?.blocked;
+      expect(blocked('gemini-3-pro')).toBe('taken');
+      expect(blocked('GEMINI-3-PRO')).toBe('taken');
+      expect(blocked('pro')).toBeNull();
+    }
+    // With the switch on its models are only held back: what the gateway holds back says the same.
+    const offered = offeredOf(state, { lists: null, routes: null, others: others() });
+    expect(
+      candidatesFor(draft, null, 'gemini-3-pro', others(), null, offered).find(
+        (c) => c.key === FLASH
+      )?.blocked
+    ).toBe('taken');
+  });
+
+  test('under the key’s prefix too: an alias served as team/X would hide the model the key serves as team/X', () => {
+    const state = stateWith((config) => {
+      apiKeys(config).gemini[0].prefix = 'team';
+      apiKeys(config).gemini[0].keys[0].models = [{ name: 'gemini-2.5-flash' }];
+    });
+    const draft = startDraft(state);
+    const offered = offeredOf(state, { lists: null, routes: ownerRoutes(), others: others() });
+    const blocked = (name: string) =>
+      candidatesFor(draft, ownerRoutes(), name, others(), null, offered).find(
+        (c) => c.key === FLASH
+      )?.blocked;
+    expect(blocked('team/gemini-3-pro')).toBe('taken');
+    expect(blocked('gemini-3-pro')).toBe('taken');
+    expect(blocked('team/fast')).toBeNull();
   });
 });

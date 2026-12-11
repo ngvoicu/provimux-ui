@@ -12,9 +12,11 @@ import * as sass from 'sass';
 import i18n from '../../src/i18n/index';
 import { SystemPage } from '../../src/pages/SystemPage';
 import {
+  ModelsLine,
   SYSTEM_CONTENT_SELECTOR,
   SYSTEM_MODELS_CARD_SELECTOR,
 } from '@/provimux/components/ProvimuxSystemModels';
+import { explicitViewOf, landingView } from '@/provimux/pages/models/address';
 import type { ProvimuxModelListsResponse } from '@/provimux/api/types';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { ModelsSettings } from '@/provimux/pages/models/ModelsSettings';
@@ -66,6 +68,16 @@ describe('System: the models card is hidden by the theme, one line takes its pla
     expect(html).toContain('<span hidden=""></span>');
     expect(html).not.toContain('pmx-system-models');
     expect(html).toContain(i18n.t('system_info.models_title'));
+  });
+
+  test('its link opens Models on Provider models: the card listed the models the accounts serve', async () => {
+    await i18n.changeLanguage('en');
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ModelsLine)));
+    const href = /<a[^>]*href="([^"]*)"[^>]*>Open Models<\/a>/.exec(html)?.[1];
+    expect(href).toBe('/provimux/models?tab=provider');
+    const params = new URLSearchParams(href!.split('?')[1]);
+    expect(explicitViewOf(params)).toBe('provider');
+    expect(landingView(params, { virtual: 13, provider: 28, excluded: 0 })).toBe('provider');
   });
 
   test('the line in seven languages', () => {

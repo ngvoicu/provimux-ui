@@ -11,6 +11,7 @@ export const BLOCKED_TEXT: Record<NonNullable<Candidate['blocked']>, string> = {
   'in-name': 'provimux.models.pick_in_name',
   'own-name': 'provimux.models.pick_own_name',
   taken: 'provimux.models.pick_taken',
+  prefixed: 'provimux.models.pick_prefixed',
 };
 
 /** "Claude", "OpenRouter", "lab": a provider as the routes carry it. */

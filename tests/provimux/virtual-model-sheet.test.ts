@@ -15,7 +15,13 @@ import { draftEntries, startDraft } from '@/provimux/pages/aliases/draft';
 import { planCommit } from '@/provimux/pages/aliases/plan';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasDraft, AliasState } from '@/provimux/pages/aliases/types';
-import { candidatesFor, firstRowKeys, pickableOf } from '@/provimux/pages/models/catalogEdits';
+import {
+  candidatesFor,
+  firstRowKeys,
+  offeredOf,
+  pickableOf,
+} from '@/provimux/pages/models/catalogEdits';
+import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
 import { commitSent, type Commit, type CommitResult } from '@/provimux/pages/models/commit';
 import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
@@ -43,7 +49,7 @@ import {
 } from '@/provimux/pages/models/sheetForm';
 import { VirtualModelSheet } from '@/provimux/pages/models/VirtualModelSheet';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
-import { ownerKeyLists } from './support/keyLists';
+import { keyListRow, ownerKeyLists } from './support/keyLists';
 import {
   BoardUnderHeader,
   OWNER_NOW,
@@ -89,6 +95,7 @@ const readsOf = (draft: AliasDraft, change: Partial<SheetReads> = {}): SheetRead
       others: others(),
       nowMs: OWNER_NOW,
     }),
+    offered: offeredOf(draft.base, { lists, routes: ownerRoutes(), others: others() }),
     nowMs: OWNER_NOW,
     ...change,
   };
@@ -1277,6 +1284,179 @@ describe('an API key’s priority on a route is written when "Apply" is pressed'
       expect(field(dom)).toBeUndefined();
     } finally {
       dom.teardown();
+    }
+  });
+});
+
+// --- a rename is checked as a pick is ---------------------------------------------------------------------------
+
+/** Claude's key without its claude-sonnet-5-5 row, which its own list then serves as learned. */
+const sonnetLearned = () => {
+  const state = stateWith((config) => {
+    const claude = (config['api-keys'] as Record<string, Array<Doc & { keys: Doc[] }>>).claude;
+    claude[0].keys[0].models = [
+      { name: 'claude-opus-5-5' },
+      { name: 'claude-haiku-5-5', alias: 'haiku' },
+    ];
+  });
+  const draft = startDraft(state);
+  const lists = ownerKeyLists({
+    keys: [keyListRow('ak-anthropic-1', 'claude', ['claude-sonnet-5-5'])],
+  });
+  return { draft, lists };
+};
+
+describe('a rename is checked as a model ticked under the new name is (rule 2, and the rows)', () => {
+  test('Edit haiku → claude-sonnet-5-5, a name its key answers with its own row: the save waits, and says why', () => {
+    const draft = startDraft(ownerState());
+    const view = viewOf(draft, editing('haiku', { name: 'claude-sonnet-5-5' }));
+    expect(view.renameConflicts.map((c) => [c.entry.id, c.row.upstream, c.why])).toEqual([
+      [CLAUDE_KEY, 'claude-haiku-5-5', 'taken'],
+    ]);
+    expect(view.name).toMatchObject({ kind: 'rename', why: 'taken' });
+    expect(view.block).toBe('conflict');
+  });
+
+  test('Edit haiku → claude-sonnet-5-5, a model the same key learned: refused in any case, as the gateway compares', () => {
+    const { draft, lists } = sonnetLearned();
+    for (const name of ['claude-sonnet-5-5', 'Claude-Sonnet-5-5', ' CLAUDE-SONNET-5-5 ']) {
+      const view = viewOf(draft, editing('haiku', { name }), { reads: { lists } });
+      expect({ name, why: view.renameConflicts.map((c) => c.why), block: view.block }).toEqual({
+        name,
+        why: ['taken'],
+        block: 'conflict',
+      });
+    }
+    // With the gate's map alone empty (the lists' last read failed), the routes still say the key serves it.
+    const blind = viewOf(draft, editing('haiku', { name: 'claude-sonnet-5-5' }), {
+      reads: { lists, pickable: new Map() },
+    });
+    expect(blind.block).toBe('conflict');
+    // A name nothing of its accounts serves is free.
+    const free = viewOf(draft, editing('haiku', { name: 'fast' }), { reads: { lists } });
+    expect(free.renameConflicts).toEqual([]);
+    expect(free.block).toBeNull();
+    expect(free.name).toEqual({ kind: 'free' });
+  });
+
+  test('drawn: the name field says which account serves that name, and Save waits', async () => {
+    await i18n.changeLanguage('en');
+    const { draft, lists } = sonnetLearned();
+    const html = renderSheet(
+      { mode: 'edit', key: 'haiku', name: 'haiku' },
+      { draft, reads: readsOf(draft, { lists }), initial: { name: 'claude-sonnet-5-5' } }
+    );
+    expect(textOf(html)).toContain(
+      "already serves a model called claude-sonnet-5-5, so this virtual model can't take that name there."
+    );
+    expect(textOf(html)).toContain('Pick a name its accounts can take.');
+    expect(submitOf(html)).toContain('disabled=""');
+  });
+});
+
+// --- a key whose prefix is forced -------------------------------------------------------------------------------
+
+describe('a key whose prefix is forced: its models go under the name as it serves it, and are counted', () => {
+  /** `force-model-prefix: true`, and the Gemini key's prefix `team`. */
+  const forced = () =>
+    startDraft(
+      stateWith((config) => {
+        config.routing = { ...(config.routing as Doc), 'force-model-prefix': true };
+        (config['api-keys'] as Record<string, Doc[]>).gemini[0].prefix = 'team';
+      })
+    );
+  const FLASH = pickKeyOf(GEMINI, 'gemini-2.5-flash');
+
+  test('team/test-virtual with Flash: one member, Create ready; the row is written without the prefix', () => {
+    const draft = forced();
+    const view = viewOf(draft, creating('team/test-virtual', [FLASH]));
+    expect(orderOf(view)).toEqual(['1 api gemini-2.5-flash']);
+    expect(view.block).toBeNull();
+    expect(rowsOf(view.working, GEMINI)).toEqual([
+      { name: 'gemini-2.5-flash', alias: null },
+      { name: 'gemini-2.5-flash', alias: 'test-virtual' },
+    ]);
+    // Once saved, the name the key serves is a virtual model of the list, and its sheet edits it.
+    const saved = startDraft({ ...draft.base, rows: view.working.rows });
+    const named = nameOf(
+      buildNames({
+        draft: saved,
+        routes: ownerRoutes(),
+        lists: null,
+        usage: null,
+        nowMs: OWNER_NOW,
+      }),
+      'team/test-virtual'
+    );
+    expect(named).toMatchObject({ aliased: true, virtual: true });
+    const renamed = viewOf(saved, editing('team/test-virtual', { name: 'team/qa' }));
+    expect(renamed.aliased).toBe(true);
+    expect(renamed.block).toBeNull();
+    expect(rowsOf(renamed.working, GEMINI).at(-1)).toEqual({
+      name: 'gemini-2.5-flash',
+      alias: 'qa',
+    });
+    // A name without the prefix cannot be served by that key: the rename waits, naming the prefixed one.
+    const bare = viewOf(saved, editing('team/test-virtual', { name: 'qa' }));
+    expect(bare.renameConflicts.map((c) => c.why)).toEqual(['prefixed']);
+    expect(bare.name).toMatchObject({ kind: 'rename', why: 'prefixed', suggestion: 'team/qa' });
+    expect(bare.block).toBe('conflict');
+  });
+
+  test('test-virtual without the prefix: Flash cannot go under it, and says why; nothing is written', () => {
+    const draft = forced();
+    const view = viewOf(draft, creating('test-virtual', [FLASH]));
+    expect(pickOf(view, GEMINI, 'gemini-2.5-flash')).toMatchObject({ conflict: true });
+    expect(pickOf(view, GEMINI, 'gemini-2.5-flash').candidate.blocked).toBe('prefixed');
+    expect(view.block).toBe('conflict');
+    expect(rowsOf(view.working, GEMINI)).toEqual([]);
+    // Before a name is typed the ticked model is in the order already.
+    expect(orderOf(viewOf(draft, creating('', [FLASH])))).toEqual(['1 api gemini-2.5-flash']);
+  });
+
+  test('drawn: the model says the key serves its models only under its prefix', async () => {
+    await i18n.changeLanguage('en');
+    const draft = forced();
+    const html = renderSheet(
+      { mode: 'create' },
+      { draft, reads: readsOf(draft), initial: { name: 'test-virtual', picked: [FLASH] } }
+    );
+    expect(textOf(html)).toContain('gemini-2.5-flash serves models only under its prefix');
+    expect(submitOf(html)).toContain('disabled=""');
+  });
+});
+
+// --- the name's mode is the one the sheet was opened in ----------------------------------------------------------
+
+describe('whether the name can be changed is decided by the name the sheet opened on', () => {
+  test('"Add models under this name" on a provider model: still fixed once a model is ticked under it', async () => {
+    await i18n.changeLanguage('en');
+    const draft = startDraft(ownerState());
+    const request: SheetRequest = { mode: 'edit', key: 'gemini-3-pro', name: 'gemini-3-pro' };
+    const ticked = { ...startSheet(request), picked: [CODEX_MINI] };
+    const view = viewOf(draft, ticked);
+    // The tick gives the name an alias row in the working draft; the name stays the model's own.
+    expect(view.working.rows.some((row) => row.alias === 'gemini-3-pro')).toBe(true);
+    expect(view.aliased).toBe(false);
+    const html = renderSheet(request, { draft, reads: readsOf(draft), initial: ticked });
+    const name = html.match(/<input[^>]*placeholder="e\.g\. opus"[^>]*>/)![0];
+    expect(name).toContain('disabled=""');
+    expect(textOf(html)).toContain("gemini-3-pro is a model's own name, so it stays as it is.");
+    expect(textOf(html)).toContain('Add a model to gemini-3-pro');
+  });
+
+  test('Edit haiku, its model’s own id typed: the field stays editable mid-typing', async () => {
+    await i18n.changeLanguage('en');
+    const draft = startDraft(ownerState());
+    for (const name of ['claude-haiku', 'claude-haiku-5-5']) {
+      expect(viewOf(draft, editing('haiku', { name })).aliased).toBe(true);
+      const html = renderSheet(
+        { mode: 'edit', key: 'haiku', name: 'haiku' },
+        { draft, reads: readsOf(draft), initial: { name } }
+      );
+      const field = html.match(/<input[^>]*placeholder="e\.g\. opus"[^>]*>/)![0];
+      expect({ name, disabled: field.includes('disabled=""') }).toEqual({ name, disabled: false });
+      expect(textOf(html)).toContain('Edit haiku');
     }
   });
 });
