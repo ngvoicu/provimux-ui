@@ -572,7 +572,8 @@ pure, `useRoutingNames.ts`, `RoutingNames.tsx`). Tests: `tests/provimux/routing-
 
 A switch written here (live model lists, Devin's quota pause) moves the configuration's tag. The page owns the
 write and reads the configuration again, with its routes and lists, even if the sheet closes before the response.
-The next priority or virtual model saved carries the new tag in If-Match.
+Both switches hold the page's write lock from the request until that read starts, so nothing can be edited on the
+old tag meanwhile. The next priority or virtual model saved carries the new tag in If-Match.
 
 Closing it takes `settings` out of the address, so a reload does not open it again. Accounts links here where a
 key's list says "The switch is on Models, under its settings".

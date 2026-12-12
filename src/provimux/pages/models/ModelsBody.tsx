@@ -59,8 +59,11 @@ export interface ModelsBodyProps {
   devin: DevinCooling;
   onRoutesChanged: () => void;
   onSetLiveLists?: (next: boolean) => void;
-  /** The settings sheet wrote the configuration: the page reads it again (its tag moved). */
-  onConfigWritten?: () => void;
+  /**
+   * Devin's quota pause, written by the page as live lists are: it holds the write lock until the configuration
+   * read after it has started (the tag moved), even once the settings sheet is closed.
+   */
+  onSetDevin?: (next: boolean) => void;
   /** The load error's retry. */
   onRetry: () => void;
   onDismiss: (key: number) => void;
@@ -166,7 +169,7 @@ export function ModelsBody(props: ModelsBodyProps) {
             devin={props.devin}
             onRoutesChanged={props.onRoutesChanged}
             onSetLiveLists={props.onSetLiveLists}
-            onConfigWritten={props.onConfigWritten}
+            onSetDevin={props.onSetDevin}
             compatibleExclusions={props.compatibleExclusions === true}
             dirty={isDirty(page)}
             writing={props.writing ?? null}

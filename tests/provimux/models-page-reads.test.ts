@@ -389,7 +389,25 @@ describe('forced prefixes on an API key', () => {
 
 // --- a setting written from the sheet moves the tag: the page reads it before its next write --------------
 
-describe('the settings sheet’s write of live model lists', () => {
+/** The settings sheet's two switches that write the configuration (models-page.md 9): each moves its tag. */
+const SWITCHES = [
+  {
+    name: 'live model lists',
+    label: "Each login's own model list",
+    path: '/config/models/live-lists',
+    body: false,
+    other: 'Devin quota pause per model',
+  },
+  {
+    name: 'Devin’s quota pause',
+    label: 'Devin quota pause per model',
+    path: '/config/oauth/providers/devin/model-level-cooling',
+    body: true,
+    other: "Each login's own model list",
+  },
+] as const;
+
+describe.each(SWITCHES)('the settings sheet’s write of $name', (setting) => {
   test.each(['before', 'after'])('close %s the PUT answers, then save priority', async (when) => {
     await i18n.changeLanguage('en');
     const reads = new Set<string>();
@@ -407,7 +425,7 @@ describe('the settings sheet’s write of live model lists', () => {
     const put = apiClient.put;
     apiClient.put = (async (...args: Parameters<typeof put>) => {
       const result = await put(...args);
-      if (args[0] === '/config/models/live-lists') await response.promise;
+      if (args[0] === setting.path) await response.promise;
       return result;
     }) as typeof put;
     // The settings sheet gives the header its focus back on the next frame.
@@ -416,26 +434,36 @@ describe('the settings sheet’s write of live model lists', () => {
     try {
       await dom.click(dom.button('Settings'));
       await settle(dom);
-      const live = dialog(dom)!.findAll(
-        (node) =>
-          node.tagName === 'INPUT' &&
-          node.getAttribute('aria-label') === "Each login's own model list"
-      )[0];
+      const toggle = (label: string) =>
+        dialog(dom)!.findAll(
+          (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === label
+        )[0];
+      expect(dom.props(toggle(setting.label)).disabled).toBe(false);
+      expect(dom.props(toggle(setting.other)).disabled).toBe(false);
       const tagBefore = proxy.tag();
       reads.clear();
       await dom.fire(() =>
-        (dom.props(live).onChange as (event: { target: { checked: boolean } }) => void)({
-          target: { checked: false },
+        (
+          dom.props(toggle(setting.label)).onChange as (event: {
+            target: { checked: boolean };
+          }) => void
+        )({
+          target: { checked: setting.body },
         })
       );
       expect(proxy.puts().map((put) => [put.path, put.body, put.status])).toEqual([
-        ['/config/models/live-lists', false, 200],
+        [setting.path, setting.body, 200],
       ]);
       expect(proxy.tag()).not.toBe(tagBefore);
+      // The PUT has landed but not answered: the page holds its write lock, so neither switch takes input.
+      expect(dom.props(toggle(setting.label)).disabled).toBe(true);
+      expect(dom.props(toggle(setting.other)).disabled).toBe(true);
       if (when === 'before') {
         await closeSheet(dom);
         expect(proxy.gets().at(-1)?.tag).toBe(tagBefore);
+        // Settings closed with the answer still on its way: nothing is edited on the tag the PUT moved.
         expect(dom.props(dom.button('Edit haiku')).disabled).toBe(true);
+        expect(dom.props(dom.button('New virtual model')).disabled).toBe(true);
       }
       response.resolve();
       await settle(dom, 60);

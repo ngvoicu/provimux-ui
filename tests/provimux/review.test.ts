@@ -167,7 +167,7 @@ describe('5. a Devin login without routes is not "no login"', () => {
             offsetMs: 0,
             nowMs: 0,
             devin: devin(logins),
-            onChanged: () => undefined,
+            onSet: () => undefined,
           })
         )
       )

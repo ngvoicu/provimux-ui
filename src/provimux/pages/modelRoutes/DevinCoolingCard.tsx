@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { getAuthFileIcon } from '@/features/authFiles/constants';
-import { useNotificationStore, useThemeStore } from '@/stores';
-import { getErrorMessage } from '@/utils/helpers';
+import { useThemeStore } from '@/stores';
 import { PROVIMUX_PATHS } from '../../api/provimuxApi';
 import type { ProvimuxModel } from '../../api/types';
 import { formatDuration, serverNow, timeMs } from '../time';
@@ -19,8 +18,11 @@ interface DevinCoolingCardProps {
   nowMs: number;
   /** The switch and the Devin logins, read by the page with its routes (useDevinCooling). */
   devin: DevinCooling;
-  /** Reload the routes after the switch changed. */
-  onChanged: () => void;
+  /**
+   * Writes the switch. The page owns the write, its answer and the reads after it, even once the sheet closes;
+   * absent while another write or read runs (the switch waits).
+   */
+  onSet?: (next: boolean) => void;
 }
 
 const configKey = PROVIMUX_PATHS.devinModelLevelCooling
@@ -34,30 +36,13 @@ export function DevinCoolingCard({
   offsetMs,
   nowMs,
   devin,
-  onChanged,
+  onSet,
 }: DevinCoolingCardProps) {
   const { t } = useTranslation();
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
-  const showNotification = useNotificationStore((state) => state.showNotification);
   const { value, readError, saving } = devin;
 
   const enabled = value === true;
-  const toggle = async (next: boolean) => {
-    const result = await devin.set(next);
-    if (result === null) return; // answered after the page closed or the connection changed
-    if (result.ok) {
-      showNotification(
-        next ? t('provimux.devin.saved_on') : t('provimux.devin.saved_off'),
-        'success'
-      );
-      onChanged();
-    } else {
-      showNotification(
-        t('provimux.common.save_failed', { message: getErrorMessage(result.error) }),
-        'error'
-      );
-    }
-  };
 
   const state = devinState(models, nowMs);
   const icon = getAuthFileIcon('devin', resolvedTheme);
@@ -77,8 +62,8 @@ export function DevinCoolingCard({
         <div className={styles.featureControl}>
           <ToggleSwitch
             checked={enabled}
-            onChange={(next) => void toggle(next)}
-            disabled={saving || value === undefined}
+            onChange={(next) => onSet?.(next)}
+            disabled={!onSet || saving || value === undefined}
             ariaLabel={t('provimux.devin.switch_label')}
             label={
               <span className={styles.switchState}>
