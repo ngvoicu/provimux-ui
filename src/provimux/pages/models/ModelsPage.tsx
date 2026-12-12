@@ -495,7 +495,7 @@ export function ModelsPage() {
     void Promise.all([read(), loadRoutes(), loadLists()]);
   }, [loadLists, loadRoutes, read]);
 
-  // The sheet can close while the PUT is pending. Keep the guard and the write lock on the page
+  // The sheet can close while a switch's PUT is pending. Keep the guard and the write lock on the page
   // until the answer arrives, then start the config read before another edit can use the old tag.
   const liveListsGuard = useRequestGuard();
   const setLiveLists = async (next: boolean) => {
@@ -519,6 +519,33 @@ export function ModelsPage() {
     configWritten();
     showNotification(
       next ? t('provimux.lists.saved_on') : t('provimux.lists.saved_off'),
+      'success'
+    );
+  };
+
+  // Devin's quota pause moves the tag the same way: the page holds the write lock from its PUT to the answer
+  // and starts the configuration read before letting go, so an edit made after the sheet closed waits for it.
+  const setDevinCooling = async (next: boolean) => {
+    const before = pageRef.current;
+    if (send({ type: 'write-started' }) === before) return;
+    let result: Awaited<ReturnType<typeof devin.set>>;
+    try {
+      result = await devin.set(next);
+    } finally {
+      send({ type: 'write-ended' });
+    }
+    // Answered after the page closed or the connection changed: nothing is applied or said.
+    if (result === null) return;
+    if (!result.ok) {
+      showNotification(
+        t('provimux.common.save_failed', { message: getErrorMessage(result.error) }),
+        'error'
+      );
+      return;
+    }
+    configWritten();
+    showNotification(
+      next ? t('provimux.devin.saved_on') : t('provimux.devin.saved_off'),
       'success'
     );
   };
@@ -721,7 +748,7 @@ export function ModelsPage() {
         devin={devin}
         onRoutesChanged={() => void Promise.all([loadRoutes(), loadLists()])}
         onSetLiveLists={setLiveLists}
-        onConfigWritten={configWritten}
+        onSetDevin={setDevinCooling}
         onRetry={() => void read()}
         onDismiss={(key) => send({ type: 'dismissed', key })}
         names={boardNames}

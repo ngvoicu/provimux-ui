@@ -31,8 +31,11 @@ export interface ModelsSettingsProps {
   /** The page owns the write even after the sheet closes. Absent while another write or read runs. */
   onSetLiveLists?: (next: boolean) => void;
   onListsChanged: () => void;
-  /** Devin's quota pause moved the configuration's tag. */
-  onConfigWritten: () => void;
+  /**
+   * Devin's quota pause: the page owns the write as it does live lists' (it moves the configuration's tag).
+   * Absent while another write or read runs.
+   */
+  onSetDevin?: (next: boolean) => void;
   onShowOpenRouter: () => void;
 }
 
@@ -60,7 +63,7 @@ export function ModelsSettings(props: ModelsSettingsProps) {
           offsetMs={props.offsetMs}
           nowMs={props.nowMs}
           devin={props.devin}
-          onChanged={props.onConfigWritten}
+          onSet={props.onSetDevin}
         />
       ) : null}
       {withOpenRouter ? (

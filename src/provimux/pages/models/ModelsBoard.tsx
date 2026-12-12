@@ -133,8 +133,8 @@ export interface ModelsBoardProps {
   devin: DevinCooling;
   onRoutesChanged: () => void;
   onSetLiveLists?: (next: boolean) => void;
-  /** Devin's quota pause moved the configuration's tag. */
-  onConfigWritten?: () => void;
+  /** Devin's quota pause, written by the page under its write lock (it moves the configuration's tag). */
+  onSetDevin?: (next: boolean) => void;
   /**
    * The view shown: Virtual models, Provider models or Excluded. null (or not given): the page has not chosen
    * yet, and the board shows the view its address lands on (`landingView`), then says so through `onView`.
@@ -1266,7 +1266,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
           locked || props.dirty || props.devin.saving ? undefined : props.onSetLiveLists
         }
         onListsChanged={props.onRoutesChanged}
-        onConfigWritten={props.onConfigWritten ?? props.onRoutesChanged}
+        onSetDevin={locked || props.dirty || props.devin.saving ? undefined : props.onSetDevin}
         onShowOpenRouter={() => {
           // The card's "Show its models": the sheet closes, then the list shows them.
           closeSettings();
