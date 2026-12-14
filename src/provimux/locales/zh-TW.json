@@ -1342,6 +1342,7 @@
       "state_late": "尚未套用",
       "state_not_applied": "不適用",
       "line_served_other": "提供 {{count}} 個",
+      "line_all_served_other": "全部 {{count}} 個模型皆提供",
       "not_served_count_other": "{{count}} 個不提供",
       "status_on_none": "已開啟，但你沒有任何虛擬模型：什麼都不提供。請保留一個供應商模型，或關閉此項。",
       "status_home": "此閘道提供哪些名稱由 Home 決定，因此此設定在這裡不適用。",

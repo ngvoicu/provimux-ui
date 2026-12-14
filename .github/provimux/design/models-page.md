@@ -465,7 +465,7 @@ is the first thing on the page, and it no longer takes a card's height.
 
 | State | The line |
 | --- | --- |
-| Off | "Off · 84 served" |
+| Off | "Off · all 84 models served": every model the accounts offer, virtual models and their prefixed copies included. The line names what it counts: "84 served" beside the setting's name read as 84 virtual models. One model reads "1 model served"; with no model at all the line is "Off" alone |
 | On | "On · 13 served · **71 not served**" (the count is a link: it opens Provider models), the left edge in the brand colour |
 | On, no virtual model | "On, and you have no virtual model: nothing is served…", warning tone |
 | Applying, late | "Applying…" / "Not applied yet", with their sentence (8.1); the switch disabled while applying |

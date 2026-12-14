@@ -130,8 +130,16 @@ export function OnlyVirtualModelsSwitch({
     }
     return { word: t('provimux.common.off') };
   })();
-  // The counts stand only where the answer describes the rule the switch shows: not while a change waits.
+  // The counts stand only where the answer describes the rule the switch shows: not while a change waits. On
+  // counts what is served, beside what is not; Off serves every model, and says so ("184 served" alone read as
+  // 184 virtual models), or nothing more when no account offers a model.
   const counts = !pending && where !== 'not-applied' && !(where === 'on' && served === 0);
+  const servedLine =
+    where === 'on'
+      ? t('provimux.only_virtual_models.line_served', { count: served + state.alsoServed })
+      : total > 0
+        ? t('provimux.only_virtual_models.line_all_served', { count: total })
+        : null;
   const dot = (
     <span className={styles.policyDot} aria-hidden="true">
       ·
@@ -174,14 +182,10 @@ export function OnlyVirtualModelsSwitch({
             </span>
           ) : null}
           {status.text ? <span className={styles.policyText}>{status.text}</span> : null}
-          {counts ? (
+          {counts && servedLine !== null ? (
             <>
               {dot}
-              <span>
-                {t('provimux.only_virtual_models.line_served', {
-                  count: where === 'on' ? served + state.alsoServed : total,
-                })}
-              </span>
+              <span>{servedLine}</span>
               {where === 'on' && others.length > 0 ? (
                 <>
                   {dot}

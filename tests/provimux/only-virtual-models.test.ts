@@ -396,7 +396,7 @@ describe('the preview: what stops being served, used names first', () => {
     });
     // Off, with no virtual model: the line says how many models are served, and the view that it has none.
     const off = textOf(renderBody(pageWith(state), boardNames(answer)));
-    expect(off).toContain('Off · 41 served');
+    expect(off).toContain('Off · all 41 models served');
     expect(off).toContain('No virtual model yet');
     const html = renderPreview(pageWith(state), answer);
     expect(textOf(html)).toContain('Keep a name first: with none, nothing would be served.');
@@ -563,7 +563,7 @@ describe('the switch on the page', () => {
     const text = textOf(html);
     // One line: what it is, where it stands, how many models that serves. What it does is the switch's
     // description (and the preview's first sentence).
-    expect(text).toContain('Serve only virtual models Off · 41 served');
+    expect(text).toContain('Serve only virtual models Off · all 41 models served');
     expect(text).toContain(
       'Tools can ask only for your virtual models. Every other model is refused.'
     );
@@ -722,7 +722,7 @@ describe('the switch on the page', () => {
         { routes }
       )
     );
-    expect(offText).toContain('Off · 42 served');
+    expect(offText).toContain('Off · all 42 models served');
     // A name the routes list that the gateway names nowhere is not guessed to be a copy: with the switch on, it
     // is not his, so it is under Not served.
     const unlisted = keptAnswer(['claude-haiku-5-5'], (raw) => {
@@ -1732,7 +1732,7 @@ describe('exact names, as the gateway compares them (virtual-models.md 17)', () 
           { routes }
         )
       )
-    ).toContain('Off · 41 served');
+    ).toContain('Off · all 41 models served');
   });
 
   test('a save that only changes a name’s case stops serving the old spelling while on', () => {

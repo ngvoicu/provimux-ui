@@ -1413,6 +1413,8 @@
       "state_not_applied": "Uygulanmaz",
       "line_served_one": "{{count}} ad sunuluyor",
       "line_served_other": "{{count}} ad sunuluyor",
+      "line_all_served_one": "{{count}} model sunuluyor",
+      "line_all_served_other": "{{count}} modelin tümü sunuluyor",
       "not_served_count_one": "{{count}} ad sunulmuyor",
       "not_served_count_other": "{{count}} ad sunulmuyor",
       "status_on_none": "Açık, ama hiç sanal modeliniz yok: hiçbir şey sunulmuyor. Bir sağlayıcı modelini tutun ya da bunu kapatın.",
