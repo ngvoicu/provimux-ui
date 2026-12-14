@@ -1003,6 +1003,7 @@
       "accounts_none": "没有账户提供",
       "accounts_count_other": "{{count}} 个账户",
       "requests_other": "30 天内 {{count}} 次请求",
+      "released": "发布于 {{date}}",
       "detail_context": "上下文",
       "detail_output": "输出",
       "detail_reasoning": "推理级别",

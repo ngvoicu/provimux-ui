@@ -15,7 +15,7 @@ import type {
   ProvimuxRecordedCooldown,
   ProvimuxRuleApplied,
 } from './types';
-import { bool, isRec, list, num, str, time } from './primitives';
+import { bool, dayOrMonth, isRec, list, num, str, time } from './primitives';
 
 export const readLogin = (value: unknown): ProvimuxLogin => {
   const rec = isRec(value) ? value : {};
@@ -83,6 +83,7 @@ export const readModel = (value: unknown): ProvimuxModel | null => {
     id,
     display_name: str(value.display_name),
     owned_by: str(value.owned_by),
+    release_date: dayOrMonth(value.release_date),
     limits: readLimits(value.limits),
     routes: list(value.routes, readRoute),
   };

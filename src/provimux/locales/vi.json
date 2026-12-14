@@ -1053,6 +1053,7 @@
       "accounts_count_other": "{{count}} tài khoản",
       "requests_one": "{{count}} yêu cầu trong 30 ngày",
       "requests_other": "{{count}} yêu cầu trong 30 ngày",
+      "released": "Phát hành {{date}}",
       "detail_context": "Ngữ cảnh",
       "detail_output": "Đầu ra",
       "detail_reasoning": "Mức suy luận",

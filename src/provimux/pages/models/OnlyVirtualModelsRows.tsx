@@ -9,6 +9,7 @@ import { accountGroups, type AccountGroup, type OtherItem } from './onlyVirtualM
 import { keepBody } from './onlyVirtualModelsSetting';
 import { providerName } from './labels';
 import type { VirtualModelsState } from './OnlyVirtualModels';
+import { Released } from './Released';
 import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
 import { offersOfAccounts, serveLines } from './serveLines';
 import page from './ModelsPage.module.scss';
@@ -242,6 +243,7 @@ export function OtherRow({
           ) : null}
         </span>
         <Who item={item} />
+        {compact ? <Released value={item.released} /> : null}
       </div>
       {beside ? (
         <span className={styles.rowActions}>

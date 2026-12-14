@@ -21,6 +21,8 @@ export interface OtherItem {
   name: string;
   /** Requests in the last 30 days; null when the usage is not known. */
   requests: number | null;
+  /** When its provider released the model, a day or a month as the gateway states it; none when it states none. */
+  released?: string | null;
   /** Who serves it while the switch is off, and would serve it once kept; highest priority first. */
   accounts: ProvimuxVirtualModelAccount[];
   /**
@@ -97,6 +99,7 @@ export function othersOf(
       key: nameKey(other.name),
       name: other.name,
       requests: usage ? (usage[nameKey(other.name)] ?? 0) : null,
+      released: other.release_date ?? null,
       accounts: other.accounts,
     }));
   if (answer && usage) {

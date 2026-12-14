@@ -13,7 +13,10 @@ import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../src/i18n/index';
 import { readModelRoutes } from '@/provimux/api/normalize';
 import { readVirtualModels } from '@/provimux/api/normalizeVirtualModels';
-import type { ProvimuxVirtualModelsResponse } from '@/provimux/api/types';
+import type {
+  ProvimuxModelRoutesResponse,
+  ProvimuxVirtualModelsResponse,
+} from '@/provimux/api/types';
 import { startDraft } from '@/provimux/pages/aliases/draft';
 import type { AliasState } from '@/provimux/pages/aliases/types';
 import type { ModelsView } from '@/provimux/pages/models/address';
@@ -81,6 +84,8 @@ interface BoardOptions {
   state?: AliasState;
   filter?: Partial<ModelsFilter>;
   answer?: ProvimuxVirtualModelsResponse;
+  /** The routes the gateway reports; the owner's, narrowed to what is served, unless given. */
+  routes?: ProvimuxModelRoutesResponse;
 }
 
 const boardProps = (options: BoardOptions) => {
@@ -91,7 +96,7 @@ const boardProps = (options: BoardOptions) => {
     locked: options.locked === true,
     busy: false,
     view: options.tab,
-    routes: options.on ? routesServing(answer) : ownerRoutes(),
+    routes: options.routes ?? (options.on ? routesServing(answer) : ownerRoutes()),
     routesKnown: true,
     routesError: null,
     routesOffsetMs: OWNER_NOW - Date.now(),
@@ -295,6 +300,98 @@ describe('a closed row', () => {
     // Its one action is Edit; Stop keeping waits in the open row.
     expect(kept).toContain('Edit');
     expect(kept).not.toContain('Stop keeping');
+  });
+});
+
+describe('when a provider model was released, on its closed row', () => {
+  // What the gateway states: a day, a month where the source gives no day, or nothing.
+  // Three of the models the owner's tools used, so the view lists them without a search.
+  const DATES: Record<string, string> = { 'gpt-6.1-codex': '2026-11-09', 'swe-2-flash': '2026-06' };
+  const dated = <T extends { release_date?: string | null }>(name: string, model: T): T => ({
+    ...model,
+    release_date: DATES[name] ?? model.release_date,
+  });
+  const routesDated = () => {
+    const routes = ownerRoutes();
+    return {
+      ...routes,
+      models: routes.models.map((model) =>
+        // A virtual model's routes carry no date of one model; one is sent here to see it is not drawn.
+        dated(model.id, model.id === 'opus' ? { ...model, release_date: '2026-01-02' } : model)
+      ),
+    };
+  };
+  const answerDated = () => {
+    const answer = answerOf(true);
+    return { ...answer, others: answer.others.map((other) => dated(other.name, other)) };
+  };
+  const timeOf = (row: Row) => /<time\b[^>]*>.*?<\/time>/s.exec(row.html)?.[0] ?? null;
+  const rowsOf = (options: BoardOptions) =>
+    new Map(closedRows(renderBoard(options)).map((row) => [row.name, row]));
+
+  test.each([
+    ['served (the switch off)', () => rowsOf({ tab: 'provider', routes: routesDated() })],
+    [
+      'not served (the switch on)',
+      () => rowsOf({ on: true, tab: 'provider', answer: answerDated() }),
+    ],
+  ])('%s: the date as the gateway states it, "Released" as its title', async (_, draw) => {
+    await i18n.changeLanguage('en');
+    const rows = draw();
+    // A day: printed as it is, with what it is as its title and for a screen reader.
+    const day = timeOf(rows.get('gpt-6.1-codex')!)!;
+    expect(day).toContain('dateTime="2026-11-09"');
+    expect(day).toContain('title="Released 2026-11-09"');
+    expect(day).toContain('<span class="visually-hidden">Released 2026-11-09</span>');
+    expect(day).toContain('<span aria-hidden="true">2026-11-09</span>');
+    // A month stays a month.
+    const month = timeOf(rows.get('swe-2-flash')!)!;
+    expect(month).toContain('dateTime="2026-06"');
+    expect(month).toContain('<span aria-hidden="true">2026-06</span>');
+    // No date: nothing is drawn, no placeholder.
+    expect(rows.get('gemini-3-flash')).toBeDefined();
+    expect(timeOf(rows.get('gemini-3-flash')!)).toBeNull();
+    // It is the last thing the row says before its actions.
+    const row = rows.get('gpt-6.1-codex')!.html;
+    expect(row.indexOf('<time')).toBeGreaterThan(row.indexOf('Served by:'));
+    expect(row.indexOf('<time')).toBeLessThan(row.indexOf('<button', row.indexOf('<time')));
+    expect(row.slice(row.indexOf('</time>')).match(/<button\b/g)!.length).toBeGreaterThan(0);
+  });
+
+  test('a virtual model has no date of its own, and a sheet’s row none', async () => {
+    await i18n.changeLanguage('en');
+    const virtual = closedRows(renderBoard({ tab: 'virtual', routes: routesDated() }));
+    expect(virtual.find((row) => row.name === 'opus')).toBeDefined();
+    expect(virtual.filter((row) => row.html.includes('<time'))).toEqual([]);
+    // The preview lists the same models in its sheet: its rows stay as they were.
+    const preview = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ModelsBoard, {
+          ...boardProps({
+            tab: 'provider',
+            routes: routesDated(),
+            answer: {
+              ...answerDated(),
+              only_virtual_models: { enabled: false, applies: true, not_applied: null },
+            },
+          }),
+          policySheet: 'preview',
+        })
+      )
+    );
+    const sheet = preview.slice(preview.lastIndexOf('<div', preview.indexOf('role="dialog"')));
+    expect(sheet).toContain('aria-label="Keep gpt-6.1-codex"');
+    expect(sheet).not.toContain('<time');
+  });
+
+  test('in another language the title is translated and the date is not', async () => {
+    await i18n.changeLanguage('ru');
+    const row = rowsOf({ tab: 'provider', routes: routesDated() }).get('gpt-6.1-codex')!;
+    expect(timeOf(row)).toContain('title="Выпущена 2026-11-09"');
+    expect(timeOf(row)).toContain('<span aria-hidden="true">2026-11-09</span>');
+    await i18n.changeLanguage('en');
   });
 });
 

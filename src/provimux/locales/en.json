@@ -1053,6 +1053,7 @@
       "accounts_count_other": "{{count}} accounts",
       "requests_one": "{{count}} request in 30 days",
       "requests_other": "{{count}} requests in 30 days",
+      "released": "Released {{date}}",
       "detail_context": "Context",
       "detail_output": "Output",
       "detail_reasoning": "Reasoning levels",

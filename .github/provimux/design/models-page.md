@@ -30,7 +30,7 @@ type or catalog.
 | Read | For | Without it |
 | --- | --- | --- |
 | `GET /config` (with its `ETag`) and `GET /credentials` | the rows, entries and issues every write starts from | the page cannot load |
-| `GET /provimux/model-routes`, every 30 s | every name the proxy serves, each route's priority and cooldown | only the configuration's names; no order where a priority is unknown; one line says so |
+| `GET /provimux/model-routes`, every 30 s | every name the proxy serves, each route's priority and cooldown, and when the model was released (`release_date`, optional) | only the configuration's names; no order where a priority is unknown; one line says so |
 | `GET /provimux/model-lists`, every 30 s | each login's list source and age, on its routes; the live-lists switch; what each key learned from its service | no list detail, no switch, no "learned" marks |
 | `GET /provimux/model-lists?auth_index=…`, per login, again when its list changes | where each model's limits come from: which routes say "limits estimated", the sources in an opened row | no such marks or sources |
 | `GET /provimux/virtual-models`, every 30 s | the rule as the gateway applies it now (section 8.1) | no policy line; every name is drawn as served |
@@ -140,11 +140,30 @@ screen at once at 1440 by 1000:
   subscription", "Claude API key · paid per token", two logins of a type "×2"; `rowGroups.ts`). A name no
   account offers says so in their place;
 - how many accounts, only when more than one (one account is said by its own label), and the requests in 30 days;
+- on a provider model, **when it was released** (below);
 - **one action**: **Edit** on a virtual model; **Make a virtual model** on a provider model that is served;
   **Keep** on one that is not (section 8.4).
 
 "At most one button" counts the buttons that act. The chevron and "Excluded in 2 places" open the row and are
 disclosures; the tests count buttons without `aria-expanded`.
+
+**When a provider model was released** (`Released.tsx`, one component for both kinds of row):
+
+- The value is the gateway's `release_date`, on `models[]` of model-routes (a served model) and on `others[]` of
+  virtual-models (one that is not served). It is a day, `2026-11-09`, or a month, `2026-06`, where the source
+  states no day. The console prints it as it is: no month names, no locale, no time zone, and a month is never
+  padded to a day. ISO dates are the same width and sort by eye, which is what a list is scanned for.
+- The date alone is drawn. "Released 2026-11-09" is its title, and the text a screen reader is given in its
+  place (the visible date is hidden from it), so a bare date among accounts and requests is not a riddle.
+- It is the last thing the row says, at the end of its line: the dates of a list share one right edge at every
+  width, before the row's action on a wide screen and at the end of the accounts' line on a narrow one. Where
+  some model of the view has a date, a row without one keeps the date's place on a wide screen, so the requests
+  before it line up too.
+- No date, nothing drawn: no dash, no "unknown". The gateway leaves the key out for a model none of whose routes
+  names a providers.dev entry, and an older gateway sends none at all; then no row reserves anything. Any other
+  value (a year alone, a timestamp, a number) reads as no date (`dayOrMonth`, `api/primitives.ts`).
+- Provider models only. A virtual model can stand over several models, so it has no date of its own; the rows of
+  the preview and of the refused names stay as they are.
 
 ### 3.2 The opened row
 
@@ -441,7 +460,7 @@ With the switch on, every other name is refused as an unknown model.
 
 | | |
 | --- | --- |
-| `GET /provimux/virtual-models`, every 30 s with the routes | the rule as the gateway applies it now (`applied`): the virtual models (each with its `copies`), every other name with its accounts (`others`), the switch's state, `keep` entries the gateway ignores, and the names asked for and refused. A 404 hides the policy line and changes nothing else |
+| `GET /provimux/virtual-models`, every 30 s with the routes | the rule as the gateway applies it now (`applied`): the virtual models (each with its `copies`), every other name with its accounts and its `release_date` (`others`), the switch's state, `keep` entries the gateway ignores, and the names asked for and refused. A 404 hides the policy line and changes nothing else |
 | The page's read of the configuration | `models.only-virtual-models` as stored (`readSetting`): the source of every write's body, and where the switch stands while a write is not applied yet |
 | The 30-day usage (section 1), read with the page and again when the preview opens | the order by use: `requested_models`, the names tools sent; when they start inside the 30 days (`from`), the days before by model, and one line says from when names are counted. Failed, folded or truncated: one line says the order by use is not complete |
 | `PUT /config/models/only-virtual-models` | the whole object, `{...as stored, enabled, keep}`, with `If-Match` on the read's tag (`onlyVirtualModelsApi.ts`): other fields of the object, patterns and anything not a string in `keep` stay as stored |
@@ -502,11 +521,11 @@ and its Keep without opening anything, since the sheet is read once, top to bott
   so, and is served as soon as one does. Under them, **Virtual models under a prefix**: an account's prefixed copy
   of a virtual model (`team-a/opus`, the answer's `copies`), served as that one is, and not counted as a name the
   owner set.
-- **Provider models** lists what is not served: each row with the mark "Not served", its requests, who offers it
-  and **Keep**; used ones first, the rest folded. Opened, a row has Serve here and **Make a virtual model**. The
-  search and Served by narrow them through the accounts that offer them, and "Learned" through the model lists'
-  key rows (`notServedFilter.ts`): a model that is not served has no route to carry those. The other narrowing
-  views ask about routes, and list none of them.
+- **Provider models** lists what is not served: each row with the mark "Not served", its requests, who offers it, when
+  it was released (3.1) and **Keep**; used ones first, the rest folded. Opened, a row has Serve here and **Make a
+  virtual model**. The search and Served by narrow them through the accounts that offer them, and "Learned" through
+  the model lists' key rows (`notServedFilter.ts`): a model that is not served has no route to carry those. The other
+  narrowing views ask about routes, and list none of them.
 - Under an account filter with no virtual model of that account, a note stands above the rows: "None of the 48
   models listed here is served yet", why, and **Keep all 48** in one request (`nothingServedYet`). This is where a
   key just added lands from Accounts (section 10).
@@ -638,7 +657,7 @@ adds from the usage, is not counted here (Accounts does not read the usage).
 | --- | --- |
 | `ModelsPage.tsx`, `ModelsBody.tsx`, `ModelsBoard.tsx` | the page: its reads and writes; what stands above the list (edits not confirmed saved, what cannot be read); the policy line, tabs, toolbar, views and sheets |
 | `address.ts`, `viewRows.ts`, `ViewTabs.tsx`, `ViewEmpty.tsx`, `showViews.ts`, `notServedFilter.ts` | the views, their counts, the landing rule, the empty states, Show and its chip |
-| `NameCard.tsx`, `NameCardParts.tsx`, `NameLine.tsx`, `NameLineParts.tsx`, `rowGroups.ts` | a row, closed and opened |
+| `NameCard.tsx`, `NameCardParts.tsx`, `NameLine.tsx`, `NameLineParts.tsx`, `rowGroups.ts`, `Released.tsx` | a row, closed and opened; when a provider model was released |
 | `VirtualModelSheet.tsx`, `VirtualModelSheetParts.tsx`, `sheetForm.ts`, `commit.ts`, `catalogEdits.ts` | the sheet, its one write, what can go under a name |
 | `ServeHere.tsx`, `serveLines.ts` | Serve here |
 | `OnlyVirtualModels.tsx`, `policyState.ts`, `OnlyVirtualModelsPreview.tsx`, `OnlyVirtualModelsNotServed.tsx`, `OnlyVirtualModelsRows.tsx`, `onlyVirtualModelsSetting.ts`, `onlyVirtualModelsAnswer.ts`, `onlyVirtualModelsApi.ts`, `ruleApplied.ts` | the policy line, the preview and refused sheets, the rows of what is not served, the setting, the answer, the write, the wait |
@@ -652,7 +671,7 @@ Tests, in `tests/provimux/`, on the fixtures of `fixtures/models/` (`owner-*.jso
 | --- | --- |
 | `models-page.test.ts`, `aliases-page.test.ts` | the list, the order, the words, the locale rules of all seven languages |
 | `models-views.test.ts`, `models-not-served-filter.test.ts` | the three views, their counts, the landing of every address, the empty states |
-| `models-rows.test.ts` | a closed row has one action in every view and state; the marks it carries; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
+| `models-rows.test.ts` | a closed row has one action in every view and state; the marks it carries; when a provider model was released, as a day or a month, with the switch off and on; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
 | `virtual-model-sheet.test.ts`, `models-commit.test.ts`, `key-model-picking.test.ts`, `key-lists.test.ts` | the sheet, its write and its results, the gate of 4.4 |
 | `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; the exclusions and their writes |
 | `models-policy.test.ts`, `only-virtual-models.test.ts` | the policy line in every state, the preview, the refused sheet, the wait, exact names |

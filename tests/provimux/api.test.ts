@@ -222,6 +222,47 @@ describe('reading answers (05-console-contract.md, section 4)', () => {
     expect(second.priority).toBeNull();
   });
 
+  test('release_date: a day or a month as sent; left out, null or anything else is no date', () => {
+    const sent = [
+      ['a', '2026-11-09'],
+      // A source that states only the month: kept as a month, never padded to a day.
+      ['b', '2026-06'],
+      ['c', null],
+      ['d', undefined],
+      ['e', ''],
+      ['f', '2026'],
+      ['g', '2026-11-09T00:00:00Z'],
+      ['h', 'November 2026'],
+      ['i', 20261109],
+    ] as const;
+    const dates = [null, null, null, null, null, null, null];
+    const routes = readModelRoutes({
+      models: sent.map(([id, release_date]) => ({ id, release_date, routes: [] })),
+    });
+    expect(routes.models.map((model) => model.release_date)).toEqual([
+      '2026-11-09',
+      '2026-06',
+      ...dates,
+    ]);
+    const names = readVirtualModels({
+      others: sent.map(([name, release_date]) => ({ name, release_date, accounts: [] })),
+    });
+    expect(names.others.map((other) => other.release_date)).toEqual([
+      '2026-11-09',
+      '2026-06',
+      ...dates,
+    ]);
+    // A gateway from before the field: every model reads as undated.
+    const before = readModelRoutes(fixture('model-routes'));
+    expect(before.models.length).toBeGreaterThan(0);
+    expect(before.models.every((model) => model.release_date === null)).toBe(true);
+    expect(
+      readVirtualModels(fixture('models/gateway-virtual-models')).others.every(
+        (other) => other.release_date === null
+      )
+    ).toBe(true);
+  });
+
   test('the example virtual-models answer', () => {
     const answer = readVirtualModels(fixture('models/gateway-virtual-models'));
     expect(answer.observed_at).toBe('2026-11-25T10:04:11.482Z');

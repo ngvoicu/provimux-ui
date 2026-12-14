@@ -6,7 +6,7 @@ import type {
   ProvimuxVirtualModelsResponse,
 } from './types';
 import { readLogin, readRuleApplied } from './normalize';
-import { isRec, list, num, str, time } from './primitives';
+import { dayOrMonth, isRec, list, num, str, time } from './primitives';
 
 // --- GET /provimux/virtual-models ---------------------------------------------------------------------------
 
@@ -42,7 +42,11 @@ const readOtherModel = (value: unknown): ProvimuxOtherModel | null => {
   if (!isRec(value)) return null;
   const name = str(value.name);
   if (name === null) return null;
-  return { name, accounts: list(value.accounts, readVirtualModelAccount) };
+  return {
+    name,
+    accounts: list(value.accounts, readVirtualModelAccount),
+    release_date: dayOrMonth(value.release_date),
+  };
 };
 
 const readRefusedName = (value: unknown): ProvimuxRefusedName | null => {

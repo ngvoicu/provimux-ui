@@ -31,6 +31,7 @@ import {
   type ModelsView,
   type ViewCounts,
 } from '@/provimux/pages/models/address';
+import type { NameItem } from '@/provimux/pages/models/catalog';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import {
   EMPTY_MODELS_FILTER,
@@ -451,6 +452,52 @@ describe('each name is in exactly one view', () => {
     expect(keysOf(namesByView({ ...input, items: [...input.items, fresh] }).virtual)).toContain(
       'draft-name'
     );
+  });
+
+  test('a model keeps the date it was released, whichever answer its row comes from', () => {
+    const input = rowsInput(true);
+    // The gateway's own list of what is not served states the date.
+    const dated = input.others.map((other) =>
+      other.key === 'gemini-3-flash' ? { ...other, released: '2026-06' } : other
+    );
+    // A model the routes still serve after the switch was written, before every account registered again: its
+    // row is made from the routes' model, which states the date too.
+    const lagging: NameItem = {
+      ...input.items[0],
+      key: 'new-model',
+      name: 'new-model',
+      virtual: false,
+      released: '2026-11-09',
+    };
+    const names = namesByView({ ...input, items: [...input.items, lagging], others: dated });
+    const releasedOf = (key: string) =>
+      names.notServed.find((item) => item.key === key)!.released;
+    expect(releasedOf('gemini-3-flash')).toBe('2026-06');
+    expect(releasedOf('new-model')).toBe('2026-11-09');
+    expect(releasedOf('gpt-6.2-sol')).toBeNull();
+    // Read from each answer: `others` for what is not served, the routes for what is.
+    const answer = answerOf(true);
+    const others = othersOf(
+      { ...answer, others: [{ ...answer.others[0], release_date: '2026-06' }] },
+      new Set(),
+      null
+    );
+    expect(others.map((item) => item.released)).toEqual(['2026-06']);
+    const routes = ownerRoutes();
+    const built = buildNames({
+      draft: startDraft(ownerState()),
+      routes: {
+        ...routes,
+        models: routes.models.map((model) =>
+          model.id === 'gpt-5.5' ? { ...model, release_date: '2026-11-09' } : model
+        ),
+      },
+      lists: ownerLists(),
+      usage: ownerUsage(),
+      nowMs: OWNER_NOW,
+    });
+    expect(built.find((item) => item.key === 'gpt-5.5')!.released).toBe('2026-11-09');
+    expect(built.find((item) => item.key === 'gpt-6-mini')!.released).toBeNull();
   });
 
   test('a virtual model served under an account’s prefix is with the virtual models; a spelling with a level is no row', () => {

@@ -143,6 +143,8 @@ export interface NameItem {
   fresh: boolean;
   /** Requests in the last 30 days; null when not known. */
   requests: number | null;
+  /** When its provider released the model, a day or a month as the gateway states it; null when it states none. */
+  released: string | null;
   /** What clients are told of the model's context and output: providers.dev's values for the entries its routes
    *  name (model-routes), never a login's list. */
   limits: ProvimuxLimits | null;

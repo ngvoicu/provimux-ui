@@ -65,7 +65,13 @@ export function namesByView(input: NamesInput): NamesByView {
   const listed = new Set(notServed.map((other) => other.key));
   for (const item of rest) {
     if (listed.has(item.key) || input.alsoServed.has(item.key)) continue;
-    notServed.push({ key: item.key, name: item.name, requests: item.requests, accounts: [] });
+    notServed.push({
+      key: item.key,
+      name: item.name,
+      requests: item.requests,
+      released: item.released,
+      accounts: [],
+    });
   }
   return {
     virtual,

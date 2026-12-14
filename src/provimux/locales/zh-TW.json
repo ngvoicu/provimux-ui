@@ -1003,6 +1003,7 @@
       "accounts_none": "沒有帳戶提供",
       "accounts_count_other": "{{count}} 個帳戶",
       "requests_other": "30 天內 {{count}} 次請求",
+      "released": "發布於 {{date}}",
       "detail_context": "上下文",
       "detail_output": "輸出",
       "detail_reasoning": "推理等級",
