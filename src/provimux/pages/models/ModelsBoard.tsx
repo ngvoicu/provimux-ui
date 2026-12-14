@@ -28,6 +28,7 @@ import {
   type ModelsFilter,
   type NameView,
 } from './catalogFilter';
+import type { ExclusionsWritten } from '../excluded/exclusionsApi';
 import { ExcludedView, type ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { placeInline } from '../excluded/labels';
 import { accountsAddressToAdd } from '../shared/accountsLink';
@@ -47,7 +48,13 @@ import {
 } from './address';
 import { NameCard } from './NameCard';
 import type { ServeContext } from './ServeHere';
-import { writingIdOf, type ServeLine } from './serveLines';
+import {
+  excludable,
+  rowWritingIdOf,
+  writingIdOf,
+  type ExcludeAllRequest,
+  type ServeLine,
+} from './serveLines';
 import {
   copyKeysOf,
   levelCopiesOf,
@@ -168,6 +175,8 @@ export interface ModelsBoardProps {
   writing?: string | null;
   /** One exclusion written at once (Excluded models' own write), for a learned model a subscription serves. */
   onWriteExclusion?: (request: ExclusionWriteRequest, writing: string) => Promise<boolean>;
+  /** A row's Exclude: the model excluded in every place of the row at once. Without it no row has the button. */
+  onWriteExclusions?: (request: ExcludeAllRequest, writing: string) => Promise<ExclusionsWritten>;
   /** "Serve only virtual models"; absent, or without an answer, where the gateway has none. */
   names?: BoardNames;
   /** The virtual model sheet, open from the start on this request (a test's static render). */
@@ -399,6 +408,25 @@ export function ModelsBoard(props: ModelsBoardProps) {
       );
     },
     [onWriteExclusion, t]
+  );
+  const { onWriteExclusions } = props;
+  /** A row's Exclude: each place of its lines that serves the model, as the change its own switch writes. */
+  const excludeAll = useMemo(
+    () =>
+      onWriteExclusions
+        ? (name: string, lines: readonly ServeLine[]): Promise<ExclusionsWritten> =>
+            onWriteExclusions(
+              {
+                model: name,
+                changes: excludable(lines).map((line) => ({
+                  change: { place: line.place!, rule: line.rule, excluded: true },
+                  place: placeInline(t, line.place!),
+                })),
+              },
+              rowWritingIdOf(name)
+            )
+        : undefined,
+    [onWriteExclusions, t]
   );
   const excludeBlocked =
     props.writing != null
@@ -758,6 +786,8 @@ export function ModelsBoard(props: ModelsBoardProps) {
             busy: serveBusy,
             writing: serveWriting,
             write: writeServe,
+            excludeAll,
+            onlyVirtual,
             onManage,
             holdCard,
             holdOther,
@@ -768,6 +798,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
     [
       allItems,
       entries,
+      excludeAll,
       exclusionState,
       heldCards,
       heldOthers,
@@ -776,6 +807,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       onManage,
       onWriteExclusion,
       offersKnown,
+      onlyVirtual,
       serveBlocked,
       serveBusy,
       serveWriting,

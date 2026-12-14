@@ -9,12 +9,14 @@ import { LostEdits } from '../aliases/LostEdits';
 import { canEdit, isDirty, type PageState } from '../aliases/pageLogic';
 import type { AliasDraft } from '../aliases/types';
 import type { DevinCooling } from '../modelRoutes/useDevinCooling';
+import type { ExclusionsWritten } from '../excluded/exclusionsApi';
 import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
 import type { ModelsView } from './address';
 import type { ModelDetail } from './catalog';
 import type { ModelsFilter } from './catalogFilter';
 import type { Commit } from './commit';
 import { ModelsBoard, type BoardNames } from './ModelsBoard';
+import type { ExcludeAllRequest } from './serveLines';
 import shared from '../shared/Shared.module.scss';
 import styles from './ModelsPage.module.scss';
 
@@ -33,6 +35,7 @@ export interface ModelsBodyProps {
   /** OpenAI-compatible entries have exclusions of their own (a server with self-refreshing key lists). */
   compatibleExclusions?: boolean;
   onWriteExclusion?: (request: ExclusionWriteRequest, writing: string) => Promise<boolean>;
+  onWriteExclusions?: (request: ExcludeAllRequest, writing: string) => Promise<ExclusionsWritten>;
   page: PageState;
   routes: ProvimuxModelRoutesResponse | null;
   /** true: the proxy reports its routes; false: it has no such endpoint; null: not answered yet. */
@@ -174,6 +177,7 @@ export function ModelsBody(props: ModelsBodyProps) {
             dirty={isDirty(page)}
             writing={props.writing ?? null}
             onWriteExclusion={props.onWriteExclusion}
+            onWriteExclusions={props.onWriteExclusions}
             names={props.names}
             settings={props.settings}
             onSettings={props.onSettings}

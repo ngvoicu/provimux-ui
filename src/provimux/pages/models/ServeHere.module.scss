@@ -226,6 +226,11 @@
   }
 }
 
+// A row's Exclude asks for every place at once: above the lines, across the panel.
+.askAll {
+  margin: 2px 0 8px;
+}
+
 .askText {
   display: flex;
   flex: 1 1 280px;
