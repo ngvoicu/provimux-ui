@@ -634,6 +634,14 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 4px 6px;
+
+  // Exclude's place, kept by a row with nothing left to exclude, counts only beside the row's text: every row
+  // then has one width of actions, and the dates one right edge. On a phone the actions have their own line.
+  @include mobile {
+    [data-exclude-slot] {
+      display: none;
+    }
+  }
 }
 
 .make {

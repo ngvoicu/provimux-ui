@@ -155,9 +155,25 @@ export function ServeMark({
 }
 
 /**
+ * The place of a row's Exclude, on a row without the button among rows that have it: the button's width (its own
+ * label, so in every language) and nothing to see, hear or press. Every row of a list then has one width of
+ * actions, and the dates before them one right edge. The row's stylesheet drops the place where the actions do
+ * not end the date's line.
+ */
+export function ExcludePlace() {
+  const { t } = useTranslation();
+  return (
+    <span className={`${page.ghost} ${styles.excludeSlot}`} data-exclude-slot aria-hidden="true">
+      <IconExcluded size={13} />
+      {t('provimux.excluded.composer.submit')}
+    </span>
+  );
+}
+
+/**
  * Exclude, on a provider model's closed row: the model excluded in every place that serves it, in one press
- * (`useRowExclude`). Not drawn where no place of the row can be excluded: a model every place excludes already,
- * or one only accounts this page cannot write to serve.
+ * (`useRowExclude`). Where no place of the row can be excluded (a model every place excludes already, or one only
+ * accounts this page cannot write to serve) there is no button, only its place (`ExcludePlace`).
  */
 export function ExcludeButton({
   name,
@@ -173,7 +189,7 @@ export function ExcludeButton({
 }) {
   const { t } = useTranslation();
   const count = exclude.places.length;
-  if (!count) return null;
+  if (!count) return <ExcludePlace />;
   return (
     <button
       ref={buttonRef}

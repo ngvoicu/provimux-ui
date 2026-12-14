@@ -147,6 +147,11 @@
   }
 }
 
+// Exclude's place on a row with nothing left to exclude: the button's width, and nothing to see or press.
+.excludeSlot {
+  visibility: hidden;
+}
+
 .notes {
   grid-column: 1 / -1;
   display: flex;

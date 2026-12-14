@@ -21,7 +21,7 @@ export interface ExcludeAsk {
 }
 
 export interface RowExclude {
-  /** The places the button writes to. None: the row has no button. */
+  /** The places the button writes to. None: the row has no button, only its place. */
   places: readonly ServeLine[];
   /** Its write runs, until the page has read again. */
   busy: boolean;
@@ -41,7 +41,8 @@ export interface RowExclude {
  * - It asks first only where `excludeAsks` says so; the row then opens on its places with one question above
  *   them, and the focus goes to its answer.
  * - Otherwise it writes at once, and the row is left as it stands: closed stays closed, so excluding one model
- *   after another moves no row. Its "Excluded in N places" mark opens it on the switches that bring it back.
+ *   after another opens nothing under the pointer. Its "Excluded in N places" mark opens it on the switches that
+ *   bring it back.
  * - Either way the row is held in its place, and the focus goes to its chevron: the button waits while its write
  *   runs and is gone once no place is left.
  * - A write that ends early opens the row: its switches show which places were written, and the button stays for

@@ -839,6 +839,9 @@ export function ModelsBoard(props: ModelsBoardProps) {
   // manual collapse survives a search or refresh, but entering another attention view opens it again.
   const rowsOpen = props.rowsOpen === true || ATTENTION_VIEWS.some((view) => view === filter.view);
 
+  // A model under its own name: not a virtual model, nor one served with a virtual model (a copy of it).
+  const isProviderModel = (item: NameItem) =>
+    !item.virtual && !item.fresh && !alsoServed.has(item.key);
   const card = (item: NameItem) => (
     <NameCard
       key={`${rowsOpen ? filter.view : ''}:${item.key}`}
@@ -859,8 +862,16 @@ export function ModelsBoard(props: ModelsBoardProps) {
           : undefined
       }
       excludeBlocked={excludeBlocked}
-      // A model under its own name: not a virtual model, nor one served with a virtual model (a copy of it).
-      serve={!item.virtual && !item.fresh && !alsoServed.has(item.key) ? serve : undefined}
+      providerModel={isProviderModel(item)}
+      serve={isProviderModel(item) ? serve : undefined}
+      // While every model is served a copy stands among the provider models, which have Exclude.
+      excludePlace={
+        !onlyVirtual &&
+        serve?.excludeAll !== undefined &&
+        !item.virtual &&
+        !item.fresh &&
+        alsoServed.has(item.key)
+      }
       onUnkeep={namesState ? unkeep : undefined}
       keepBlocked={
         namesState?.blocked ??
