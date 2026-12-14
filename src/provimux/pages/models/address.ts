@@ -5,16 +5,20 @@ export const MODELS_PATH = '/provimux/models';
 
 /**
  * Where an old page's address leads on the Models page, its filter kept: Aliases (`?store`, `?family`,
- * `?channel`), the old login alias editor (`?provider=<login type>`), and Model routes (`?provider=<id>`).
+ * `?channel`), the old login alias editor (`?provider=<login type>`), and Model routes (`?provider=<id>`). The
+ * two alias pages listed virtual models, so their addresses name that view; Model routes listed every model
+ * served, and lands like any other link.
  */
 export function modelsAddressFor(pathname: string, search: string): string {
   const from = new URLSearchParams(search);
   const to = new URLSearchParams();
   if (pathname === '/auth-files/oauth-model-alias') {
+    to.set('tab', 'virtual');
     const channel = normalizeOAuthProviderKey(from.get('provider') ?? '');
     if (channel) to.set('channel', channel);
     else to.set('store', 'login');
   } else if (pathname === '/provimux/aliases') {
+    to.set('tab', 'virtual');
     for (const key of ['store', 'family', 'channel']) {
       const value = from.get(key)?.trim();
       if (value) to.set(key, value);
@@ -28,13 +32,16 @@ export function modelsAddressFor(pathname: string, search: string): string {
 }
 
 /**
- * The page's three views (`?tab=`): the names the owner set or keeps, every other model an account offers under
- * its own name, and the models accounts never serve.
+ * The page's three views (`?tab=`): every model an account offers under its own name, the names the owner set
+ * or keeps, and the models accounts never serve.
  */
-export type ModelsView = 'virtual' | 'provider' | 'excluded';
+export type ModelsView = 'provider' | 'virtual' | 'excluded';
 
-/** The views in the order of their tabs, which is also the order a link without a view tries them in. */
-export const MODELS_VIEWS: readonly ModelsView[] = ['virtual', 'provider', 'excluded'];
+/**
+ * The views in the order of their tabs. Wherever the page chooses a view by itself it takes the first that
+ * fits: a bare address opens the first one, and a link without a view tries them in this order.
+ */
+export const MODELS_VIEWS: readonly ModelsView[] = ['provider', 'virtual', 'excluded'];
 
 /** How many rows each view lists under the page's search and filters. */
 export type ViewCounts = Record<ModelsView, number>;
@@ -46,13 +53,9 @@ export function explicitViewOf(params: URLSearchParams): ModelsView | null {
 }
 
 /** The address narrows the list: a search, an account or a kind of account, or one of the "Show" views. */
-function narrows(params: URLSearchParams): { narrowed: boolean; fallback: ModelsView } {
+function narrows(params: URLSearchParams): boolean {
   const filter = initialModelsFilter(params);
-  return {
-    narrowed: filter.query !== '' || filter.provider !== 'all' || filter.view !== 'all',
-    // With no match anywhere, a link that names an account, or what a key learned, asks about provider models.
-    fallback: filter.provider !== 'all' || filter.view === 'learned' ? 'provider' : 'virtual',
-  };
+  return filter.query !== '' || filter.provider !== 'all' || filter.view !== 'all';
 }
 
 /**
@@ -60,15 +63,15 @@ function narrows(params: URLSearchParams): { narrowed: boolean; fallback: Models
  * the first one that holds a match, known once the page's reads have answered.
  */
 export const landingWaits = (params: URLSearchParams): boolean =>
-  explicitViewOf(params) === null && narrows(params).narrowed;
+  explicitViewOf(params) === null && narrows(params);
 
 /**
  * The view the page opens on (design models-page.md, the three views):
  * - a `tab` in the address always wins;
- * - a bare address opens Virtual models;
+ * - a bare address opens the first view, Provider models, whatever "Serve only virtual models" says;
  * - any other address (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`, and the
- *   old pages' addresses, which become these) opens the first view that holds a match, Virtual models first. A
- *   key just added has no virtual model yet, so its link opens Provider models; so does "what it learned".
+ *   old Model routes address, which becomes one of these) opens the first view that holds a match, in the
+ *   tabs' order. An account whose every model is behind a virtual model opens Virtual models.
  *
  * `counts` is null until the reads that decide them have answered: the answer is then the view to wait on,
  * which is also where a link with no match anywhere stays.
@@ -76,10 +79,8 @@ export const landingWaits = (params: URLSearchParams): boolean =>
 export function landingView(params: URLSearchParams, counts: ViewCounts | null): ModelsView {
   const explicit = explicitViewOf(params);
   if (explicit) return explicit;
-  const { narrowed, fallback } = narrows(params);
-  if (!narrowed) return 'virtual';
-  if (!counts) return fallback;
-  return MODELS_VIEWS.find((view) => counts[view] > 0) ?? fallback;
+  if (!counts || !narrows(params)) return MODELS_VIEWS[0];
+  return MODELS_VIEWS.find((view) => counts[view] > 0) ?? MODELS_VIEWS[0];
 }
 
 /** Replace all spellings of the filters, including an excluded mark's search, keeping the tab and settings. */
@@ -139,6 +140,12 @@ export function settingsOf(params: URLSearchParams): ModelsSettingsPart | null {
 
 /** Models on Provider models: the System page's "every model your accounts serve" (proposal 4). */
 export const MODELS_PROVIDER_ADDRESS = `${MODELS_PATH}?tab=provider`;
+
+/**
+ * Models on Virtual models: where a link about virtual models leads (a provider form's "N virtual models", a
+ * name Routing found to be one), since a link without a view opens Provider models first.
+ */
+export const MODELS_VIRTUAL_ADDRESS = `${MODELS_PATH}?tab=virtual`;
 
 /** Models, with its settings open on the live model lists. */
 export const MODELS_LISTS_SETTINGS_ADDRESS = `${MODELS_PATH}?settings=lists`;

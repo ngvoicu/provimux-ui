@@ -693,8 +693,8 @@ describe('the view', () => {
     // Nothing excluded matches, a provider model does: the view says so, one press away.
     const gemini = body({ query: 'gemini-3-pro' });
     expect(tabsOf(gemini)).toEqual([
-      ['Virtual models 0', false],
       ['Provider models 2', false],
+      ['Virtual models 0', false],
       ['Excluded 0', true],
     ]);
     expect(panelOf(gemini)).toContain('No excluded model matches the search and filters.');

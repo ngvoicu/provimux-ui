@@ -147,11 +147,19 @@ describe('the verdict for the typed model', () => {
     });
   });
 
-  test('the link leads to Models, searched for the typed model', () => {
+  test('the link leads to Models, searched for the typed model; a virtual model in its own view', () => {
     expect(routingModelsAddress({ kind: 'rule' })).toBe('/provimux/models');
+    // A refused name names no view: the search finds its row wherever it is (Provider models first).
     expect(routingModelsAddress({ kind: 'refused', name: 'team/gpt 5' })).toBe(
       '/provimux/models?q=team%2Fgpt+5'
     );
+    // A virtual model's row is in Virtual models, which a link without a view no longer tries first.
+    expect(
+      routingModelsAddress({ kind: 'virtual', name: 'opus', accounts: 2, copyOf: null })
+    ).toBe('/provimux/models?q=opus&tab=virtual');
+    expect(
+      routingModelsAddress({ kind: 'virtual', name: 'team-a/opus', accounts: 1, copyOf: 'opus' })
+    ).toBe('/provimux/models?q=team-a%2Fopus&tab=virtual');
   });
 });
 

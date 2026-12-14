@@ -81,8 +81,13 @@ export function routingNameVerdict(
   return { kind: 'refused', name };
 }
 
-/** Models, searched for the name when one is typed (its card, or its row under Not served with Keep). */
+/**
+ * Models, searched for the name when one is typed: a virtual model's row in its own view; a refused name
+ * wherever the search finds it (its row under Provider models, with Keep).
+ */
 export function routingModelsAddress(verdict: RoutingNameVerdict): string {
   if (verdict.kind === 'rule') return MODELS_PATH;
-  return `${MODELS_PATH}?${new URLSearchParams({ q: verdict.name }).toString()}`;
+  const params = new URLSearchParams({ q: verdict.name });
+  if (verdict.kind === 'virtual') params.set('tab', 'virtual');
+  return `${MODELS_PATH}?${params.toString()}`;
 }

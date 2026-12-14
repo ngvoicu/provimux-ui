@@ -183,6 +183,8 @@ function renderBody(page: PageState) {
       null,
       createElement(ModelsBody, {
         page,
+        // Virtual models: the names the configuration's alias rows give (a bare address opens Provider models).
+        tab: 'virtual',
         rowsOpen: true,
         routes: null,
         routesKnown: null,

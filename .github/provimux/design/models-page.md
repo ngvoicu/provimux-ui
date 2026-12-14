@@ -7,9 +7,9 @@ long to read, the buttons on every row were too many, and a key just added showe
 
 The page as it is now:
 
-- **Three views** under one header: **Virtual models** (the names the owner set, and the models kept under their
-  own name), **Provider models** (every other model an account offers under its own name) and **Excluded** (the
-  models an account never serves). A bare address opens Virtual models.
+- **Three views** under one header, in this order: **Provider models** (every model an account offers under its
+  own name), **Virtual models** (the names the owner set, and the models kept under their own name) and
+  **Excluded** (the models an account never serves). A bare address opens Provider models.
 - **One line** at the top for the rule "Serve only virtual models", with its switch.
 - **Rows, not cards**: a closed row is one line with at most one button; everything else is in the opened row.
 - **Every change is written when its button is pressed.** There is no page-wide draft and no save bar. What takes
@@ -47,7 +47,7 @@ reads). A row the proxy does not serve under a name gets a line of its own: igno
 ```text
 Models                                            Updated 11:40 PM  [Reload] [Settings] [+ New virtual model]
 [shield] Serve only virtual models  On · 13 served · 71 not served        [2 names refused: Review] (switch)
- Virtual models 13 | Provider models 71 | Excluded 0
+ Provider models 71 | Virtual models 13 | Excluded 0
 [Search names, models, accounts] [Any account v] Show [All v] (one chip, when something needs a look)
  the view: rows
 ```
@@ -62,9 +62,15 @@ lists, and never disagrees with them. Every name of the page is in exactly one o
 
 | View | Lists |
 | --- | --- |
+| **Provider models** | every name that is not a virtual model: **Used in the last 30 days**, then **Other models**, folded until asked for (a search or a filter unfolds it). With the switch on these are the models that are not served, each with Keep (8.4) |
 | **Virtual models** | every name an alias row gives or the kept list holds, most used first; with the switch on, also **Virtual models under a prefix** (8.4) |
-| **Provider models** | every other name: **Used in the last 30 days**, then **Other models**, folded until asked for (a search or a filter unfolds it). With the switch on these are the models that are not served, each with Keep (8.4) |
 | **Excluded** | one row per model or pattern an account never serves (section 6) |
+
+The order is one constant (`MODELS_VIEWS` in `address.ts`), and everything that chooses a view by itself reads
+it: the tabs and their arrow keys (Home is Provider models, End is Excluded), where a link without a view lands
+(2.3), where a filter set from a settings card is shown (`viewHolding`), and the order of the "found in another
+view" buttons of an empty view. Provider models comes first because it is where an install starts: a new install
+has accounts and their models, and no virtual model yet.
 
 A virtual model is in Virtual models whatever the gateway still says of it (a name just made over a model's own
 name is among the answer's `others` until the gateway applies the change), so no name is listed twice.
@@ -97,15 +103,26 @@ Which view a link opens (`landingView` in `address.ts`):
 | Address | Opens |
 | --- | --- |
 | a `tab` in it | that view, always |
-| bare | Virtual models |
-| anything else that narrows the list (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`) | the first view that holds a match, Virtual models first, known once the reads have answered; with no match anywhere, Provider models for a link that names an account or "Learned", else Virtual models |
+| bare | Provider models, whatever "Serve only virtual models" says: with it on, the view lists the models that are not served (8.4) |
+| anything else that narrows the list (`?account=`, `?family=`, `?provider=`, `?channel=`, `?store=`, `?view=`, `?q=`) | the first view that holds a match, in the tabs' order (Provider models, Virtual models, Excluded), known once the reads have answered; with no match anywhere, Provider models |
 | `?settings=lists` | the page with its Settings sheet open on the live model lists |
 | `?tab=excluded&model=<name>` | Excluded, searched for that model; another view pressed from there keeps that search as `?q=<name>`, so a reload shows what the page showed |
 
-A key just added has no virtual model yet, so its link from Accounts opens Provider models; so does "what it
-learned". The old pages' addresses become these (`modelsAddressFor`, `ModelsRedirect.tsx`): `/provimux/aliases`
-(`?family`, `?channel`, `?store`), `/provimux/model-routes` (`?provider`) and `/auth-files/oauth-model-alias`
-(`?provider` as the login type).
+An account's link from Accounts opens Provider models when the account offers a model under its own name (a key
+just added does), and Virtual models when every model of it is behind a virtual model; "what it learned" lands
+the same way.
+
+A link whose subject is virtual models names that view, since a link without one tries Provider models first:
+
+| Link | Address |
+| --- | --- |
+| the "N virtual models" line of an AI Providers form (`aliasesPageFor`) | `?tab=virtual`, with `&family=<family>` when the form has one |
+| the old Aliases page and the old login alias editor (`modelsAddressFor`, `ModelsRedirect.tsx`): `/provimux/aliases` (`?family`, `?channel`, `?store`), `/auth-files/oauth-model-alias` (`?provider` as the login type) | `?tab=virtual`, with their filter |
+| Routing's line for a typed name that is a virtual model (8.9) | `?q=<name>&tab=virtual` |
+
+The old Model routes page (`/provimux/model-routes`, `?provider`) listed every model served: its address keeps its
+filter, names no view, and lands as any other link does. So does Routing's link for a refused name (`?q=<name>`):
+the search finds its row under Provider models, and an empty view names the one that holds it.
 
 ## 3. A name and its row
 
@@ -552,7 +569,8 @@ switch is on, under the model field: with nothing typed, "Serve only virtual mod
 is refused before routing"; for a name that is not served, a warning with **Keep it on Models**, and beside each
 tier line that says the tier serves, "refused before routing"; for a virtual model, a prefixed copy, a spelling
 with a thinking level, or one no account offers, a line that says which. The links open Models searched for the
-typed name. Off, Home, a 404 or no answer yet: nothing on the page changes.
+typed name, on Virtual models when the name is one (2.3). Off, Home, a 404 or no answer yet: nothing on the page
+changes.
 
 Upstream's files take it in two files: `RoutingPage.tsx` (the hook, the line in the model picker, the tier note
 passed down) and `TierLadder.tsx` (an optional `stateNote`). The rest is `src/provimux/routing/` (`nameVerdict.ts`
@@ -605,9 +623,11 @@ adds from the usage, is not counted here (Accounts does not read the usage).
   models."
 - A count of virtual models above zero never reads "none is served": the account then serves through them.
 - The tone is a dot before the sentence: amber and hollow while models are held back, green when all are served.
-- The link names its view (`tab=provider`), so the landing does not depend on what else the filter matches. It
-  lands on the note of 8.4 with **Keep all 48**, each row's Keep, and in an opened row Serve here and Make a
-  virtual model.
+- **See its models** names no view: it opens Provider models when the account offers a model under its own name,
+  else Virtual models (2.3).
+- **Choose which to serve on Models** names its view (`tab=provider`), so the landing does not depend on what
+  else the filter matches. It lands on the note of 8.4 with **Keep all 48**, each row's Keep, and in an opened
+  row Serve here and Make a virtual model.
 - The key-list card under it keeps its own sentence about the list's age and source.
 
 ## 11. Files and tests

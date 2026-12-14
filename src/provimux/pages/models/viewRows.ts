@@ -1,5 +1,5 @@
 /**
- * The rows of the Models page's three views (design models-page.md): Virtual models, Provider models and
+ * The rows of the Models page's three views (design models-page.md): Provider models, Virtual models and
  * Excluded. Every name of the page is in exactly one of the first two; the search, "Served by" and "Show" are
  * the page's, so they narrow all three, and each view's count is the number of rows it lists. One list feeds
  * both a view and its count, so a count never disagrees with its rows; and a view with no match says which

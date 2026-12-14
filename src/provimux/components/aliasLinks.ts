@@ -1,4 +1,5 @@
 import { ALIAS_FAMILIES } from '../pages/aliases/rows';
+import { MODELS_VIRTUAL_ADDRESS } from '../pages/models/address';
 
 /**
  * The Models page's family for a provider form's brand (design 6.2): `openaiCompatibility` is
@@ -10,8 +11,8 @@ export function familyOfBrand(brand: string | undefined): string | null {
   return (ALIAS_FAMILIES as readonly string[]).includes(family) ? family : null;
 }
 
-/** Where the "N virtual models" line leads: the Models page, on the form's family when it is one. */
+/** Where the "N virtual models" line leads: Models' virtual models, of the form's family when it is one. */
 export function aliasesPageFor(brand: string | undefined): string {
   const family = familyOfBrand(brand);
-  return family ? `/provimux/models?family=${family}` : '/provimux/models';
+  return family ? `${MODELS_VIRTUAL_ADDRESS}&family=${family}` : MODELS_VIRTUAL_ADDRESS;
 }

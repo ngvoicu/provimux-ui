@@ -166,7 +166,7 @@ function renderBody(
     routes?: unknown;
     usage?: Record<string, number>;
     held?: AliasDraft | null;
-    /** The view shown; Virtual models (where a bare address lands) when not given. */
+    /** The view shown; Virtual models when not given (most of these tests read its rows). */
     tab?: ModelsView;
     /** The preview or the refused names, open in their sheet (the page opens them from the policy line). */
     policySheet?: 'preview' | 'refused';
@@ -180,7 +180,7 @@ function renderBody(
       null,
       createElement(ModelsBody, {
         page,
-        tab: options.tab,
+        tab: options.tab ?? 'virtual',
         rowsOpen: options.closed !== true,
         routes: options.routes === undefined ? ownerRoutes() : readModelRoutes(options.routes),
         routesKnvirtual: true,
@@ -571,8 +571,8 @@ describe('the switch on the page', () => {
     expect(text).not.toContain('not served');
     expect(text).not.toContain('refused: Review');
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 13', false],
       ['Provider models 28', true],
+      ['Virtual models 13', false],
       ['Excluded 0', false],
     ]);
     // Provider models, all served: cards with their routes, none marked.
@@ -630,8 +630,8 @@ describe('the switch on the page', () => {
     ]);
     expect(refusedHtml).toContain('aria-label="Make gpt-6.1-codex a virtual model"');
     expect(tabsOf(virtualHtml)).toEqual([
-      ['Virtual models 14', true],
       ['Provider models 27', false],
+      ['Virtual models 14', true],
       ['Excluded 0', false],
     ]);
     // Virtual models holds only what is served: no row that is not, and no section of them below.
@@ -691,8 +691,8 @@ describe('the switch on the page', () => {
     expect(text).toContain('On · 15 served · 27 not served');
     // The copy is served, so Virtual models lists it and counts it; Provider models holds what is not.
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 15', true],
       ['Provider models 27', false],
+      ['Virtual models 15', true],
       ['Excluded 0', false],
     ]);
     // The copy is drawn with the served names, in a section of its own after the virtual models (8.4).
@@ -730,7 +730,7 @@ describe('the switch on the page', () => {
     });
     expect(copyKeysOf(unlisted).size).toBe(0);
     expect(
-      tabsOf(renderBody(pageWith(state), boardNames(unlisted), { routes, tab: 'provider' }))[1]
+      tabsOf(renderBody(pageWith(state), boardNames(unlisted), { routes, tab: 'provider' }))[0]
     ).toEqual(['Provider models 28', true]);
     const guessed = renderBody(pageWith(state), boardNames(unlisted), {
       routes,
@@ -1077,7 +1077,7 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     );
     const text = textOf(html);
     expect(text).toContain('Applying your change.');
-    expect(tabsOf(html)[1]).toEqual(['Provider models 28', true]);
+    expect(tabsOf(html)[0]).toEqual(['Provider models 28', true]);
     expect(panelOf(html)).toMatch(/gpt-6\.1-codex Not served/);
     expect(text).not.toContain('13 served');
   });
@@ -1095,8 +1095,8 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
       { routes: routesServing(served), tab: 'provider' }
     );
     expect(tabsOf(pending).map(([tab]) => tab)).toEqual([
-      'Virtual models 13',
       'Provider models 28',
+      'Virtual models 13',
       'Excluded 0',
     ]);
     expect(panelOf(pending)).toMatch(/gpt-6\.1-codex Not served/);
@@ -1109,8 +1109,8 @@ describe('after a write: the gateway says when it serves it (applied)', () => {
     });
     const appliedText = textOf(applied);
     expect(tabsOf(applied).map(([tab]) => tab)).toEqual([
-      'Virtual models 14',
       'Provider models 27',
+      'Virtual models 14',
       'Excluded 0',
     ]);
     expect(panelOf(applied)).not.toContain('gpt-6.1-codex');

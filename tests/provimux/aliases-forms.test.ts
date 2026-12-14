@@ -123,7 +123,8 @@ describe('F-4 the editor', () => {
     expect(aliasInputs.length).toBe(3);
     for (const input of aliasInputs) expect(input).toContain('type="hidden"');
     expect(html).toContain('1 virtual model');
-    expect(html).toContain('href="/provimux/models?family=claude"');
+    // The line is about virtual models: its link names that view, since a link without one opens Provider models.
+    expect(html).toContain('href="/provimux/models?tab=virtual&amp;family=claude"');
     expect(html).toContain('Set virtual models on the Models page');
     expect(html).toMatch(/→<\/span>opus</);
     // A row without an alias, or with its own name, shows no alias text.
@@ -145,7 +146,7 @@ describe('F-4 the editor', () => {
         onRemove: noop,
       })
     );
-    expect(html).toContain('href="#/provimux/models?family=claude"');
+    expect(html).toContain('href="#/provimux/models?tab=virtual&amp;family=claude"');
   });
 
   test("a login's own aliases: the input stays, no line, no alias text", async () => {
@@ -163,9 +164,9 @@ describe('F-4 the editor', () => {
     expect(familyOfBrand('openaiCompatibility')).toBe('openai-compatibility');
     expect(familyOfBrand('vertex')).toBe('vertex');
     expect(familyOfBrand('apikeyFun')).toBeNull();
-    expect(aliasesPageFor('apikeyFun')).toBe('/provimux/models');
+    expect(aliasesPageFor('apikeyFun')).toBe('/provimux/models?tab=virtual');
     expect(aliasesPageFor('openaiCompatibility')).toBe(
-      '/provimux/models?family=openai-compatibility'
+      '/provimux/models?tab=virtual&family=openai-compatibility'
     );
   });
 });

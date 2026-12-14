@@ -13,7 +13,7 @@ import { flushSync } from 'react-dom';
 import i18n from '../../src/i18n/index';
 import { apiClient } from '@/services/api/client';
 import { useNotificationStore } from '@/stores';
-import { MODELS_PATH } from '@/provimux/pages/models/address';
+import { MODELS_PATH, MODELS_VIRTUAL_ADDRESS } from '@/provimux/pages/models/address';
 import { httpError } from '../helpers/aliasesStore';
 import { geminiLoginRow, keyListRow } from './support/keyLists';
 import type { FakeNode } from './support/miniDom';
@@ -363,7 +363,8 @@ describe('forced prefixes on an API key', () => {
       ];
       const answer = ownerFixture('virtual-models') as { only_virtual_models: Doc };
       answer.only_virtual_models.enabled = true;
-      const { dom, proxy, teardown } = await mountModelsPage(MODELS_PATH, {
+      // On Virtual models, where a virtual model's Edit is (a bare address opens Provider models).
+      const { dom, proxy, teardown } = await mountModelsPage(MODELS_VIRTUAL_ADDRESS, {
         config,
         reads: { '/provimux/virtual-models': answer },
       });
@@ -415,7 +416,7 @@ describe.each(SWITCHES)('the settings sheet’s write of $name', (setting) => {
       reads.add(name);
       return ownerFixture(name);
     };
-    const { dom, proxy, teardown } = await mountModelsPage(MODELS_PATH, {
+    const { dom, proxy, teardown } = await mountModelsPage(MODELS_VIRTUAL_ADDRESS, {
       reads: {
         '/provimux/model-routes': track('model-routes'),
         '/provimux/model-lists': track('model-lists'),

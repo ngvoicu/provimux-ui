@@ -38,7 +38,13 @@ import {
   readExclusions,
   type Exclusion,
 } from '../excluded/exclusions';
-import { landingView, landingWaits, type ModelsView, type ViewCounts } from './address';
+import {
+  MODELS_VIEWS,
+  landingView,
+  landingWaits,
+  type ModelsView,
+  type ViewCounts,
+} from './address';
 import { NameCard } from './NameCard';
 import type { ServeContext } from './ServeHere';
 import { writingIdOf, type ServeLine } from './serveLines';
@@ -231,9 +237,9 @@ const ATTENTION_LABELS: Record<AttentionView, { text: string; title?: string }> 
 };
 
 /**
- * The page's three views (models-page.md): Virtual models (the names the owner set or keeps), Provider models
- * (every other model an account offers under its own name; used ones first, the rest folded until asked for or
- * narrowed) and Excluded. One search, "Served by" and "Show" narrow all three, and each tab says how many rows
+ * The page's three views (models-page.md): Provider models (every model an account offers under its own name;
+ * used ones first, the rest folded until asked for or narrowed), Virtual models (the names the owner set or
+ * keeps) and Excluded. One search, "Served by" and "Show" narrow all three, and each tab says how many rows
  * its view lists now; a view the filters leave empty says which other one holds the matches. Above the tabs,
  * "Serve only virtual models" in one line. Everything heavier is a sheet opened from here: a virtual model is
  * made and edited in one, the switch's preview and the refused names are two more, and the settings (with how
@@ -1220,7 +1226,7 @@ export function ModelsBoard(props: ModelsBoardProps) {
       <div
         id={VIEW_PANEL_ID}
         role="tabpanel"
-        aria-labelledby={viewTabId(active ?? 'virtual')}
+        aria-labelledby={viewTabId(active ?? MODELS_VIEWS[0])}
         className={styles.viewPanel}
         data-view={active ?? undefined}
       >
