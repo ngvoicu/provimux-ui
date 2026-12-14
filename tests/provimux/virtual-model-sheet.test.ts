@@ -899,6 +899,8 @@ const boardProps = (
   draft,
   locked: false,
   busy: false,
+  // On Virtual models, where a virtual model's Edit is (a bare address opens Provider models).
+  view: 'virtual',
   routes: ownerRoutes(),
   routesKnown: true,
   routesError: null,

@@ -300,8 +300,8 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     const html = renderPage({ address: address() });
     // The address names no view: the page opens on the one that holds the key's models, never on an empty one.
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 0', false],
       ['Provider models 5', true],
+      ['Virtual models 0', false],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(html)!;
@@ -370,33 +370,36 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     }
   });
 
-  test('a key that answers a virtual model lands on Virtual models; its other models are one tab away, with no "nothing served" line', async () => {
+  test('a key that answers a virtual model and offers another model lands on Provider models; its virtual models are one tab away, with no "nothing served" line', async () => {
     await i18n.changeLanguage('en');
     const claude = modelsAddressOf(keyAccountOf('claude'), true);
     const html = renderPage({ address: claude });
-    const [virtual, provider] = tabsOf(html);
+    // Provider models is tried first: the one model the key offers that is not a virtual model.
+    const [provider, virtual] = tabsOf(html);
+    expect(provider).toEqual(['Provider models 1', true]);
     expect(virtual[0]).toMatch(/^Virtual models [1-9]/);
-    expect(virtual[1]).toBe(true);
-    expect(provider).toEqual(['Provider models 1', false]);
-    expect(panelOf(html)).not.toContain(NO_VIRTUAL);
-    expect(panelOf(html)).not.toContain('Not served');
-    // Its tab pressed: the one model the key offers that is not a virtual model.
-    const rest = renderPage({ address: claude, tab: 'provider' });
-    expect(panelOf(rest)).toContain('claude-sonnet-5-5 Not served');
+    expect(virtual[1]).toBe(false);
+    expect(panelOf(html)).toContain('claude-sonnet-5-5 Not served');
     // The key does serve something, so the line for an account that serves nothing is not drawn.
-    expect(panelOf(rest)).not.toContain('is served yet');
-    expect(panelOf(rest)).not.toContain('Keep all');
-    expect(panelOf(rest)).toContain(
+    expect(panelOf(html)).not.toContain('is served yet');
+    expect(panelOf(html)).not.toContain('Keep all');
+    expect(panelOf(html)).toContain(
       'Your accounts offer these, but tools asking for them are refused.'
     );
+    // A press on Provider models shows the same rows.
+    expect(panelOf(renderPage({ address: claude, tab: 'provider' }))).toBe(panelOf(html));
+    // The other tab pressed: the virtual models the key answers, all served.
+    const own = renderPage({ address: claude, tab: 'virtual' });
+    expect(panelOf(own)).not.toContain(NO_VIRTUAL);
+    expect(panelOf(own)).not.toContain('Not served');
   });
 
   test('a search on top that nothing answers anywhere: the view says so, with the way back', async () => {
     await i18n.changeLanguage('en');
     const html = renderPage({ address: `${address()}&q=no-such-model-anywhere` });
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 0', false],
       ['Provider models 0', true],
+      ['Virtual models 0', false],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(html)!;
@@ -412,8 +415,8 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     // Cooling down asks about routes; a model that is not served has none.
     const html = renderPage({ tab: 'provider', filter: { view: 'cooling' } });
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 1', false],
       ['Provider models 0', true],
+      ['Virtual models 1', false],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(html)!;
@@ -433,8 +436,8 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     expect(viewOf(pending)).toBeNull();
     // A count that is not known yet is not shown.
     expect(tabsOf(pending).map(([tab]) => tab)).toEqual([
-      'Virtual models',
       'Provider models',
+      'Virtual models',
       'Excluded 0',
     ]);
     expect(textOf(pending)).not.toContain(NO_VIRTUAL);
@@ -480,12 +483,21 @@ describe('Accounts’ link to a key’s models, with only virtual models served'
     const answer = answerOn((raw) => {
       raw.virtual_models = [];
     });
-    // A bare address: Virtual models, which says what one is and where the models are.
-    const whole = renderPage({ answer, state });
+    // A bare address: Provider models, every row of it not served.
+    const bare = renderPage({ answer, state });
+    expect(textOf(bare)).not.toContain('No model yet');
+    expect(tabsOf(bare)).toEqual([
+      ['Provider models 28', true],
+      ['Virtual models 0', false],
+      ['Excluded 0', false],
+    ]);
+    expect(panelOf(bare)).toContain('Not served');
+    // Virtual models says what one is and where the models are.
+    const whole = renderPage({ answer, state, tab: 'virtual' });
     expect(textOf(whole)).not.toContain('No model yet');
     expect(tabsOf(whole)).toEqual([
-      ['Virtual models 0', true],
       ['Provider models 28', false],
+      ['Virtual models 0', true],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(whole)!;
@@ -574,8 +586,8 @@ describe('Accounts’ "See what it learned", with only virtual models served', (
     // The learned model is not served, so no route says a key learned it: the key's own list does.
     const html = renderPage({ address: address(), answer: answer(), lists: lists() });
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 0', false],
       ['Provider models 1', true],
+      ['Virtual models 0', false],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(html)!;

@@ -166,6 +166,8 @@ const boardProps = (change: Record<string, unknown> = {}): Record<string, unknow
   draft: startDraft(ownerState()),
   locked: false,
   busy: false,
+  // Virtual models unless a test names another view (a bare address opens Provider models).
+  view: 'virtual',
   routes: ownerRoutes(),
   routesKnown: true,
   routesError: null,

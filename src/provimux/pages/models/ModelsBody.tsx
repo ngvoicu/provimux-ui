@@ -21,7 +21,7 @@ import styles from './ModelsPage.module.scss';
 export interface ModelsBodyProps {
   /**
    * Which of the three views is shown. Not given (or null): the page has not chosen yet, and the body shows the
-   * view its address lands on (`landing`; Virtual models for a bare address), then says so through `onView`.
+   * view its address lands on (`landing`; Provider models for a bare address), then says so through `onView`.
    */
   tab?: ModelsView | null;
   /** The address the page opened with: a link without a view lands on the view that holds its results. */

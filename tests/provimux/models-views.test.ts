@@ -168,11 +168,17 @@ describe('the view an address opens', () => {
     }
   });
 
-  test('a bare address opens Virtual models, whatever the views hold', () => {
-    expect(landingView(params(''), null)).toBe('virtual');
-    expect(landingView(params(''), counts(0, 547, 3))).toBe('virtual');
-    expect(landingView(params(''), counts(14, 547, 3))).toBe('virtual');
+  test('a bare address opens Provider models, whatever the views hold', () => {
+    expect(landingView(params(''), null)).toBe('provider');
+    expect(landingView(params(''), counts(14, 547, 3))).toBe('provider');
+    // With only virtual models served, its rows are the models that are not served; with none at all, it says so.
+    expect(landingView(params(''), counts(14, 0, 3))).toBe('provider');
+    expect(landingView(params(''), counts(0, 0, 0))).toBe('provider');
     expect(landingWaits(params(''))).toBe(false);
+  });
+
+  test('the tabs’ order is the order every choice is made in: Provider models, Virtual models, Excluded', () => {
+    expect(MODELS_VIEWS).toEqual(['provider', 'virtual', 'excluded']);
   });
 
   test('a view named in the address always wins: tab=virtual, provider, excluded', () => {
@@ -197,21 +203,22 @@ describe('the view an address opens', () => {
     expect(initialModelsFilter(mark).query).toBe('claude-opus-4-1');
     // A value that names no view is no view: the address is read as if it had none.
     expect(explicitViewOf(params('tab=names'))).toBeNull();
-    expect(landingView(params('tab=names'), counts(0, 5))).toBe('virtual');
-    expect(landingView(params('tab=names&account=ak-1'), counts(0, 5))).toBe('provider');
+    expect(landingView(params('tab=names'), counts(5, 0))).toBe('provider');
+    expect(landingView(params('tab=names&account=ak-1'), counts(5, 0))).toBe('virtual');
   });
 
-  test('Accounts’ link to a key (?account=): Provider models when it has no virtual model, Virtual models when it has', () => {
+  test('Accounts’ link to a key (?account=): Provider models when it offers one, Virtual models when it only answers virtual models', () => {
     const link = params('account=ak-gemini-1');
     expect(landingWaits(link)).toBe(true);
     // A key just added: no virtual model yet, five provider models.
     expect(landingView(link, counts(0, 5))).toBe('provider');
-    // A key that answers virtual models opens on them; its other models are one tab away.
-    expect(landingView(link, counts(3, 5))).toBe('virtual');
+    // A key that also answers virtual models still opens on its provider models; the others are one tab away.
+    expect(landingView(link, counts(3, 5))).toBe('provider');
+    // Every model it offers is behind a virtual model: that is where its matches are.
     expect(landingView(link, counts(3, 0))).toBe('virtual');
     // Only an exclusion names it: that is where its match is.
     expect(landingView(link, counts(0, 0, 2))).toBe('excluded');
-    // No match anywhere: a link about an account stays on Provider models, which then says so.
+    // No match anywhere: the link stays on Provider models, which then says so.
     expect(landingView(link, counts(0, 0, 0))).toBe('provider');
     // Until the reads answer, the same view is the one waited on.
     expect(landingView(link, null)).toBe('provider');
@@ -222,7 +229,8 @@ describe('the view an address opens', () => {
       const link = params(query);
       expect(landingWaits(link)).toBe(true);
       expect(landingView(link, counts(0, 1))).toBe('provider');
-      expect(landingView(link, counts(2, 1))).toBe('virtual');
+      expect(landingView(link, counts(2, 1))).toBe('provider');
+      expect(landingView(link, counts(2, 0))).toBe('virtual');
       expect(landingView(link, counts(0, 0))).toBe('provider');
       expect(landingView(link, null)).toBe('provider');
     }
@@ -247,47 +255,53 @@ describe('the view an address opens', () => {
       expect({ query, waits: landingWaits(link) }).toEqual({ query, waits: true });
       expect({ query, lands: landingView(link, counts(4, 9, 1)) }).toEqual({
         query,
-        lands: 'virtual',
-      });
-      expect({ query, lands: landingView(link, counts(0, 9, 1)) }).toEqual({
-        query,
         lands: 'provider',
+      });
+      expect({ query, lands: landingView(link, counts(4, 0, 1)) }).toEqual({
+        query,
+        lands: 'virtual',
       });
       expect({ query, lands: landingView(link, counts(0, 0, 1)) }).toEqual({
         query,
         lands: 'excluded',
       });
+      // With no match anywhere, and until the reads answer, every link waits on the first view.
+      expect({ query, lands: landingView(link, counts(0, 0)) }).toEqual({ query, lands: 'provider' });
+      expect({ query, lands: landingView(link, null) }).toEqual({ query, lands: 'provider' });
     }
-    // With no match anywhere: a search stays on Virtual models, a link about accounts on Provider models.
-    expect(landingView(params('q=opus'), counts(0, 0))).toBe('virtual');
-    expect(landingView(params('view=cooling'), counts(0, 0))).toBe('virtual');
-    expect(landingView(params('family=gemini'), counts(0, 0))).toBe('provider');
-    expect(landingView(params('store=login'), counts(0, 0))).toBe('provider');
     // A parameter the page does not read narrows nothing: the address is a bare one.
     expect(landingWaits(params('utm=x'))).toBe(false);
-    expect(landingView(params('utm=x'), counts(0, 5))).toBe('virtual');
+    expect(landingView(params('utm=x'), counts(5, 0))).toBe('provider');
     // An empty search is no search.
     expect(landingWaits(params('q=%20'))).toBe(false);
   });
 
-  test('the old pages’ addresses become these, and land the same way', () => {
-    const cases: Array<[string, string, string]> = [
-      ['/provimux/aliases', '?family=gemini', 'family=gemini'],
-      ['/provimux/aliases', '?store=login&channel=claude', 'store=login&channel=claude'],
-      ['/provimux/model-routes', '?provider=openrouter', 'provider=openrouter'],
-      ['/auth-files/oauth-model-alias', '?provider=claude', 'channel=claude'],
-      ['/auth-files/oauth-model-alias', '', 'store=login'],
+  test('the old pages’ addresses become these: the two alias pages name Virtual models, Model routes lands like any link', () => {
+    // The alias pages listed virtual models: their addresses say so, whatever the views hold.
+    const aliasPages: Array<[string, string, string]> = [
+      ['/provimux/aliases', '?family=gemini', 'tab=virtual&family=gemini'],
+      ['/provimux/aliases', '?store=login&channel=claude', 'tab=virtual&store=login&channel=claude'],
+      ['/provimux/aliases', '', 'tab=virtual'],
+      ['/auth-files/oauth-model-alias', '?provider=claude', 'tab=virtual&channel=claude'],
+      ['/auth-files/oauth-model-alias', '', 'tab=virtual&store=login'],
     ];
-    for (const [path, search, query] of cases) {
+    for (const [path, search, query] of aliasPages) {
       const address = modelsAddressFor(path, search);
       expect(address).toBe(`/provimux/models?${query}`);
       const link = params(address.split('?')[1]);
-      expect(explicitViewOf(link)).toBeNull();
-      expect(landingView(link, counts(2, 6))).toBe('virtual');
-      expect(landingView(link, counts(0, 6))).toBe('provider');
+      expect(explicitViewOf(link)).toBe('virtual');
+      expect(landingWaits(link)).toBe(false);
+      expect(landingView(link, counts(0, 6))).toBe('virtual');
+      expect(landingView(link, null)).toBe('virtual');
     }
-    // An old page opened without a filter is the bare page.
-    expect(modelsAddressFor('/provimux/aliases', '')).toBe('/provimux/models');
+    // Model routes listed every model served: its address names no view, and lands on the first that matches.
+    const routesPage = modelsAddressFor('/provimux/model-routes', '?provider=openrouter');
+    expect(routesPage).toBe('/provimux/models?provider=openrouter');
+    const link = params(routesPage.split('?')[1]);
+    expect(explicitViewOf(link)).toBeNull();
+    expect(landingView(link, counts(2, 6))).toBe('provider');
+    expect(landingView(link, counts(2, 0))).toBe('virtual');
+    // Opened without a filter it is the bare page.
     expect(modelsAddressFor('/provimux/model-routes', '')).toBe('/provimux/models');
   });
 
@@ -677,10 +691,11 @@ describe('what a view says in place of its rows', () => {
         { view: 'excluded', count: 1 },
       ]
     );
+    // In the tabs' order: Provider models before Virtual models.
     expect(viewEmptyState({ ...base, view: 'excluded', shown: counts(3, 6, 0) }).elsewhere).toEqual(
       [
-        { view: 'virtual', count: 3 },
         { view: 'provider', count: 6 },
+        { view: 'virtual', count: 3 },
       ]
     );
     // Nothing anywhere: "no match", and nowhere to go.
@@ -828,8 +843,8 @@ describe('the tabs', () => {
     const html = draw('provider', { virtual: 14, provider: 547, excluded: 3 });
     expect(html).toMatch(/<div[^>]*role="tablist"[^>]*aria-label="What Models shows"/);
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 14', false],
       ['Provider models 547', true],
+      ['Virtual models 14', false],
       ['Excluded 3', false],
     ]);
     const tabs = html.match(/<button[^>]*role="tab"[^>]*>/g)!;
@@ -849,8 +864,8 @@ describe('the tabs', () => {
     expect(html.match(/data-none="true"/g)).toHaveLength(2);
     const reading = draw('virtual', { virtual: null, provider: null, excluded: 3 });
     expect(tabsOf(reading)).toEqual([
-      ['Virtual models', true],
       ['Provider models', false],
+      ['Virtual models', true],
       ['Excluded 3', false],
     ]);
   });
@@ -858,9 +873,14 @@ describe('the tabs', () => {
   test('no view chosen yet (a link still landing): none selected, the first one takes the Tab key', async () => {
     await i18n.changeLanguage('en');
     const html = draw(null, { virtual: null, provider: null, excluded: 0 });
-    expect(tabsOf(html).map(([, shown]) => shown)).toEqual([false, false, false]);
+    expect(tabsOf(html)).toEqual([
+      ['Provider models', false],
+      ['Virtual models', false],
+      ['Excluded 0', false],
+    ]);
     expect(html.match(/tabindex="0"/g)).toHaveLength(1);
     expect(html.match(/<button[^>]*role="tab"[^>]*>/)![0]).toContain('tabindex="0"');
+    expect(html.match(/<button[^>]*role="tab"[^>]*>/)![0]).toContain(`id="${viewTabId('provider')}"`);
   });
 });
 
@@ -1007,33 +1027,34 @@ describe('pressed through', () => {
     return { dom, told, writes, tabs, tab, panel, search, inPanel };
   }
 
-  test('a bare address: Virtual models; the tabs switch the one panel, and the search counts in every tab as it is typed', async () => {
+  test('a bare address: Provider models; the tabs switch the one panel, and the search counts in every tab as it is typed', async () => {
     await i18n.changeLanguage('en');
     const page = stage({ address: '', on: false });
     try {
-      // Landed once, on Virtual models; nothing else was told.
-      expect(page.told).toEqual([['virtual', 'landing']]);
+      // Landed once, on Provider models, the first tab; nothing else was told.
+      expect(page.told).toEqual([['provider', 'landing']]);
       expect(page.tabs()).toEqual([
-        ['Virtual models 13', true],
-        ['Provider models 28', false],
+        ['Provider models 28', true],
+        ['Virtual models 13', false],
         ['Excluded 0', false],
       ]);
-      expect(page.panel().getAttribute('aria-labelledby')).toBe(viewTabId('virtual'));
-      expect(page.panel().textContent).toContain('claude-opus-5-5');
-      expect(page.panel().textContent).not.toContain('gemini-2.5-pro');
-
-      await page.dom.click(page.tab('Provider models'));
-      expect(page.told.at(-1)).toEqual(['provider', 'user']);
-      expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
       expect(page.panel().getAttribute('aria-labelledby')).toBe(viewTabId('provider'));
       expect(page.panel().textContent).toContain('Used in the last 30 days');
       expect(page.panel().textContent).not.toContain('Virtual model');
 
+      await page.dom.click(page.tab('Virtual models'));
+      expect(page.told.at(-1)).toEqual(['virtual', 'user']);
+      expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
+      expect(page.panel().getAttribute('aria-labelledby')).toBe(viewTabId('virtual'));
+      expect(page.panel().textContent).toContain('claude-opus-5-5');
+      expect(page.panel().textContent).not.toContain('gemini-2.5-pro');
+
       // Typed: every tab's count follows, whichever view is shown.
+      await page.dom.click(page.tab('Provider models'));
       await page.dom.type(page.search(), 'gemini');
       expect(page.tabs()).toEqual([
-        ['Virtual models 0', false],
         ['Provider models 6', true],
+        ['Virtual models 0', false],
         ['Excluded 0', false],
       ]);
       expect(page.dom.props(page.search()).value).toBe('gemini');
@@ -1046,7 +1067,7 @@ describe('pressed through', () => {
       );
       await page.dom.click(page.inPanel('Show the 6 provider models that match'));
       expect(page.told.at(-1)).toEqual(['provider', 'user']);
-      expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
+      expect(page.tabs().map(([, shown]) => shown)).toEqual([true, false, false]);
       // The search is the page's: it is still there, in the one box.
       expect(page.dom.props(page.search()).value).toBe('gemini');
 
@@ -1074,9 +1095,28 @@ describe('pressed through', () => {
     }
   });
 
+  test('a bare address while only virtual models are served still opens Provider models: the models that are not served', async () => {
+    await i18n.changeLanguage('en');
+    const page = stage({ address: '', on: true });
+    try {
+      // One fixed rule, whatever the switch says: no read is waited on to choose the view.
+      expect(page.told).toEqual([['provider', 'landing']]);
+      expect(page.tabs().map(([name, shown]) => [name.replace(/ \d+$/, ''), shown])).toEqual([
+        ['Provider models', true],
+        ['Virtual models', false],
+        ['Excluded', false],
+      ]);
+      expect(page.panel().getAttribute('aria-labelledby')).toBe(viewTabId('provider'));
+      expect(page.panel().textContent).toContain('Not served');
+      expect(page.panel().textContent).toContain('Keep');
+    } finally {
+      page.dom.teardown();
+    }
+  });
+
   test('the arrow keys move between the tabs; Home and End go to the first and the last', async () => {
     await i18n.changeLanguage('en');
-    const page = stage({ address: 'tab=virtual', on: false });
+    const page = stage({ address: 'tab=provider', on: false });
     try {
       // The address names the view: nothing to land on.
       expect(page.told).toEqual([]);
@@ -1089,18 +1129,20 @@ describe('pressed through', () => {
           })
         );
       const shown = () => page.tabs().findIndex(([, selected]) => selected);
+      const named = () => page.tabs().find(([, selected]) => selected)?.[0].replace(/ \d+$/, '');
+      expect([shown(), named()]).toEqual([0, 'Provider models']);
       await press('ArrowRight');
-      expect(shown()).toBe(1);
+      expect([shown(), named()]).toEqual([1, 'Virtual models']);
       await press('ArrowRight');
-      expect(shown()).toBe(2);
+      expect([shown(), named()]).toEqual([2, 'Excluded']);
       await press('ArrowRight');
       expect(shown()).toBe(0);
       await press('ArrowLeft');
       expect(shown()).toBe(2);
       await press('Home');
-      expect(shown()).toBe(0);
+      expect([shown(), named()]).toEqual([0, 'Provider models']);
       await press('End');
-      expect(shown()).toBe(2);
+      expect([shown(), named()]).toEqual([2, 'Excluded']);
       // Any other key is the page's own.
       await press('a');
       expect(shown()).toBe(2);
@@ -1123,8 +1165,8 @@ describe('pressed through', () => {
     try {
       expect(page.told).toEqual([['provider', 'landing']]);
       expect(page.tabs()).toEqual([
-        ['Virtual models 0', false],
         ['Provider models 5', true],
+        ['Virtual models 0', false],
         ['Excluded 0', false],
       ]);
       expect(page.panel().textContent).toContain('None of the 5 models listed here is served yet');
@@ -1163,7 +1205,7 @@ describe('pressed through', () => {
         )
       );
       expect(page.told.at(-1)).toEqual(['provider', 'user']);
-      expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
+      expect(page.tabs().map(([, shown]) => shown)).toEqual([true, false, false]);
     } finally {
       page.dom.teardown();
     }
@@ -1178,7 +1220,7 @@ describe('pressed through', () => {
       const dialog = page.dom.findAll((node) => node.getAttribute('role') === 'dialog').at(-1)!;
       expect(dialog.textContent).toContain('New virtual model');
       // A provider model's own "Make a virtual model" opens the same sheet, with its model ticked.
-      expect(page.tabs().map(([, shown]) => shown)).toEqual([false, true, false]);
+      expect(page.tabs().map(([, shown]) => shown)).toEqual([true, false, false]);
     } finally {
       page.dom.teardown();
     }

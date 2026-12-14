@@ -783,23 +783,23 @@ describe('the filter', () => {
 });
 
 describe('addresses and the menu', () => {
-  test('the old pages lead to Models with their filter', () => {
+  test('the old pages lead to Models with their filter; the alias pages to its virtual models', () => {
     expect(modelsAddressFor('/provimux/aliases', '?family=claude&view=x')).toBe(
-      '/provimux/models?family=claude'
+      '/provimux/models?tab=virtual&family=claude'
     );
     expect(modelsAddressFor('/provimux/model-routes', '?provider=openrouter')).toBe(
       '/provimux/models?provider=openrouter'
     );
     expect(modelsAddressFor('/auth-files/oauth-model-alias', '?provider=claude')).toBe(
-      '/provimux/models?channel=claude'
+      '/provimux/models?tab=virtual&channel=claude'
     );
     expect(modelsAddressFor('/auth-files/oauth-model-alias', '')).toBe(
-      '/provimux/models?store=login'
+      '/provimux/models?tab=virtual&store=login'
     );
     // The Auth Files tile and the exclusions page's switch still arrive there.
     const tile = buildModelRulesPath('alias', 'claude');
     expect(modelsAddressFor(tile.split('?')[0], tile.slice(tile.indexOf('?')))).toBe(
-      '/provimux/models?channel=claude'
+      '/provimux/models?tab=virtual&channel=claude'
     );
   });
 
@@ -850,8 +850,11 @@ function renderBody(
   options: {
     routesKnown?: boolean | null;
     filter?: ModelsFilter;
-    /** The view shown; Virtual models (where a bare address lands) when not given. */
-    tab?: ModelsView;
+    /**
+     * The view shown; Virtual models when not given (most of these tests read its rows). `null`: no view is
+     * named, as with a bare address.
+     */
+    tab?: ModelsView | null;
     usage?: Record<string, number> | null;
     /** The page's settings, open in their sheet (the header's "Settings", or `?settings=lists`). */
     settings?: boolean;
@@ -866,7 +869,7 @@ function renderBody(
       null,
       createElement(ModelsBody, {
         page,
-        tab: options.tab,
+        tab: options.tab === undefined ? 'virtual' : options.tab,
         settings: options.settings,
         rowsOpen: options.closed !== true,
         routes: known ? ownerRoutes() : null,
@@ -891,14 +894,22 @@ const pageWith = (state: AliasState): PageState =>
   pageStep(INITIAL_PAGE, { type: 'read-answered', state });
 
 describe('the page', () => {
-  test('three views behind one bar, virtual models first; the settings and the order note are in their sheet', async () => {
+  test('three views behind one bar, provider models first; the settings and the order note are in their sheet', async () => {
     await i18n.changeLanguage('en');
+    // A bare address shows Provider models, the first tab; each tab says how many rows its view lists.
+    const bare = renderBody(pageWith(ownerState()), { tab: null });
+    expect(tabsOf(bare)).toEqual([
+      ['Provider models 28', true],
+      ['Virtual models 13', false],
+      ['Excluded 0', false],
+    ]);
+    expect(panelOf(bare)).toContain('gemini-2.5-pro');
+    expect(panelOf(bare)).not.toContain('Virtual model ');
     const html = renderBody(pageWith(ownerState()));
     const text = textOf(html);
-    // A bare address shows Virtual models; each tab says how many rows its view lists.
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 13', true],
       ['Provider models 28', false],
+      ['Virtual models 13', true],
       ['Excluded 0', false],
     ]);
     // Only the owner's virtual models: no provider model, and no list of what is not served.
@@ -932,7 +943,7 @@ describe('the page', () => {
   test('provider models: the ones used in 30 days, then the others folded with their count', async () => {
     await i18n.changeLanguage('en');
     const html = renderBody(pageWith(ownerState()), { tab: 'provider', usage: ownerUsage() });
-    expect(tabsOf(html).map(([, shown]) => shown)).toEqual([false, true, false]);
+    expect(tabsOf(html).map(([, shown]) => shown)).toEqual([true, false, false]);
     const panel = panelOf(html)!;
     expect(panel).toContain('Used in the last 30 days 5');
     expect(panel).toContain('Other models 23');
@@ -955,8 +966,8 @@ describe('the page', () => {
       usage: ownerUsage(),
     });
     expect(tabsOf(html)).toEqual([
-      ['Virtual models 0', false],
       ['Provider models 6', true],
+      ['Virtual models 0', false],
       ['Excluded 0', false],
     ]);
     const panel = panelOf(html)!;
