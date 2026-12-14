@@ -11,7 +11,8 @@ The page as it is now:
   own name), **Virtual models** (the names the owner set, and the models kept under their own name) and
   **Excluded** (the models an account never serves). A bare address opens Provider models.
 - **One line** at the top for the rule "Serve only virtual models", with its switch.
-- **Rows, not cards**: a closed row is one line with at most one button; everything else is in the opened row.
+- **Rows, not cards**: a closed row is one line with only the buttons that act on the whole row (one or two);
+  everything else is in the opened row.
 - **Every change is written when its button is pressed.** There is no page-wide draft and no save bar. What takes
   more than a press (making or editing a virtual model, the preview of the switch, the refused names, the
   settings) is in a sheet that slides in from the side.
@@ -141,11 +142,13 @@ screen at once at 1440 by 1000:
   account offers says so in their place;
 - how many accounts, only when more than one (one account is said by its own label), and the requests in 30 days;
 - on a provider model, **when it was released** (below);
-- **one action**: **Edit** on a virtual model; **Make a virtual model** on a provider model that is served;
-  **Keep** on one that is not (section 8.4).
+- **what acts on the whole row**: **Edit** on a virtual model. On a provider model, **Exclude** (section 6.5) and then
+  **Make a virtual model** while it is served, or **Keep** while it is not (section 8.4).
 
-"At most one button" counts the buttons that act. The chevron and "Excluded in 2 places" open the row and are
-disclosures; the tests count buttons without `aria-expanded`.
+A closed row used to have one button at most. A provider model now has two, because excluding a model its accounts
+offer is as common as making a virtual model with it, and it took opening the row and one switch per account. What
+acts on one account or one detail still waits in the opened row. The chevron and "Excluded in 2 places" open the row
+and are disclosures; the tests tell them from the buttons that act by `aria-expanded`.
 
 **When a provider model was released** (`Released.tsx`, one component for both kinds of row):
 
@@ -211,11 +214,11 @@ list", "a default"). A login's list reads "Claude's model list, 2 hours ago", "b
 
 ### 3.4 While the page cannot write
 
-While a read or a write runs, or the read has no version tag, the list is marked busy (`aria-busy`,
-`data-locked`) and **each control that writes is disabled by itself**: Edit, Keep, Make a virtual model, the Serve
-here switches, the priority controls. Before, one `fieldset disabled` wrapped the list, which also disabled the
-chevrons and the links: the rows could not be read while a 30-second read ran. Chevrons, "Excluded in N places" and
-the links to Accounts stay live. A test walks every button of a locked page and allows only those.
+While a read or a write runs, or the read has no version tag, the list is marked busy (`aria-busy`, `data-locked`) and
+**each control that writes is disabled by itself**: Edit, Keep, Exclude, Make a virtual model, the Serve here
+switches, the priority controls. Before, one `fieldset disabled` wrapped the list, which also disabled the chevrons
+and the links: the rows could not be read while a 30-second read ran. Chevrons, "Excluded in N places" and the links
+to Accounts stay live. A test walks every button of a locked page and allows only those.
 
 ## 4. The virtual model sheet
 
@@ -350,9 +353,10 @@ order per name would need a change in the proxy.
 
 ## 6. Excluded models, and Serve here
 
-A model an account never serves is excluded in two places of the page, by the same rules and the same request:
-the third view, **Excluded** (`src/provimux/pages/excluded/`), lists every rule with its place; and an opened row
-of a provider model has a switch per account (6.4), which is where most exclusions now start.
+A model an account never serves is excluded in three places of the page, by the same rules and the same requests: the
+third view, **Excluded** (`src/provimux/pages/excluded/`), lists every rule with its place; an opened row of a
+provider model has a switch per account (6.4); and the row itself has **Exclude**, which turns every one of those
+switches off at once (6.5) and is where most exclusions now start.
 
 ### 6.1 What is excluded where
 
@@ -389,8 +393,9 @@ excluded from its own row (6.4); the form is for patterns and for models no acco
 
 ### 6.3 Writes
 
-Each change is written at once, one request, from the page's read and with `If-Match` set to its tag (`writes.ts`,
-`exclusionsApi.ts`); the page then reads again, whatever the answer.
+Each change is written at once, one request, from the page's read and with `If-Match` set to its tag (`planExclusion`
+in `writes.ts`, `exclusionsApi.write`); the page then reads again, whatever the answer. A row's Exclude is several
+changes at once and has its own write (6.5); a switch and the Excluded view keep this one.
 
 | Change | Request | Body |
 | --- | --- | --- |
@@ -435,6 +440,54 @@ model's name again.
 - A closed row with an excluded place carries "Excluded in N places": pressing it opens the row in place.
 
 The paid-overlap box's "Exclude it on the key" is the same write.
+
+### 6.5 A row's Exclude
+
+**Exclude**, beside the name of a provider model (`ExcludeButton` in `ServeHere.tsx`, `useRowExclude.ts`), excludes
+the model in every place of its row at once: what turning each Serve here switch off one by one does. It is on the
+rows of **Provider models** with the rule of section 8 off and on, where it stands before Keep.
+
+- **The places** are the row's lines that serve the model now and can be excluded (`excludable` in `serveLines.ts`). A
+  place that excludes it already, one a pattern takes it out of, one that cannot be switched and one the row only
+  remembers are left as they are. With no such place the row has no button: a model excluded everywhere, a virtual
+  model (Edit takes its models out), a sheet's row.
+- **It asks first only for what the owner may rely on** (`excludeAsks`): a virtual model that loses an account with it
+  (a login type is among the places), always; and, while every model is served, a model tools asked for in the page's
+  30 days. Then the row opens on one question above its switches, not a dialog: "Exclude claude-sonnet-5-5 in 2
+  places?", the places by name, the requests, "After this no account serves it under this name: a request for it gets
+  an error" where that is so, the virtual models that lose it, and those a key keeps answering; **Exclude in 2
+  places** and **Cancel**. The focus goes to the first, and back to Exclude on Cancel; Exclude pressed again, or the
+  row closed, takes the question back. While the rule of section 8 is on, the name is refused already, so its use and
+  "no account serves it" are not said and only a virtual model's loss asks.
+- **Otherwise one press writes**: a model no tool asked for, one whose use is not known, and with the rule on one that
+  no virtual model loses. A virtual model a key keeps answering loses nothing, so that alone does not ask.
+- **The row stays** where it is (held as a switch holds it, 6.4) and as it stands: a closed row stays closed, so
+  excluding one model after another opens nothing under the pointer. It carries "Excluded in N places", the mark that
+  opens it on its places, each switch off and live, to serve the model there again. A row that is open already (its
+  question opened it, or the owner did) stays open and shows its switches going off. The focus goes to the row's
+  chevron, because the button waits and then is gone. While the write runs the button is busy and, in an open row, its
+  places' switches wait, off already.
+- **A closed row keeps its height** wherever its text fills the same lines. On a phone a "Not served" row's actions
+  keep their own line with Keep alone, as they had it with Exclude beside it (`data-actions-line`). The text itself
+  changes: the mark is wider than "Not served", and one sentence stands where the accounts stood. So a row whose
+  accounts filled several lines gets shorter, and one whose text the wider mark wraps gets a line taller.
+- **The write** (`planExclusions`, `exclusionsApi.writeAll`) is one request per part of the file: `PUT
+  /config/oauth/excluded-models` once for every login type among the places, then `PUT /config/api-keys/<family>` once
+  per family, each family's keys in one body. Two keys of a family in one body leave what their two switches pressed
+  in turn leave. Every request is conditional: the first on the tag of the page's read, each next one on the tag the
+  one before it answered, as the virtual model sheet's save chains its own (4.2). Nothing is read in between, and an
+  answer without a tag ends the chain: no request is ever sent without `If-Match`. Everything is planned before the
+  first request, so a place the read no longer holds sends nothing.
+- **A chain that ends early** (the file changed elsewhere, a refusal, no answer) leaves some of the places excluded
+  and the others untouched, never anything else, and nothing is undone: an exclusion that landed is what was asked
+  for. The page reads again and says how many places of how many ("claude-sonnet-5-5 is now excluded in 1 of 2 places.
+  The configuration changed elsewhere before the rest was written. The page has read it again: press Exclude once more
+  for the places that are left."). A refusal or an error says the same count and ends with the gateway's own words.
+  This is the one time a write opens a closed row: its switches show which places were written, and Exclude stays on
+  it for the rest. With nothing written the row is left as it was, and the notice is a switch's ("…so nothing was
+  written").
+- **What it says when done** counts places, never requests (`excludeNotice.ts`): one place reads as its switch would
+  ("is now excluded for every Claude subscription"), several as "is now excluded in 2 places".
 
 ## 7. The System page's models card, and the catalog update
 
@@ -522,10 +575,10 @@ and its Keep without opening anything, since the sheet is read once, top to bott
   of a virtual model (`team-a/opus`, the answer's `copies`), served as that one is, and not counted as a name the
   owner set.
 - **Provider models** lists what is not served: each row with the mark "Not served", its requests, who offers it, when
-  it was released (3.1) and **Keep**; used ones first, the rest folded. Opened, a row has Serve here and **Make a
-  virtual model**. The search and Served by narrow them through the accounts that offer them, and "Learned" through
-  the model lists' key rows (`notServedFilter.ts`): a model that is not served has no route to carry those. The other
-  narrowing views ask about routes, and list none of them.
+  it was released (3.1), **Exclude** (6.5) and **Keep**; used ones first, the rest folded. Opened, a row has Serve
+  here and **Make a virtual model**. The search and Served by narrow them through the accounts that offer them, and
+  "Learned" through the model lists' key rows (`notServedFilter.ts`): a model that is not served has no route to carry
+  those. The other narrowing views ask about routes, and list none of them.
 - Under an account filter with no virtual model of that account, a note stands above the rows: "None of the 48
   models listed here is served yet", why, and **Keep all 48** in one request (`nothingServedYet`). This is where a
   key just added lands from Accounts (section 10).
@@ -659,7 +712,7 @@ adds from the usage, is not counted here (Accounts does not read the usage).
 | `address.ts`, `viewRows.ts`, `ViewTabs.tsx`, `ViewEmpty.tsx`, `showViews.ts`, `notServedFilter.ts` | the views, their counts, the landing rule, the empty states, Show and its chip |
 | `NameCard.tsx`, `NameCardParts.tsx`, `NameLine.tsx`, `NameLineParts.tsx`, `rowGroups.ts`, `Released.tsx` | a row, closed and opened; when a provider model was released |
 | `VirtualModelSheet.tsx`, `VirtualModelSheetParts.tsx`, `sheetForm.ts`, `commit.ts`, `catalogEdits.ts` | the sheet, its one write, what can go under a name |
-| `ServeHere.tsx`, `serveLines.ts` | Serve here |
+| `ServeHere.tsx`, `serveLines.ts`, `useRowExclude.ts`, `excludeNotice.ts` | Serve here; a row's Exclude, its question and what the page says after it |
 | `OnlyVirtualModels.tsx`, `policyState.ts`, `OnlyVirtualModelsPreview.tsx`, `OnlyVirtualModelsNotServed.tsx`, `OnlyVirtualModelsRows.tsx`, `onlyVirtualModelsSetting.ts`, `onlyVirtualModelsAnswer.ts`, `onlyVirtualModelsApi.ts`, `ruleApplied.ts` | the policy line, the preview and refused sheets, the rows of what is not served, the setting, the answer, the write, the wait |
 | `ModelsSettingsSheet.tsx`, `ModelsSettings.tsx` | the settings sheet |
 | `catalog.ts`, `catalogBuild.ts`, `catalogLines.ts`, `catalogFilter.ts`, `catalogReads.ts`, `labels.ts` | the names and their lines, the order, the filter, the reads, the words |
@@ -671,9 +724,9 @@ Tests, in `tests/provimux/`, on the fixtures of `fixtures/models/` (`owner-*.jso
 | --- | --- |
 | `models-page.test.ts`, `aliases-page.test.ts` | the list, the order, the words, the locale rules of all seven languages |
 | `models-views.test.ts`, `models-not-served-filter.test.ts` | the three views, their counts, the landing of every address, the empty states |
-| `models-rows.test.ts` | a closed row has one action in every view and state; the marks it carries; when a provider model was released, as a day or a month, with the switch off and on; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
+| `models-rows.test.ts` | a closed row has only the buttons of its kind in every view and state; the marks it carries; when a provider model was released, as a day or a month, with the switch off and on; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
 | `virtual-model-sheet.test.ts`, `models-commit.test.ts`, `key-model-picking.test.ts`, `key-lists.test.ts` | the sheet, its write and its results, the gate of 4.4 |
-| `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; the exclusions and their writes |
+| `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; a row's Exclude: its places, when it asks, pressed through on one place and on two parts, the row left closed and none opened, a held row keeping its actions' line, a chain that ends early opening it, and with the rule on; the exclusions and their writes, the one request and the chain of several |
 | `models-policy.test.ts`, `only-virtual-models.test.ts` | the policy line in every state, the preview, the refused sheet, the wait, exact names |
 | `account-serves.test.ts` | Accounts' counts equal Models' for every account, on and off; a new key; the sentences; no answer; the link |
 | `routing-names.test.ts`, `system-models.test.ts` | the Routing lines; the System card |

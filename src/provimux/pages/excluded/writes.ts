@@ -47,6 +47,11 @@ export interface PlannedExclusionWrite {
   body: unknown;
 }
 
+/** One request of several changes: a part of the file, with every change of that part in its one body. */
+export interface PlannedExclusionsWrite extends PlannedExclusionWrite {
+  changes: ExclusionChange[];
+}
+
 /** A stored list with one rule added (at the end) or taken out (every spelling of it); the rest untouched. */
 export function listWithRule(list: readonly unknown[], rule: string, excluded: boolean): unknown[] {
   const key = ruleKey(rule);
@@ -164,4 +169,55 @@ export function planExclusion(document: unknown, change: ExclusionChange): Plann
     path: ALIAS_PATHS.family(family),
     body: familyWithKeyRule(document, place.entry, rule, change.excluded),
   };
+}
+
+/** The read with one part replaced by a planned body: what the next change of that part starts from. */
+function withPart(document: unknown, place: Place, body: unknown): unknown {
+  const read = isRecord(document) ? document : {};
+  if (place.kind === 'logins') {
+    const oauth = isRecord(read.oauth) ? read.oauth : {};
+    return { ...read, oauth: { ...oauth, [LOGINS_EXCLUDED_KEY]: body } };
+  }
+  const families = isRecord(read['api-keys']) ? read['api-keys'] : {};
+  return { ...read, 'api-keys': { ...families, [place.entry.family]: body } };
+}
+
+/** Where a key is in its family's list: a connection, then its key (an OpenAI-compatible entry has none). */
+const positionOf = (place: Place): [number, number] =>
+  place.kind === 'key' ? [place.entry.groupIndex, place.entry.keyIndex ?? -1] : [0, 0];
+
+/**
+ * Several changes as the requests they are: one per part of the file (the logins' map, then each key family in the
+ * order the changes name them), every change of a part in that part's one body. A body is what the part's switches
+ * pressed in turn would leave: each change starts from the part as the one before left it, which neither adds nor
+ * removes a connection or a key, so the positions of the page's read hold. A family's changes are applied in the
+ * file's order, so the result does not depend on the order they are given in: of two keys that share their
+ * connection's list, the first gets a list of its own and the last one left changes the shared one. Everything is
+ * planned from the page's one read before anything is sent, and a change that cannot be planned throws.
+ */
+export function planExclusions(
+  document: unknown,
+  changes: readonly ExclusionChange[]
+): PlannedExclusionsWrite[] {
+  const parts = new Map<string, ExclusionChange[]>();
+  const logins = changes.filter((change) => change.place.kind === 'logins');
+  const keys = changes.filter((change) => change.place.kind === 'key');
+  for (const change of [...logins, ...keys]) {
+    const path = planExclusion(document, change).path;
+    parts.set(path, [...(parts.get(path) ?? []), change]);
+  }
+  return [...parts].map(([path, part]) => {
+    const ordered = [...part].sort((a, b) => {
+      const [groupA, keyA] = positionOf(a.place);
+      const [groupB, keyB] = positionOf(b.place);
+      return groupA - groupB || keyA - keyB;
+    });
+    let folded = document;
+    let body: unknown;
+    for (const change of ordered) {
+      body = planExclusion(folded, change).body;
+      folded = withPart(folded, change.place, body);
+    }
+    return { path, body, changes: ordered };
+  });
 }

@@ -558,9 +558,9 @@
     border-top: 0;
   }
 
-  // A phone, and a row with two actions: they take their own line, so the name keeps the row's width.
+  // A phone, and a row whose actions take their own line: the name keeps the row's width.
   @include mobile {
-    &[data-two-actions] {
+    &[data-actions-line] {
       grid-template-columns: minmax(0, 1fr);
 
       > .rowActions {
@@ -627,7 +627,7 @@
   min-width: 64px;
 }
 
-// "Make a virtual model" beside Keep, where a row offers both.
+// A row's actions together: Exclude, or "Make a virtual model", beside Keep.
 .rowActions {
   display: inline-flex;
   align-items: center;

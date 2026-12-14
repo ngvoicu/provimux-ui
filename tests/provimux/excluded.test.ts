@@ -37,13 +37,20 @@ import {
   type LoginsPlace,
   type Place,
 } from '@/provimux/pages/excluded/exclusions';
-import { ExclusionRequestError, exclusionsApi } from '@/provimux/pages/excluded/exclusionsApi';
+import {
+  ExclusionRequestError,
+  exclusionsApi,
+  writtenOf,
+} from '@/provimux/pages/excluded/exclusionsApi';
 import { ExcludedView } from '@/provimux/pages/excluded/ExcludedView';
 import {
   EXCLUDED_LOGINS_PATH,
   ExclusionWriteError,
   planExclusion,
+  planExclusions,
+  type ExclusionChange,
 } from '@/provimux/pages/excluded/writes';
+import { apiClient } from '@/services/api/client';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
 import {
   OWNER_NOW,
@@ -481,6 +488,110 @@ describe('the writes: one request each, the original pages’ own, with If-Match
     expect((failed as Error).message).toContain('excluded-models must be a list');
   });
 
+  test('several changes are one request per part: the logins’ map first, then each key family, each part’s changes in one body', () => {
+    const state = stateOf(config());
+    const at = (id: string, rule: string): ExclusionChange => ({
+      place: place(state, id),
+      rule,
+      excluded: true,
+    });
+    // Given in a row's order, which is not the file's: a key, a login type, a key of another family, a login type.
+    const changes = [
+      at('claude/1/0', 'claude-haiku-5-5'),
+      at('logins:codex', 'gpt-6-mini'),
+      at('gemini/0/0', 'gemini-3-flash'),
+      at('logins:antigravity', 'gemini-3-pro'),
+    ];
+    const writes = planExclusions(state.document, changes);
+    expect(
+      writes.map((write) => [write.path, write.changes.map((change) => change.place.id)])
+    ).toEqual([
+      [EXCLUDED_LOGINS_PATH, ['logins:codex', 'logins:antigravity']],
+      ['/config/api-keys/claude', ['claude/1/0']],
+      ['/config/api-keys/gemini', ['gemini/0/0']],
+    ]);
+    // Both login types are in the one map, and the types not asked stay as stored.
+    expect(writes[0].body).toEqual({
+      Claude: ['claude-opus-4-1'],
+      codex: ['gpt-5-codex-mini', 'gpt-4*', 'gpt-6-mini'],
+      kimi: ['kimi-k2'],
+      antigravity: ['gemini-3-pro'],
+    });
+    // One change is the single request, body and all.
+    for (const change of changes) {
+      const [only] = planExclusions(state.document, [change]);
+      const { path, body } = planExclusion(state.document, change);
+      expect([only.path, only.body, only.changes]).toEqual([path, body, [change]]);
+    }
+    expect(planExclusions(state.document, [])).toEqual([]);
+  });
+
+  test('two keys of one family in one body leave what their two switches pressed in turn leave, whatever the order given', async () => {
+    const rule = 'claude-sonnet-5-5';
+    // The switches, one after the other, each on the read after the one before.
+    const proxy = fakeProxy(config());
+    for (const id of ['claude/0/0', 'claude/0/1', 'claude/1/0']) {
+      const state = stateOf(proxy.doc(), proxy.tag());
+      await exclusionsApi.write(state, { place: place(state, id), rule, excluded: true });
+    }
+    const turns = (proxy.doc()['api-keys'] as Doc).claude as Doc[];
+    // Two keys shared their connection's list: the first got its own, the last one left changed the shared one.
+    expect((turns[0].keys as Doc[])[0]['excluded-models']).toEqual(['claude-3-*', rule]);
+    expect((turns[0].keys as Doc[])[1]['excluded-models']).toBeUndefined();
+    expect(turns[0]['excluded-models']).toEqual(['claude-3-*', rule]);
+    expect(turns[1]['excluded-models']).toEqual([rule]);
+
+    const state = stateOf(config());
+    for (const order of [
+      ['claude/0/0', 'claude/0/1', 'claude/1/0'],
+      ['claude/1/0', 'claude/0/1', 'claude/0/0'],
+    ]) {
+      const writes = planExclusions(
+        state.document,
+        order.map((id) => ({ place: place(state, id), rule, excluded: true }))
+      );
+      expect(writes).toHaveLength(1);
+      // As the proxy stores it: without the auth indexes a read carries.
+      const once = fakeProxy(config());
+      await exclusionsApi.writeAll(
+        stateOf(once.doc(), once.tag()),
+        order.map((id) => ({ place: place(state, id), rule, excluded: true }))
+      );
+      expect((once.doc()['api-keys'] as Doc).claude).toEqual(turns);
+      expect(once.puts()).toHaveLength(1);
+      expect(writes[0].changes.map((change) => change.place.id)).toEqual([
+        'claude/0/0',
+        'claude/0/1',
+        'claude/1/0',
+      ]);
+    }
+  });
+
+  test('a change that cannot be planned stops everything before a request is sent', async () => {
+    const proxy = fakeProxy(config());
+    const state = stateOf(proxy.doc(), proxy.tag());
+    const gone: KeyPlace = structuredClone(place(state, 'claude/1/0') as KeyPlace);
+    gone.entry.groupIndex = 7;
+    const changes: ExclusionChange[] = [
+      { place: place(state, 'logins:codex'), rule: 'gpt-6-mini', excluded: true },
+      { place: gone, rule: 'gpt-6-mini', excluded: true },
+    ];
+    expect(() => planExclusions(state.document, changes)).toThrow(ExclusionWriteError);
+    const outcome = await exclusionsApi.writeAll(state, changes);
+    // A place the read no longer holds reads as a file that changed: nothing was sent, both are unwritten.
+    expect(outcome).toEqual({
+      written: [],
+      unwritten: changes,
+      failure: { reason: 'changed', message: 'not-found' },
+      tag: null,
+    });
+    expect(proxy.puts()).toEqual([]);
+    // A rule that is no rule is refused the same way.
+    const blank = await exclusionsApi.writeAll(state, [{ ...changes[0], rule: ' ' }]);
+    expect(blank.failure).toEqual({ reason: 'refused', message: 'invalid' });
+    expect(proxy.puts()).toEqual([]);
+  });
+
   test('the page never reads a login file, and writes only the two paths', () => {
     const sources = ['exclusions.ts', 'writes.ts', 'exclusionsApi.ts', 'ExcludedView.tsx', 'ExclusionComposer.tsx']
       .map((file) => readFileSync(`src/provimux/pages/excluded/${file}`, 'utf8'))
@@ -488,6 +599,184 @@ describe('the writes: one request each, the original pages’ own, with If-Match
     expect(sources).not.toContain('/credentials/download');
     expect(sources).not.toContain('downloadText');
     expect(sources).not.toMatch(/apiClient\.(put|patch|post|delete)\(/);
+  });
+});
+
+describe('several places at once: one request per part, each on the tag the one before it answered', () => {
+  const MODEL = 'claude-haiku-5-5';
+  /** A login type, a Claude key and a Gemini key: three parts of the file. */
+  const three = (state: AliasState): ExclusionChange[] =>
+    ['logins:claude', 'claude/1/0', 'gemini/0/0'].map((id) => ({
+      place: place(state, id),
+      rule: MODEL,
+      excluded: true,
+    }));
+  const sent = (proxy: ReturnType<typeof fakeProxy>) =>
+    proxy.puts().map(({ path, ifMatch, status, tag }) => ({ path, ifMatch, status, tag }));
+
+  test('every part written: the first carries the read’s tag, each next one the tag the write before it answered', async () => {
+    const proxy = fakeProxy(config());
+    const state = stateOf(proxy.doc(), proxy.tag());
+    const changes = three(state);
+    const outcome = await exclusionsApi.writeAll(state, changes);
+    expect(sent(proxy)).toEqual([
+      { path: EXCLUDED_LOGINS_PATH, ifMatch: '"t1"', status: 200, tag: '"t2"' },
+      { path: '/config/api-keys/claude', ifMatch: '"t2"', status: 200, tag: '"t3"' },
+      { path: '/config/api-keys/gemini', ifMatch: '"t3"', status: 200, tag: '"t4"' },
+    ]);
+    expect(outcome).toEqual({ written: changes, unwritten: [], failure: null, tag: '"t4"' });
+    expect(writtenOf(outcome)).toBe('all');
+    // Nothing is read in between, and nothing is sent without a condition.
+    expect(proxy.gets()).toEqual([]);
+    expect(proxy.unconditional).toBe(0);
+    // The file holds the three exclusions, and the rest as it was.
+    const after = stateOf(proxy.doc(), proxy.tag());
+    const excluding = readExclusions(after)
+      .exclusions.filter((exclusion) => exclusion.rule === MODEL)
+      .map((exclusion) => exclusion.place.id);
+    expect(excluding.sort()).toEqual(['claude/1/0', 'gemini/0/0', 'logins:claude']);
+    expect((proxy.doc()['api-keys'] as Doc).codex).toEqual(
+      (fakeProxy(config()).doc()['api-keys'] as Doc).codex
+    );
+  });
+
+  test('the file changed between two parts: the second is a 412, the first stays, and nothing after it is sent', async () => {
+    const proxy = fakeProxy(config());
+    const state = stateOf(proxy.doc(), proxy.tag());
+    const changes = three(state);
+    // Someone saves elsewhere after the first part landed.
+    proxy.beforePut(2, () =>
+      proxy.foreign((doc) => {
+        (doc as Doc)['config-version'] = 9;
+      })
+    );
+    const outcome = await exclusionsApi.writeAll(state, changes);
+    expect(sent(proxy)).toEqual([
+      { path: EXCLUDED_LOGINS_PATH, ifMatch: '"t1"', status: 200, tag: '"t2"' },
+      { path: '/config/api-keys/claude', ifMatch: '"t2"', status: 412, tag: '"t3"' },
+    ]);
+    expect(outcome.written).toEqual([changes[0]]);
+    expect(outcome.unwritten).toEqual([changes[1], changes[2]]);
+    expect(outcome.failure?.reason).toBe('changed');
+    // Some of it, not all: what the row that asked is told.
+    expect(writtenOf(outcome)).toBe('part');
+    // The tag of what did land: the page waits on it.
+    expect(outcome.tag).toBe('"t2"');
+    // Only what was asked is in the file: the first place excluded, the other two untouched, the foreign save kept.
+    expect(((proxy.doc().oauth as Doc)['excluded-models'] as Doc).claude).toEqual([
+      'claude-opus-4-1',
+      MODEL,
+    ]);
+    expect((proxy.doc()['api-keys'] as Doc).claude).toEqual(
+      (fakeProxy(config()).doc()['api-keys'] as Doc).claude
+    );
+    expect(proxy.doc()['config-version']).toBe(9);
+  });
+
+  test('the first part refused, or the file changed before it: nothing is written, and nothing more is sent', async () => {
+    const changed = fakeProxy(config());
+    const stale = stateOf(changed.doc(), changed.tag());
+    changed.foreign((doc) => {
+      (doc as Doc)['config-version'] = 9;
+    });
+    const before = structuredClone(changed.doc());
+    const first = await exclusionsApi.writeAll(stale, three(stale));
+    expect(first).toMatchObject({ written: [], failure: { reason: 'changed' }, tag: null });
+    expect(first.unwritten).toHaveLength(3);
+    expect(writtenOf(first)).toBe('none');
+    expect(sent(changed).map((put) => put.status)).toEqual([412]);
+    expect(changed.doc()).toEqual(before);
+
+    const refusing = fakeProxy(config());
+    refusing.failPut(1, { status: 422, message: 'excluded-models must be a map' });
+    const state = stateOf(refusing.doc(), refusing.tag());
+    const refused = await exclusionsApi.writeAll(state, three(state));
+    expect(refused.failure).toEqual({
+      reason: 'refused',
+      message: 'excluded-models must be a map',
+    });
+    expect(refused.written).toEqual([]);
+    expect(refusing.puts()).toHaveLength(1);
+  });
+
+  test('a later part that fails otherwise ends it the same way: a 500, no answer, a success that is not a 200', async () => {
+    for (const [fault, reason] of [
+      [{ status: 500, message: 'disk full' }, 'error'],
+      [{ reject: 'socket hang up' }, 'error'],
+      [{ accepted: 202, lands: true }, 'error'],
+      [{ status: 400, message: 'bad list' }, 'refused'],
+    ] as const) {
+      const proxy = fakeProxy(config());
+      proxy.failPut(2, fault);
+      const state = stateOf(proxy.doc(), proxy.tag());
+      const changes = three(state);
+      const outcome = await exclusionsApi.writeAll(state, changes);
+      expect([reason, outcome.failure?.reason]).toEqual([reason, reason]);
+      expect(outcome.written).toEqual([changes[0]]);
+      expect(outcome.unwritten).toEqual([changes[1], changes[2]]);
+      expect(outcome.tag).toBe('"t2"');
+      // The part that was not confirmed is not sent again, and the one after it never.
+      expect(proxy.puts()).toHaveLength(2);
+    }
+  });
+
+  test('no tag, no write: a read without one sends nothing, and an answer without one sends nothing after it', async () => {
+    const proxy = fakeProxy(config());
+    const untagged = stateOf(proxy.doc(), null);
+    const none = await exclusionsApi.writeAll(untagged, three(untagged));
+    expect(none).toMatchObject({ written: [], failure: { reason: 'no-tag' }, tag: null });
+    expect(none.unwritten).toHaveLength(3);
+    expect(proxy.puts()).toEqual([]);
+
+    // The first write lands and answers no tag: the next one has nothing to be conditional on.
+    proxy.answerTag = (n) => n !== 1;
+    const state = stateOf(proxy.doc(), proxy.tag());
+    const changes = three(state);
+    const outcome = await exclusionsApi.writeAll(state, changes);
+    expect(outcome.written).toEqual([changes[0]]);
+    expect(outcome.unwritten).toEqual([changes[1], changes[2]]);
+    expect(outcome.failure?.reason).toBe('no-tag');
+    expect(outcome.tag).toBeNull();
+    expect(proxy.puts()).toHaveLength(1);
+    expect(proxy.unconditional).toBe(0);
+    // One part alone needs no tag back: it is written, and that is all.
+    const single = fakeProxy(config());
+    single.answerTag = () => false;
+    const one = stateOf(single.doc(), single.tag());
+    expect(await exclusionsApi.writeAll(one, three(one).slice(0, 1))).toMatchObject({
+      unwritten: [],
+      failure: null,
+      tag: null,
+    });
+  });
+
+  test('the management connection changed between two parts: it stops there, and says so by rejecting', async () => {
+    const proxy = fakeProxy(config());
+    const state = stateOf(proxy.doc(), proxy.tag());
+    // Another gateway is signed in to while the first part is on its way (`restoreProxy` puts the client back).
+    let revision = 1;
+    apiClient.getConnectionRevision = () => revision;
+    proxy.beforePut(1, () => {
+      revision = 2;
+    });
+    const failed = await exclusionsApi
+      .writeAll(state, three(state))
+      .catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(DOMException);
+    expect((failed as DOMException).name).toBe('AbortError');
+    // The second part was never sent to the other gateway.
+    expect(proxy.puts()).toHaveLength(1);
+  });
+
+  test('`write`, the single change, is as it was: one request, the tag back, an error thrown', () => {
+    const source = readFileSync('src/provimux/pages/excluded/exclusionsApi.ts', 'utf8');
+    const write = source.slice(
+      source.indexOf('  async write('),
+      source.indexOf('  /**\n   * Several changes')
+    );
+    expect(write).toContain('const { path, body } = planExclusion(read.document, change);');
+    expect(write).toContain('return await putWithTag(path, body, read.etag);');
+    expect(write).not.toContain('planExclusions');
   });
 });
 

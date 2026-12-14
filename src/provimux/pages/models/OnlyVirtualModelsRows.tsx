@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -10,8 +10,9 @@ import { keepBody } from './onlyVirtualModelsSetting';
 import { providerName } from './labels';
 import type { VirtualModelsState } from './OnlyVirtualModels';
 import { Released } from './Released';
-import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
+import { ExcludeButton, ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
 import { offersOfAccounts, serveLines } from './serveLines';
+import { useRowExclude } from './useRowExclude';
 import page from './ModelsPage.module.scss';
 import styles from './OnlyVirtualModels.module.scss';
 import serveStyles from './ServeHere.module.scss';
@@ -134,7 +135,7 @@ export function OtherRow({
    */
   open?: boolean;
   /**
-   * A row of the page's list: closed, it has its chevron and one action (Keep); "Make a virtual model" is in
+   * A row of the page's list: closed, it has its chevron, Exclude and Keep; "Make a virtual model" is in
    * the open row, with the accounts. Without it (the preview's and the refused names' sheets) the row does not
    * open and its actions stand side by side.
    */
@@ -143,7 +144,6 @@ export function OtherRow({
   const { t } = useTranslation();
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? initialOpen === true;
-  const toggle = () => setToggled(!open);
   const panelId = useId();
   // The accounts that would serve it, and the places that take it out (they are no account of the row any more).
   const held = serve?.heldOthers.get(item.key);
@@ -161,6 +161,25 @@ export function OtherRow({
         : [],
     [held, item.accounts, item.name, item.unoffered, serve]
   );
+  // Exclude is a row's of the page's list; a sheet's row keeps its two buttons.
+  const hold = useCallback(() => serve?.holdOther(item), [item, serve]);
+  const show = useCallback(() => setToggled(true), []);
+  const opener = useRef<HTMLButtonElement>(null);
+  const excludeButton = useRef<HTMLButtonElement>(null);
+  const exclude = useRowExclude({
+    name: item.name,
+    requests: item.requests,
+    lines: serveRows,
+    serve: compact ? serve : undefined,
+    hold,
+    show,
+    button: excludeButton,
+    opener,
+  });
+  const toggle = () => {
+    setToggled(!open);
+    exclude.dismiss();
+  };
   const id = `keep|${item.key}`;
   const busy = state.writing === id;
   const keep = item.unoffered ? null : (
@@ -210,17 +229,32 @@ export function OtherRow({
     ) : null;
   // A row of the list opens whenever it has something inside: its accounts, or "Make a virtual model".
   const opens = compact ? serveRows.length > 0 || making !== null : serve && serveRows.length > 0;
-  const beside = compact ? null : making;
+  const beside = compact ? (
+    serve && exclude.places.length ? (
+      <ExcludeButton
+        name={item.name}
+        exclude={exclude}
+        blocked={serve.blocked}
+        buttonRef={excludeButton}
+      />
+    ) : null
+  ) : (
+    making
+  );
+  // On a phone the actions take a line of their own: a sheet's row with two of them, a row of the
+  // page's list with Keep alone too, so it keeps its height when Exclude leaves it.
+  const ownLine = beside !== null || (compact === true && keep !== null);
   return (
     <li
       className={styles.row}
-      data-two-actions={beside ? '' : undefined}
+      data-actions-line={ownLine ? '' : undefined}
       data-open={(opens && open) || undefined}
     >
       <div className={styles.rowText}>
         <span className={styles.rowTitle}>
           {opens ? (
             <button
+              ref={opener}
               type="button"
               className={serveStyles.opener}
               aria-expanded={open}
@@ -245,7 +279,7 @@ export function OtherRow({
         <Who item={item} />
         {compact ? <Released value={item.released} /> : null}
       </div>
-      {beside ? (
+      {ownLine ? (
         <span className={styles.rowActions}>
           {beside}
           {keep}
@@ -260,7 +294,8 @@ export function OtherRow({
               name={item.name}
               lines={serveRows}
               serve={serve}
-              onPress={() => serve.holdOther(item)}
+              onPress={hold}
+              exclude={exclude}
             />
           ) : null}
           {compact && making ? <div className={styles.rowFoot}>{making}</div> : null}
@@ -288,7 +323,7 @@ export function Rows({
   serve?: ServeContext;
   /** The status a row carries, if any (Provider models: "Not served"). */
   statusOf?: (item: OtherItem) => 'not-served' | undefined;
-  /** Rows of the page's list: one action closed, the rest in the open row. */
+  /** Rows of the page's list: Exclude and Keep closed, the rest in the open row. */
   compact?: boolean;
   /** Every row is open unless its chevron was pressed. */
   open?: boolean;

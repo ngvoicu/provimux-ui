@@ -515,7 +515,7 @@
   }
 }
 
-// A closed row, in one line: its chevron, the name and its marks, who serves it and how much, one action.
+// A closed row, in one line: its chevron, the name and its marks, who serves it and how much, its one or two actions.
 .nameHead {
   display: grid;
   grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;

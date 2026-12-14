@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -9,6 +9,7 @@ import { IconExcluded } from '../../components/ProvimuxIcons';
 import { serviceLabel } from '../accounts/labels';
 import type { AliasEntry } from '../aliases/types';
 import type { ExclusionState } from '../excluded/exclusions';
+import type { ExclusionsWritten } from '../excluded/exclusionsApi';
 import { placeDetail, placeInline, placeTitle } from '../excluded/labels';
 import { useOpenAuthFilesOfType } from '../shared/authFilesLink';
 import type { NameItem } from './catalog';
@@ -16,12 +17,14 @@ import { providerName } from './labels';
 import type { OtherItem } from './onlyVirtualModelsAnswer';
 import {
   asksFirst,
+  excludable,
   excludedLines,
   serveImpact,
   writingIdOf,
   type ServeImpact,
   type ServeLine,
 } from './serveLines';
+import type { ExcludeAsk, RowExclude } from './useRowExclude';
 import page from './ModelsPage.module.scss';
 import styles from './ServeHere.module.scss';
 
@@ -40,6 +43,13 @@ export interface ServeContext {
   writing: string | null;
   /** One exclusion written, or taken out, at once; resolves once the page has read again. */
   write: (line: ServeLine, excluded: boolean) => Promise<boolean>;
+  /**
+   * A row's Exclude: the model excluded in every place of its lines that serves it (`excludable`), in one press.
+   * Resolves once the page has read again, with how much was written. Absent: no row has the button.
+   */
+  excludeAll?: (name: string, lines: readonly ServeLine[]) => Promise<ExclusionsWritten>;
+  /** Only virtual models are served: a provider model is refused already, whatever its accounts. */
+  onlyVirtual: boolean;
   /** "Manage in Excluded": that view, searched for the model. */
   onManage?: (model: string) => void;
   /** A switch of a card or of a "Not served" row was pressed: the row stays where it is while the view is open. */
@@ -145,6 +155,108 @@ export function ServeMark({
 }
 
 /**
+ * Exclude, on a provider model's closed row: the model excluded in every place that serves it, in one press
+ * (`useRowExclude`). Not drawn where no place of the row can be excluded: a model every place excludes already,
+ * or one only accounts this page cannot write to serve.
+ */
+export function ExcludeButton({
+  name,
+  exclude,
+  blocked,
+  buttonRef,
+}: {
+  name: string;
+  exclude: RowExclude;
+  /** Why this page cannot write an exclusion at all; null when it can. */
+  blocked: string | null;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useTranslation();
+  const count = exclude.places.length;
+  if (!count) return null;
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={page.ghost}
+      data-danger
+      disabled={exclude.disabled}
+      aria-busy={exclude.busy || undefined}
+      title={blocked ?? t('provimux.models.exclude_title', { count })}
+      aria-label={t('provimux.models.exclude_label', { name })}
+      onClick={exclude.press}
+    >
+      {exclude.busy ? (
+        <IconLoader2 size={13} className={styles.spin} aria-hidden="true" />
+      ) : (
+        <IconExcluded size={13} />
+      )}
+      {t('provimux.excluded.composer.submit')}
+    </button>
+  );
+}
+
+/**
+ * The question a row's Exclude asks, above the places it would write to: which places, what the model was used
+ * for, and the virtual models that lose an account or keep one. The focus goes to its answer.
+ */
+function ExcludeAllAsk({
+  name,
+  ask,
+  onlyVirtual,
+}: {
+  name: string;
+  ask: ExcludeAsk;
+  onlyVirtual: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const actions = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    actions.current?.querySelectorAll('button')[0]?.focus({ preventScroll: true });
+  }, []);
+  const { impact, requests } = ask;
+  const count = ask.places.length;
+  const question = t('provimux.models.exclude_ask', { model: name, count });
+  const said = [
+    t('provimux.models.exclude_ask_places', {
+      places: ask.places.map((line) => inlineOf(t, line)).join('; '),
+    }),
+    // While only virtual models are served the model is refused already: nothing its tools sent is lost.
+    !onlyVirtual && requests
+      ? t('provimux.models.exclude_ask_used', {
+          count: requests,
+          formatted: requests.toLocaleString(i18n.language),
+        })
+      : null,
+    !onlyVirtual && impact.nowhere ? t('provimux.models.exclude_ask_nowhere') : null,
+    impact.losing.length
+      ? t('provimux.models.exclude_ask_losing', { names: impact.losing.join(', ') })
+      : null,
+    impact.keeping.length
+      ? t('provimux.models.exclude_ask_keeping', { names: impact.keeping.join(', ') })
+      : null,
+  ].filter(Boolean);
+  return (
+    <div className={`${styles.ask} ${styles.askAll}`} role="group" aria-label={question}>
+      <p className={styles.askText}>
+        <IconAlertTriangle size={14} />
+        <span>
+          <strong>{question}</strong> {said.join(' ')}
+        </span>
+      </p>
+      <span className={styles.askActions} ref={actions}>
+        <Button variant="danger" size="sm" onClick={ask.confirm}>
+          {t('provimux.models.exclude_confirm', { count })}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={ask.cancel}>
+          {t('provimux.excluded.composer.cancel')}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
  * A subscription's own list is in its login file, which this page never reads: Subscriptions shows it, as the
  * Excluded models view says and links.
  */
@@ -170,6 +282,7 @@ export function ServeHerePanel({
   serve,
   onPress,
   asking: initialAsking,
+  exclude,
 }: {
   id?: string;
   /** The row's model, as its name says it. */
@@ -180,6 +293,8 @@ export function ServeHerePanel({
   onPress?: () => void;
   /** The line asking "Exclude?" from the start (a test's static render). */
   asking?: string;
+  /** The row's Exclude: its question stands above the lines, and its write shows on each place it takes. */
+  exclude?: RowExclude;
 }) {
   const { t } = useTranslation();
   const own = useId();
@@ -227,13 +342,18 @@ export function ServeHerePanel({
           {t('provimux.models.serve_here')}
         </span>
       </div>
+      {exclude?.ask ? (
+        <ExcludeAllAsk name={name} ask={exclude.ask} onlyVirtual={serve.onlyVirtual} />
+      ) : null}
       <ul className={styles.lines}>
         {lines.map((line, index) => {
           const noteId = `${own}-note-${index}`;
-          const waiting = line.key in pending;
+          // The row's Exclude is being written: each place it takes waits as its own switch would.
+          const taken = exclude?.busy === true && excludable([line]).length > 0;
+          const waiting = taken || line.key in pending;
           const busy = waiting || (serve.writing !== null && serve.writing === writingIdOf(line));
           const served = waiting
-            ? pending[line.key]
+            ? !taken && pending[line.key]
             : line.status === 'on' || line.status === 'fixed';
           const impact = line.status === 'on' ? serveImpact(lines, line, serve.items) : null;
           // An excluded key still sends the model to the virtual models that name it: the line says which.

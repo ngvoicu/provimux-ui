@@ -32,6 +32,7 @@ import {
   type ExclusionState,
   type Place,
 } from '../excluded/exclusions';
+import type { ExclusionChange } from '../excluded/writes';
 import { accessOf, type Access } from '../modelRoutes/logic';
 import type { NameItem, RouteLine } from './catalog';
 import { tried } from './catalogLines';
@@ -357,3 +358,63 @@ export const excludedLines = (lines: readonly ServeLine[]): ServeLine[] =>
 /** The id a write of a line is known by while it runs: the exclusion's own (`<place id>|<rule, lower-case>`). */
 export const writingIdOf = (line: ServeLine): string | null =>
   line.place ? `${line.place.id}|${ruleKey(line.rule)}` : null;
+
+// --- a row's Exclude: every place at once ----------------------------------------------------------------------
+
+/**
+ * The places a row's Exclude writes to: those that serve the model now and can be excluded. A place that
+ * excludes it already, one a pattern takes it out of, one this page cannot write to, and one that only remembers
+ * the model are left as they are.
+ */
+export const excludable = (lines: readonly ServeLine[]): ServeLine[] =>
+  lines.filter((line) => line.place !== null && line.status === 'on' && line.offered);
+
+/**
+ * What excluding every such place takes away, and what it leaves: `serveImpact` of each, together. `nowhere`:
+ * no account is left that serves the model under its own name (one this page cannot exclude would be).
+ */
+export function excludeImpact(
+  lines: readonly ServeLine[],
+  items: readonly NameItem[]
+): ServeImpact {
+  const places = excludable(lines);
+  const taken = new Set(places.map((line) => line.key));
+  const impacts = places.map((line) => serveImpact(lines, line, items));
+  const together = (names: (impact: ServeImpact) => string[]) =>
+    [...new Set(impacts.flatMap(names))].sort();
+  return {
+    nowhere: !lines.some(
+      (line) =>
+        !taken.has(line.key) && line.offered && (line.status === 'on' || line.status === 'fixed')
+    ),
+    losing: together((impact) => impact.losing),
+    keeping: together((impact) => impact.keeping),
+  };
+}
+
+/**
+ * Whether a row's Exclude asks before it writes: only when it takes something the owner may rely on.
+ *
+ * - A virtual model loses an account (a login type is among the places): always.
+ * - While every model is served: a model tools asked for in the page's 30 days. Its requests would start to fail.
+ *
+ * Everything else is written at once, and the row stays in its place with its switches, so one press brings a
+ * place back: a model no tool asked for, one whose use is not known, and, while only virtual models are served,
+ * a model that is refused already. A virtual model that keeps sending the model to a key loses nothing, so it
+ * does not ask; the row says so once it is excluded.
+ */
+export const excludeAsks = (
+  impact: Pick<ServeImpact, 'losing'>,
+  requests: number | null,
+  onlyVirtual: boolean
+): boolean => impact.losing.length > 0 || (!onlyVirtual && requests !== null && requests > 0);
+
+/** The id a row's Exclude is known by while it runs. */
+export const rowWritingIdOf = (name: string): string => `row|${ruleKey(name)}`;
+
+/** A row's Exclude as the page is asked to write it: each place's change, with the place in words for the notice. */
+export interface ExcludeAllRequest {
+  /** The row's model, as its name says it. */
+  model: string;
+  changes: Array<{ change: ExclusionChange; place: string }>;
+}

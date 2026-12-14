@@ -21,8 +21,14 @@ import {
   type PageEvent,
   type PageState,
 } from '../aliases/pageLogic';
-import type { AliasDraft } from '../aliases/types';
-import { exclusionsApi, ExclusionRequestError } from '../excluded/exclusionsApi';
+import type { AliasDraft, AliasState } from '../aliases/types';
+import {
+  exclusionsApi,
+  ExclusionRequestError,
+  writtenOf,
+  type ExclusionsOutcome,
+  type ExclusionsWritten,
+} from '../excluded/exclusionsApi';
 import type { ExclusionWriteRequest } from '../excluded/ExcludedView';
 import { ExclusionWriteError } from '../excluded/writes';
 import type { ProvimuxModelListsResponse } from '../../api/types';
@@ -48,6 +54,8 @@ import {
 } from './ruleApplied';
 import type { VirtualModelsWrite } from './OnlyVirtualModels';
 import { SettingRequestError, onlyVirtualModelsApi } from './onlyVirtualModelsApi';
+import type { ExcludeAllRequest } from './serveLines';
+import { excludeNotice, notWrittenNotice, type WriteNotice } from './excludeNotice';
 import {
   explicitViewOf,
   filterAddress,
@@ -61,6 +69,15 @@ import styles from './ModelsPage.module.scss';
 
 /** The routes' and the lists' rhythm: on open, on refresh, every 30 s while visible. */
 const POLL_MS = 30_000;
+
+/** What became of a write of exclusions. */
+interface ExclusionResult {
+  /** How much of what was asked was written: what the control that asked is told. */
+  written: ExclusionsWritten;
+  /** The tag the last confirmed write answered. */
+  tag: string | null;
+}
+const NOT_WRITTEN: ExclusionResult = { written: 'none', tag: null };
 const fetchRoutes = (client: Parameters<typeof provimuxApi.modelRoutes>[0]) =>
   provimuxApi.modelRoutes(client);
 const fetchLists = (client: Parameters<typeof provimuxApi.modelLists>[0]) =>
@@ -429,47 +446,24 @@ export function ModelsPage() {
   );
 
   /**
-   * One exclusion added or removed (models-page.md 6): written at once, with If-Match on the page's read, and
-   * only over a draft with no edits. The page then reads again, whatever the answer.
+   * The frame of every write of exclusions (models-page.md 6): the page's lock from before the first request to
+   * the last answer, and only over a draft with no edits. The page then reads again, whatever the answer, and
+   * waits for the gateway to apply what was written. `write` sends the requests and says what became of them.
    */
-  const writeExclusion = useCallback(
-    async ({ change, model, place }: ExclusionWriteRequest, id: string): Promise<boolean> => {
+  const writeLocked = useCallback(
+    async (
+      id: string,
+      write: (base: AliasState) => Promise<ExclusionResult>
+    ): Promise<ExclusionsWritten> => {
       const before = pageRef.current;
       const base = before.draft?.base;
-      if (!base) return false;
+      if (!base) return 'none';
       const started = send({ type: 'write-started' });
-      if (started === before) return false;
+      if (started === before) return 'none';
       setWriting(id);
-      let done = false;
-      let written: string | null = null;
+      let result: ExclusionResult;
       try {
-        written = await exclusionsApi.write(base, change);
-        done = true;
-        showNotification(
-          t(change.excluded ? 'provimux.excluded.added' : 'provimux.excluded.removed', {
-            model,
-            place,
-          }),
-          'success'
-        );
-      } catch (error) {
-        const reason =
-          error instanceof ExclusionRequestError
-            ? error.reason
-            : error instanceof ExclusionWriteError
-              ? error.code === 'not-found'
-                ? 'changed'
-                : 'refused'
-              : 'error';
-        const message =
-          reason === 'changed'
-            ? t('provimux.excluded.write_changed')
-            : reason === 'no-tag'
-              ? t('provimux.excluded.write_no_tag')
-              : reason === 'refused'
-                ? t('provimux.excluded.write_refused', { message: getErrorMessage(error) })
-                : t('provimux.excluded.write_failed', { message: getErrorMessage(error) });
-        showNotification(message, reason === 'changed' ? 'warning' : 'error');
+        result = await write(base);
       } finally {
         setWriting(null);
         send({ type: 'write-ended' });
@@ -478,11 +472,73 @@ export function ModelsPage() {
       await read();
       void loadLists();
       // What accounts register moves with an exclusion: the names wait on it as on their own writes.
-      if (done) void settle(tagAfter(base.etag, written), base.etag);
-      else await loadRoutes();
-      return done;
+      if (result.written === 'none') await loadRoutes();
+      else void settle(tagAfter(base.etag, result.tag), base.etag);
+      return result.written;
     },
-    [loadLists, loadRoutes, read, send, settle, showNotification, t, tagAfter]
+    [loadLists, loadRoutes, read, send, settle, tagAfter]
+  );
+  const say = useCallback(
+    ({ text, type }: WriteNotice) => showNotification(text, type),
+    [showNotification]
+  );
+
+  /** One exclusion added or removed: one request, with If-Match on the page's read. */
+  const writeExclusion = useCallback(
+    async ({ change, model, place }: ExclusionWriteRequest, id: string): Promise<boolean> => {
+      const written = await writeLocked(id, async (base) => {
+        try {
+          const tag = await exclusionsApi.write(base, change);
+          showNotification(
+            t(change.excluded ? 'provimux.excluded.added' : 'provimux.excluded.removed', {
+              model,
+              place,
+            }),
+            'success'
+          );
+          return { written: 'all', tag };
+        } catch (error) {
+          const reason =
+            error instanceof ExclusionRequestError
+              ? error.reason
+              : error instanceof ExclusionWriteError
+                ? error.code === 'not-found'
+                  ? 'changed'
+                  : 'refused'
+                : 'error';
+          say(notWrittenNotice(t, reason, getErrorMessage(error)));
+          return NOT_WRITTEN;
+        }
+      });
+      return written === 'all';
+    },
+    [say, showNotification, t, writeLocked]
+  );
+
+  /**
+   * A row's Exclude: the model excluded in every place of the row that serves it, one request per part of the
+   * file, each conditional on the tag the one before it answered (`exclusionsApi.writeAll`). A chain that ends
+   * early leaves some of the asked places excluded and the others untouched, never anything else: the notice
+   * counts them, the read that follows shows which, and the row keeps its Exclude for the rest. Nothing is undone.
+   * The row is told how much was written: it opens on its places only when some of them are left.
+   */
+  const writeExclusions = useCallback(
+    (request: ExcludeAllRequest, id: string): Promise<ExclusionsWritten> =>
+      writeLocked(id, async (base) => {
+        let outcome: ExclusionsOutcome;
+        try {
+          outcome = await exclusionsApi.writeAll(
+            base,
+            request.changes.map((item) => item.change)
+          );
+        } catch (error) {
+          say(notWrittenNotice(t, 'error', getErrorMessage(error)));
+          return NOT_WRITTEN;
+        }
+        say(excludeNotice(t, request, outcome));
+        return { written: writtenOf(outcome), tag: outcome.tag };
+      }),
+    [say, t, writeLocked]
   );
 
   /**
@@ -729,6 +785,7 @@ export function ModelsPage() {
         writing={writing}
         compatibleExclusions={compatibleExclusions}
         onWriteExclusion={writeExclusion}
+        onWriteExclusions={writeExclusions}
         page={page}
         routes={routes.data}
         routesKnown={routesStatus === 'unsupported' ? false : routes.data !== null ? true : null}

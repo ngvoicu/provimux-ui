@@ -109,6 +109,7 @@ const boardProps = (options: BoardOptions) => {
     devin: devin(),
     onRoutesChanged: noop,
     onWriteExclusion: async () => true,
+    onWriteExclusions: async () => true,
     names,
     rowsOpen: options.open,
   };
@@ -192,7 +193,7 @@ const card = (item: NameItem, more: Record<string, unknown> = {}) =>
   );
 
 describe('a closed row', () => {
-  test('one action button at most, besides what opens it; no route line and no switch', async () => {
+  test('beside its name, only what acts on the whole row: Edit, or Exclude with the row’s way to serve it; no route line and no switch', async () => {
     await i18n.changeLanguage('en');
     const seen: Record<string, number> = {};
     for (const on of [false, true]) {
@@ -204,9 +205,17 @@ describe('a closed row', () => {
         ];
         seen[`${on ? 'on' : 'off'} ${tab}`] = rows.length;
         for (const row of rows) {
-          expect({ row: row.name, actions: row.actions.length }).toEqual({
+          // A virtual model: Edit. A provider model: Exclude, then Make a virtual model while it is served and
+          // Keep while it is not. Each button names its row.
+          expect({ row: row.name, actions: row.actions }).toEqual({
             row: row.name,
-            actions: 1,
+            actions:
+              tab === 'virtual'
+                ? [`Edit ${row.name}`]
+                : [
+                    `Exclude ${row.name}`,
+                    on ? `Keep ${row.name}` : `Make a virtual model with ${row.name}`,
+                  ],
           });
           // Its chevron, closed; the row says what it opens.
           expect(row.openers[0]).toEqual({
@@ -221,14 +230,6 @@ describe('a closed row', () => {
           expect([row.name, row.routeLines, row.switches]).toEqual([row.name, 0, 0]);
           expect(row.html).not.toContain('Add models under this name');
         }
-        // Which action a row has: Edit on a virtual model; on a provider model, Make a virtual model while
-        // it is served and Keep while it is not.
-        const kinds = [...new Set(rows.map((row) => row.actions[0].replace(/ .*/, '')))].sort();
-        expect([on, tab, kinds]).toEqual([
-          on,
-          tab,
-          tab === 'virtual' ? ['Edit'] : on ? ['Keep'] : ['Make'],
-        ]);
       }
     }
     // Every row of the owner's install was looked at: a view without rows would pass the checks above.
@@ -529,10 +530,12 @@ describe('a model that is not served', () => {
     return answer.others;
   };
 
-  test('in the list: Keep is its one action; opened, it holds its accounts’ switches and "Make a virtual model"', async () => {
+  test('in the list: Exclude and Keep beside it; opened, it holds its accounts’ switches and "Make a virtual model"', async () => {
     await i18n.changeLanguage('en');
     const closed = closedRows(renderBoard({ on: true, tab: 'provider' }));
-    expect(closed.map((row) => row.actions)).toEqual(closed.map((row) => [`Keep ${row.name}`]));
+    expect(closed.map((row) => row.actions)).toEqual(
+      closed.map((row) => [`Exclude ${row.name}`, `Keep ${row.name}`])
+    );
     const open = renderBoard({ on: true, tab: 'provider', open: true });
     for (const row of closed) {
       expect(open).toContain(`aria-label="Make a virtual model with ${row.name}"`);

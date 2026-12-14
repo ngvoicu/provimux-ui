@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconAlertTriangle,
@@ -20,8 +20,9 @@ import { Line } from './NameLine';
 import { WhoGroups } from './OnlyVirtualModelsRows';
 import { Released } from './Released';
 import { lineGroups } from './rowGroups';
-import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
+import { ExcludeButton, ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
 import { excludedLines, offersOfHeldLines, offersOfLines, serveLines } from './serveLines';
+import { useRowExclude } from './useRowExclude';
 import styles from './ModelsPage.module.scss';
 
 export interface NameCardProps {
@@ -83,9 +84,10 @@ export interface NameCardProps {
 
 /**
  * One name, as a row of the list. Closed, it is one line: the chevron that opens it, the name with its marks,
- * who serves it, how much it was used, and one action (Edit for a virtual model, "Make a virtual model" for a
- * provider model). Open, it shows its routes in the order they are tried, its accounts with their "Serve here"
- * switches, its details, what needs a look, and its other actions. It is edited in the sheet.
+ * who serves it, how much it was used, and what acts on the whole row (Edit for a virtual model; Exclude and
+ * "Make a virtual model" for a provider model). Open, it shows its routes in the order they are tried, its accounts
+ * with their "Serve here" switches, its details, what needs a look, and its other actions. It is edited in the
+ * sheet.
  */
 export const NameCard = memo(function NameCard(props: NameCardProps) {
   const { t } = useTranslation();
@@ -111,7 +113,6 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
     .join(' · ');
   const [toggled, setToggled] = useState<boolean | null>(null);
   const details = toggled ?? props.open === true;
-  const toggle = () => setToggled(!details);
   const bodyId = `${props.id}-body`;
   const { serve } = props;
   const paid = item.paid !== null && paysPerToken(item.paid);
@@ -131,6 +132,24 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
         : [],
     [held, item.lines, item.name, serve]
   );
+  const hold = useCallback(() => serve?.holdCard(item), [item, serve]);
+  const show = useCallback(() => setToggled(true), []);
+  const opener = useRef<HTMLButtonElement>(null);
+  const excludeButton = useRef<HTMLButtonElement>(null);
+  const exclude = useRowExclude({
+    name: item.name,
+    requests: item.requests,
+    lines: serveRows,
+    serve,
+    hold,
+    show,
+    button: excludeButton,
+    opener,
+  });
+  const toggle = () => {
+    setToggled(!details);
+    exclude.dismiss();
+  };
 
   return (
     <article
@@ -144,6 +163,7 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
       <header className={styles.nameHead} data-action={item.virtual ? 'edit' : 'make'}>
         <button
           type="button"
+          ref={opener}
           className={styles.opener}
           aria-expanded={details}
           aria-controls={bodyId}
@@ -236,17 +256,27 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               {t('provimux.models.edit')}
             </button>
           ) : (
-            <button
-              type="button"
-              className={styles.ghost}
-              disabled={locked}
-              aria-haspopup="dialog"
-              aria-label={t('provimux.models.make_virtual_label', { name: item.name })}
-              onClick={() => props.onNewName(item)}
-            >
-              <IconPlus size={13} />
-              {t('provimux.models.make_virtual')}
-            </button>
+            <>
+              {serve ? (
+                <ExcludeButton
+                  name={item.name}
+                  exclude={exclude}
+                  blocked={serve.blocked}
+                  buttonRef={excludeButton}
+                />
+              ) : null}
+              <button
+                type="button"
+                className={styles.ghost}
+                disabled={locked}
+                aria-haspopup="dialog"
+                aria-label={t('provimux.models.make_virtual_label', { name: item.name })}
+                onClick={() => props.onNewName(item)}
+              >
+                <IconPlus size={13} />
+                {t('provimux.models.make_virtual')}
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -294,7 +324,8 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
               name={item.name}
               lines={serveRows}
               serve={serve}
-              onPress={() => serve.holdCard(item)}
+              onPress={hold}
+              exclude={exclude}
             />
           ) : null}
           <NameDetails item={item} />

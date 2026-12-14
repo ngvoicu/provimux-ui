@@ -22,11 +22,16 @@ import { readAliasState } from '@/provimux/pages/aliases/rows';
 import type { AliasEntry, AliasState } from '@/provimux/pages/aliases/types';
 import type { ExclusionWriteRequest } from '@/provimux/pages/excluded/ExcludedView';
 import { readExclusions, type ExclusionState } from '@/provimux/pages/excluded/exclusions';
-import { exclusionsApi } from '@/provimux/pages/excluded/exclusionsApi';
+import {
+  exclusionsApi,
+  writtenOf,
+  type ExclusionsOutcome,
+} from '@/provimux/pages/excluded/exclusionsApi';
 import { EXCLUDED_LOGINS_PATH, planExclusion } from '@/provimux/pages/excluded/writes';
 import type { NameItem } from '@/provimux/pages/models/catalog';
 import { buildNames } from '@/provimux/pages/models/catalogBuild';
 import { EMPTY_MODELS_FILTER } from '@/provimux/pages/models/catalogFilter';
+import { excludeNotice, notWrittenNotice } from '@/provimux/pages/models/excludeNotice';
 import { ModelsBoard, type BoardNames } from '@/provimux/pages/models/ModelsBoard';
 import { NameCard } from '@/provimux/pages/models/NameCard';
 import { OtherRow } from '@/provimux/pages/models/OnlyVirtualModelsRows';
@@ -36,18 +41,24 @@ import { readSetting } from '@/provimux/pages/models/onlyVirtualModelsSetting';
 import { ServeHerePanel, type ServeContext } from '@/provimux/pages/models/ServeHere';
 import {
   asksFirst,
+  excludable,
+  excludeAsks,
   excludedLines,
+  excludeImpact,
   offersOfAccounts,
   offersOfHeldLines,
   offersOfLines,
   placeOfOffer,
+  rowWritingIdOf,
   serveImpact,
   serveLines,
   withoutPrefix,
   writingIdOf,
+  type ExcludeAllRequest,
   type ServeLine,
 } from '@/provimux/pages/models/serveLines';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
+import { apiClient } from '@/services/api/client';
 import { fakeProxy, restoreProxy } from './support/fakeProxy';
 import {
   OWNER_NOW,
@@ -56,6 +67,7 @@ import {
   ownerLists,
   ownerRoutes,
   ownerState,
+  ownerUsage,
   textOf,
 } from './support/models';
 import { createSheetDom } from './support/sheetDom';
@@ -163,6 +175,7 @@ const serveOf = (r: Read, change: Partial<ServeContext> = {}): ServeContext => (
   busy: false,
   writing: null,
   write: async () => true,
+  onlyVirtual: false,
   onManage: noop,
   holdCard: noop,
   holdOther: noop,
@@ -478,6 +491,185 @@ describe('what turning a line off takes away', () => {
       losing: ['swe'],
       keeping: [],
     });
+  });
+});
+
+// --- a row's Exclude: every place at once ----------------------------------------------------------------------
+
+describe('a row’s Exclude: the places it writes to, what that takes away, and when it asks', () => {
+  test('every place that serves the model and can be excluded, and no other', () => {
+    const keys = (lines: ServeLine[]) => excludable(lines).map((line) => line.key);
+    const sonnet = (doc?: unknown) => linesOf(read(doc), 'claude-sonnet-5-5');
+    // A subscription type and an API key: two places, in two parts of the file.
+    expect(keys(sonnet())).toEqual(['logins:claude', 'claude/0/0']);
+    // Excluded on one already: the other. On both: none, and the row has no button.
+    expect(keys(sonnet(ownerDoc({ logins: { claude: ['claude-sonnet-5-5'] } })))).toEqual([
+      'claude/0/0',
+    ]);
+    const everywhere = ownerDoc({
+      logins: { claude: ['claude-sonnet-5-5'] },
+      keys: { claude: ['claude-sonnet-5-5'] },
+    });
+    expect(sonnet(everywhere).map((line) => line.status)).toEqual(['off', 'off']);
+    expect(keys(sonnet(everywhere))).toEqual([]);
+    // A pattern takes it out of the subscriptions already: that place is Excluded models' to change.
+    const pattern = sonnet(ownerDoc({ logins: { claude: ['claude-sonnet-*'] } }));
+    expect(pattern.map((line) => line.status)).toEqual(['pattern', 'on']);
+    expect(keys(pattern)).toEqual(['claude/0/0']);
+    // A place this page cannot write to, and one the row only remembers from before, are left alone.
+    const [login, key] = sonnet();
+    const fixed: ServeLine = {
+      ...key,
+      key: 'account:x',
+      place: null,
+      status: 'fixed',
+      why: 'missing',
+    };
+    const remembered: ServeLine = { ...login, key: 'logins:kept', offered: false };
+    expect(keys([login, fixed, remembered])).toEqual(['logins:claude']);
+  });
+
+  test('what it takes away is every place’s loss together; an account it cannot exclude still serves', () => {
+    const r = read();
+    const sonnet = linesOf(r, 'claude-sonnet-5-5');
+    // Neither place alone leaves the model unserved; both together do, and `sonnet` loses its subscription.
+    expect(sonnet.map((line) => serveImpact(sonnet, line, r.items).nowhere)).toEqual([
+      false,
+      false,
+    ]);
+    expect(excludeImpact(sonnet, r.items)).toEqual({
+      nowhere: true,
+      losing: ['sonnet'],
+      keeping: [],
+    });
+    const fixed: ServeLine = {
+      ...sonnet[1],
+      key: 'account:x',
+      place: null,
+      status: 'fixed',
+      why: 'missing',
+    };
+    expect(excludeImpact([...sonnet, fixed], r.items).nowhere).toBe(false);
+    // One place, nothing behind it.
+    expect(excludeImpact(linesOf(r, 'gemini-2.5-pro'), r.items)).toEqual({
+      nowhere: true,
+      losing: [],
+      keeping: [],
+    });
+    // A key that a virtual model sends the model to keeps answering it: named, and not a loss.
+    const k = keyWithBareAndAlias();
+    const haiku = linesOf(k, 'claude-haiku-5-5');
+    expect(excludable(haiku).map((line) => line.key)).toEqual(['logins:claude', 'claude/0/0']);
+    expect(excludeImpact(haiku, k.items)).toEqual({
+      nowhere: true,
+      losing: [],
+      keeping: ['haiku'],
+    });
+    // Nothing to exclude: nothing is taken.
+    const none = linesOf(
+      read(ownerDoc({ keys: { gemini: ['gemini-2.5-pro'] } })),
+      'gemini-2.5-pro'
+    );
+    expect(excludable(none)).toEqual([]);
+    expect(excludeImpact(none, r.items)).toMatchObject({ losing: [], keeping: [] });
+  });
+
+  test('it asks only for what the owner may rely on: a virtual model that loses it, or a model in use while every model is served', () => {
+    const losing = { losing: ['sonnet'] };
+    const nothing = { losing: [] };
+    const cases: Array<[string, { losing: string[] }, number | null, boolean, boolean]> = [
+      ['a virtual model loses it, unused', losing, 0, false, true],
+      ['a virtual model loses it, use not known', losing, null, false, true],
+      ['a virtual model loses it, only virtual models served', losing, 0, true, true],
+      ['in use, every model served', nothing, 90, false, true],
+      ['asked for once', nothing, 1, false, true],
+      ['unused', nothing, 0, false, false],
+      ['use not known', nothing, null, false, false],
+      ['in use, but refused already: only virtual models are served', nothing, 90, true, false],
+      ['unused, only virtual models served', nothing, 0, true, false],
+    ];
+    for (const [what, impact, requests, onlyVirtual, asks] of cases) {
+      expect([what, excludeAsks(impact, requests, onlyVirtual)]).toEqual([what, asks]);
+    }
+    // On the owner's install: a key that keeps answering a virtual model loses nothing, so it does not ask.
+    const k = keyWithBareAndAlias();
+    expect(excludeAsks(excludeImpact(linesOf(k, 'claude-haiku-5-5'), k.items), 0, false)).toBe(
+      false
+    );
+    const r = read();
+    expect(excludeAsks(excludeImpact(linesOf(r, 'swe-2'), r.items), 0, false)).toBe(true);
+    expect(excludeAsks(excludeImpact(linesOf(r, 'gemini-2.5-pro'), r.items), 0, false)).toBe(false);
+  });
+
+  test('what the page says after it: places counted, never requests', async () => {
+    await i18n.changeLanguage('en');
+    const t = i18n.t.bind(i18n);
+    const r = read();
+    const request = (name: string): ExcludeAllRequest => ({
+      model: name,
+      changes: excludable(linesOf(r, name)).map((line, index) => ({
+        change: { place: line.place!, rule: line.rule, excluded: true },
+        place: ['every Claude subscription', 'Claude API key fi******-1'][index],
+      })),
+    });
+    const two = request('claude-sonnet-5-5');
+    const [first, second] = two.changes.map((item) => item.change);
+    const outcome = (
+      written: ExclusionsOutcome['written'],
+      failure: ExclusionsOutcome['failure'] = null
+    ): ExclusionsOutcome => ({
+      written,
+      unwritten: [first, second].filter((change) => !written.includes(change)),
+      failure,
+      tag: written.length ? '"t2"' : null,
+    });
+    // One place reads as its switch says it; several are counted.
+    const one = { ...two, changes: two.changes.slice(0, 1) };
+    expect(excludeNotice(t, one, outcome([first]))).toEqual({
+      text: 'claude-sonnet-5-5 is now excluded for every Claude subscription.',
+      type: 'success',
+    });
+    expect(excludeNotice(t, two, outcome([first, second]))).toEqual({
+      text: 'claude-sonnet-5-5 is now excluded in 2 places.',
+      type: 'success',
+    });
+    // Nothing written: the words of a switch that could not write.
+    const changed = { reason: 'changed', message: 'precondition_failed' } as const;
+    expect(excludeNotice(t, two, outcome([], changed))).toEqual(
+      notWrittenNotice(t, 'changed', 'precondition_failed')
+    );
+    expect(notWrittenNotice(t, 'changed', '')).toMatchObject({ type: 'warning' });
+    expect(excludeNotice(t, two, outcome([], { reason: 'refused', message: 'bad list' }))).toEqual({
+      text: 'The proxy refused the change: bad list',
+      type: 'error',
+    });
+    // Part of it written: how many places of how many, why the rest is not, and what to do.
+    expect(excludeNotice(t, two, outcome([first], changed))).toEqual({
+      text: 'claude-sonnet-5-5 is now excluded in 1 of 2 places. The configuration changed elsewhere before the rest was written. The page has read it again: press Exclude once more for the places that are left.',
+      type: 'warning',
+    });
+    expect(
+      excludeNotice(t, two, outcome([first], { reason: 'error', message: 'disk full' }))
+    ).toEqual({
+      text: 'claude-sonnet-5-5 is now excluded in 1 of 2 places. Press Exclude once more for the places that are left. The rest was not written: disk full',
+      type: 'error',
+    });
+    const noTag = excludeNotice(t, two, outcome([first], { reason: 'no-tag', message: 'x' }));
+    expect(noTag.type).toBe('error');
+    // What the gateway said comes last: its words end the notice, with or without a full stop of their own.
+    expect(noTag.text).toMatch(
+      /The rest was not written: The proxy sent no version tag with the configuration.*safely\.$/
+    );
+    // Russian counts places in its own forms.
+    await i18n.changeLanguage('ru');
+    const ru = i18n.t.bind(i18n);
+    const counted = [2, 5, 21].map((count) =>
+      ru('provimux.models.exclude_done', { model: 'm', count })
+    );
+    expect(new Set(counted).size).toBe(3);
+    for (const [index, count] of [2, 5, 21].entries())
+      expect(counted[index]).toContain(String(count));
+    await i18n.changeLanguage('en');
   });
 });
 
@@ -1368,6 +1560,770 @@ describe('on the page', () => {
   });
 });
 
+// --- a row's Exclude, drawn and pressed ------------------------------------------------------------------------
+
+describe('a row’s Exclude button', () => {
+  const excludeAll = async () => 'all' as const;
+  /** The row's Exclude button as drawn: its tag, or nothing. */
+  const buttonOf = (html: string, name: string) =>
+    new RegExp(`<button\\b[^>]*aria-label="Exclude ${name.replace(/[.]/g, '\\.')}"[^>]*>`).exec(
+      html
+    )?.[0];
+
+  test('on a provider row whose model some place serves, named by the model; it says how many places it writes to', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const serve = serveOf(r, { excludeAll });
+    const closed = { serve, open: false };
+    const sonnet = buttonOf(cardOf(r, 'claude-sonnet-5-5', closed), 'claude-sonnet-5-5')!;
+    expect(sonnet).toContain(
+      'title="Exclude it in all 2 places that serve it. The row stays here, with the switches that serve it again."'
+    );
+    expect(sonnet).not.toContain('disabled=""');
+    expect(buttonOf(cardOf(r, 'gemini-2.5-pro', closed), 'gemini-2.5-pro')).toContain(
+      'title="Exclude it in the 1 place that serves it. The row stays here, with the switch that serves it again."'
+    );
+    // It is beside "Make a virtual model", before it, on the closed row and on the open one.
+    for (const open of [false, true]) {
+      const html = cardOf(r, 'claude-sonnet-5-5', { serve, open });
+      const at = html.indexOf('aria-label="Exclude claude-sonnet-5-5"');
+      expect(at).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(
+        html.indexOf('aria-label="Make a virtual model with claude-sonnet-5-5"')
+      );
+    }
+    // A virtual model has none: Edit is where its models are taken out.
+    const virtual = cardOf(r, 'sonnet', closed);
+    expect(virtual).not.toContain('aria-label="Exclude ');
+    // A model kept under its own name is one the owner set to be served: its row is a virtual model's, with the
+    // rule on too, where it is served and may be in use. Edit and Stop keeping are its actions, never Exclude.
+    const kept = {
+      ...nameOf(r.items, 'claude-sonnet-5-5'),
+      virtual: true,
+      kept: true,
+      aliased: false,
+    };
+    for (const open of [false, true]) {
+      const html = cardOf(r, 'claude-sonnet-5-5', {
+        item: { ...kept, requests: 90 },
+        serve: serveOf(r, { excludeAll, onlyVirtual: true }),
+        onUnkeep: noop,
+        keepBlocked: null,
+        open,
+      });
+      expect(html).toContain('aria-label="Edit claude-sonnet-5-5"');
+      expect(html).toContain('kept under its own name');
+      expect(html).not.toContain('aria-label="Exclude ');
+      expect(html).not.toContain('role="group"');
+    }
+    // Without the page's write for it (the routes are not known, or an older page), there is none.
+    expect(cardOf(r, 'claude-sonnet-5-5', { serve: serveOf(r), open: false })).not.toContain(
+      'aria-label="Exclude '
+    );
+    expect(cardOf(r, 'claude-sonnet-5-5', { serve: undefined, open: false })).not.toContain(
+      'aria-label="Exclude '
+    );
+  });
+
+  test('excluded in some places: it writes to the rest; in all of them, or under a pattern alone: no button', async () => {
+    await i18n.changeLanguage('en');
+    const row = (doc: unknown, name = 'claude-sonnet-5-5') => {
+      const r = read(doc);
+      return cardOf(r, name, { serve: serveOf(r, { excludeAll }), open: false });
+    };
+    const part = row(ownerDoc({ logins: { claude: ['claude-sonnet-5-5'] } }));
+    expect(buttonOf(part, 'claude-sonnet-5-5')).toContain(
+      'title="Exclude it in the 1 place that serves it.'
+    );
+    expect(textOf(part)).toContain('Excluded in 1 place');
+    const all = row(
+      ownerDoc({
+        logins: { claude: ['claude-sonnet-5-5'] },
+        keys: { claude: ['claude-sonnet-5-5'] },
+      })
+    );
+    expect(buttonOf(all, 'claude-sonnet-5-5')).toBeUndefined();
+    expect(textOf(all)).toContain('Excluded in 2 places');
+    // Its only place is taken by a pattern: Excluded models changes that, not this button.
+    expect(
+      buttonOf(
+        row(ownerDoc({ keys: { gemini: ['gemini-2.5-*'] } }), 'gemini-2.5-pro'),
+        'gemini-2.5-pro'
+      )
+    ).toBeUndefined();
+  });
+
+  test('where the page cannot write it is disabled and says why; while it runs, it and its places wait', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const row = (change: Partial<ServeContext>, open = false) =>
+      cardOf(r, 'claude-sonnet-5-5', { serve: serveOf(r, { excludeAll, ...change }), open });
+    const blocked = buttonOf(row({ blocked: 'No version tag.' }), 'claude-sonnet-5-5')!;
+    expect(blocked).toContain('disabled=""');
+    expect(blocked).toContain('title="No version tag."');
+    // Another write is running: it waits, as the switches do.
+    const waiting = buttonOf(row({ busy: true, writing: 'keep|x' }), 'claude-sonnet-5-5')!;
+    expect(waiting).toContain('disabled=""');
+    expect(waiting).not.toContain('aria-busy="true"');
+    // Its own write: busy, and every place it writes to waits with it, switch off already.
+    const writing = row({ busy: true, writing: rowWritingIdOf('claude-sonnet-5-5') }, true);
+    expect(buttonOf(writing, 'claude-sonnet-5-5')).toContain('aria-busy="true"');
+    expect(switchesOf(writing).map((s) => [s.checked, s.disabled])).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    expect([...writing.matchAll(/<li[^>]*aria-busy="true"/g)]).toHaveLength(2);
+    // A row's id is its model's, whatever the case it is asked in.
+    expect(rowWritingIdOf('Claude-Sonnet-5-5')).toBe(rowWritingIdOf('claude-sonnet-5-5'));
+    expect(rowWritingIdOf('claude-sonnet-5-5')).not.toBe(
+      writingIdOf(linesOf(r, 'claude-sonnet-5-5')[0])
+    );
+  });
+
+  test('a "Not served" row has it beside Keep; a sheet’s row does not', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const serve = serveOf(r, { excludeAll, onlyVirtual: true });
+    const listed = rowOf(r, otherOf('claude-sonnet-5-5'), { serve, open: false, compact: true });
+    const exclude = listed.indexOf('aria-label="Exclude claude-sonnet-5-5"');
+    expect(exclude).toBeGreaterThan(-1);
+    expect(exclude).toBeLessThan(listed.indexOf('aria-label="Keep claude-sonnet-5-5"'));
+    expect(listed).toMatch(/<li[^>]*data-actions-line=""/);
+    // The preview's and the refused names' rows are a sheet's: as they were.
+    const sheet = rowOf(r, otherOf('claude-sonnet-5-5'), { serve, open: false });
+    expect(sheet).not.toContain('aria-label="Exclude ');
+    expect(sheet).not.toMatch(/<li[^>]*data-actions-line/);
+    // Excluded on its only account: Keep alone, on the line the two had, so the row keeps its height.
+    const gone = read(ownerDoc({ keys: { gemini: ['gemini-2.5-pro'] } }));
+    const held = rowOf(gone, otherOf('gemini-2.5-pro'), {
+      serve: serveOf(gone, { excludeAll, onlyVirtual: true }),
+      open: false,
+      compact: true,
+    });
+    expect(held).not.toContain('aria-label="Exclude ');
+    expect(held).toContain('aria-label="Keep gemini-2.5-pro"');
+    expect(held).toMatch(/<li[^>]*data-actions-line=""/);
+    expect(held).toMatch(/<\/div><span><button[^>]*aria-label="Keep gemini-2.5-pro"/);
+  });
+
+  test('the question, drawn: the places, the use, what is left, and the virtual models, with its two buttons', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const lines = linesOf(r, 'claude-sonnet-5-5');
+    const panel = (onlyVirtual: boolean, requests: number | null) =>
+      renderToStaticMarkup(
+        createElement(ServeHerePanel, {
+          name: 'claude-sonnet-5-5',
+          lines,
+          serve: serveOf(r, { excludeAll, onlyVirtual }),
+          exclude: {
+            places: excludable(lines),
+            busy: false,
+            disabled: false,
+            press: noop,
+            dismiss: noop,
+            ask: {
+              places: excludable(lines),
+              impact: excludeImpact(lines, r.items),
+              requests,
+              confirm: noop,
+              cancel: noop,
+            },
+          },
+        })
+      );
+    const off = panel(false, 1234);
+    expect(off).toMatch(/role="group"[^>]*aria-label="Exclude claude-sonnet-5-5 in 2 places\?"/);
+    const said = textOf(off).replace(/Claude API key [^\s.]+/, 'Claude API key KEY');
+    expect(said).toContain(
+      'Exclude claude-sonnet-5-5 in 2 places? It will no longer be served by every Claude subscription; Claude API key KEY. Your tools asked for it 1,234 times in the past 30 days. After this no account serves it under this name: a request for it gets an error. These virtual models lose it too: sonnet. Exclude in 2 places Cancel'
+    );
+    // Not a dialog, and nothing is written: the switches under it stand as they did.
+    expect(off).not.toContain('role="dialog"');
+    expect(off.indexOf('role="group"')).toBeLessThan(off.indexOf('<input'));
+    expect(switchesOf(off).map((s) => [s.checked, s.disabled])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+    // Use that is not known, or none, is not spoken of.
+    expect(textOf(panel(false, null))).not.toContain('Your tools asked for it');
+    expect(textOf(panel(false, 0))).not.toContain('Your tools asked for it');
+    expect(textOf(panel(false, 1))).toContain(
+      'Your tools asked for it 1 time in the past 30 days.'
+    );
+    // While only virtual models are served the name is refused already: only the virtual models are named.
+    const on = textOf(panel(true, 1234));
+    expect(on).toContain('These virtual models lose it too: sonnet.');
+    expect(on).not.toContain('Your tools asked for it');
+    expect(on).not.toContain('After this no account serves it');
+  });
+});
+
+describe('a row’s Exclude, pressed through', () => {
+  /** The auth index behind each place of the owner's install: the proxy stops reporting a route it excludes. */
+  const AUTH: Record<string, string> = {
+    'logins:claude': 'li-claude-1',
+    'logins:codex': 'li-codex-1',
+    'claude/0/0': 'ak-anthropic-1',
+    'gemini/0/0': 'ak-gemini-1',
+  };
+
+  /**
+   * The board over a fake gateway, with the page stood in for: its read of the configuration, the routes or the
+   * "Not served" answer as the gateway reports them after it, and its two writes of exclusions.
+   */
+  function pageOver(options: {
+    query: string;
+    on?: boolean;
+    usage?: boolean;
+    /** Another install than the owner's: its configuration, and the routes the gateway reports for it. */
+    install?: { doc: unknown; routes: () => ProvimuxModelRoutesResponse };
+  }) {
+    const dom = createSheetDom();
+    const served = options.install?.routes ?? ownerRoutes;
+    const proxy = fakeProxy(options.install?.doc ?? ownerFixture('config'));
+    // A read answers each key with its auth index, after a write as before it: the rows find their places by it.
+    proxy.reinject = true;
+    const page = {
+      state: stateOfOwner(proxy.doc(), proxy.tag()),
+      routes: served(),
+      answer: answerOn(),
+      show: noop as () => void,
+    };
+    const virtual = new Set(page.answer.virtual_models.map((item) => item.name));
+    const asked: Array<{ model: string; places: string[]; id: string }> = [];
+    const outcomes: ExclusionsOutcome[] = [];
+    const readAgain = async () => {
+      const { data } = await apiClient.getRaw('/config');
+      page.state = stateOfOwner(data, proxy.tag());
+      const excluded = readExclusions(page.state).exclusions;
+      page.routes = excluded.reduce(
+        (routes, { rule, place }) => routesWithout(routes, rule, AUTH[place.id]),
+        served()
+      );
+      const full = answerOn();
+      page.answer = {
+        ...full,
+        others: full.others
+          .map((other) => ({
+            ...other,
+            accounts: other.accounts.filter(
+              (account) =>
+                !excluded.some(
+                  ({ rule, place }) => rule === other.name && AUTH[place.id] === account.auth_index
+                )
+            ),
+          }))
+          .filter((other) => other.accounts.length > 0),
+      };
+      page.show();
+    };
+    const onWriteExclusion = async (request: ExclusionWriteRequest) => {
+      await exclusionsApi.write(page.state, request.change);
+      await readAgain();
+      return true;
+    };
+    const onWriteExclusions = async (request: ExcludeAllRequest, id: string) => {
+      asked.push({
+        model: request.model,
+        places: request.changes.map((item) => item.place.replace(/ API key .*/, ' API key')),
+        id,
+      });
+      const outcome = await exclusionsApi.writeAll(
+        page.state,
+        request.changes.map((item) => item.change)
+      );
+      outcomes.push(outcome);
+      await readAgain();
+      return writtenOf(outcome);
+    };
+    function Harness() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        page.show = () => setTick((n) => n + 1);
+      }, []);
+      const names: BoardNames | undefined = options.on
+        ? { answer: page.answer, error: null, usage: 'known', write: async () => true }
+        : undefined;
+      return createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          ModelsBoard,
+          boardProps({
+            draft: startDraft(page.state),
+            routes: options.on
+              ? { ...page.routes, models: page.routes.models.filter((m) => virtual.has(m.id)) }
+              : page.routes,
+            names,
+            usage: options.usage ? ownerUsage() : null,
+            filter: { ...EMPTY_MODELS_FILTER, query: options.query },
+            onWriteExclusion,
+            onWriteExclusions,
+            view: 'provider',
+          })
+        )
+      );
+    }
+    const nameOfRow = (node: ReturnType<typeof dom.find>) =>
+      node.tagName === 'ARTICLE'
+        ? node.getAttribute('aria-label')
+        : node.tagName === 'LI'
+          ? (node.findAll((n) => n.tagName === 'CODE')[0]?.textContent ?? null)
+          : null;
+    const row = (name: string) =>
+      dom.find(`the row of ${name}`, (node) => nameOfRow(node) === name);
+    const button = (name: string, label: string) =>
+      row(name).findAll(
+        (node) =>
+          node.tagName === 'BUTTON' &&
+          (node.getAttribute('aria-label') === label || node.textContent.trim() === label)
+      )[0];
+    return {
+      dom,
+      proxy,
+      page,
+      asked,
+      outcomes,
+      render: () => dom.render(createElement(Harness)),
+      /** The rows of the list, in order. */
+      rows: () =>
+        dom
+          .findAll((node) => nameOfRow(node) !== null)
+          .map(nameOfRow)
+          .filter((name, index, all) => all.indexOf(name) === index),
+      row,
+      button,
+      exclude: (name: string) => button(name, `Exclude ${name}`),
+      /** The row's chevron, open or closed. */
+      open: (name: string) =>
+        row(name)
+          .findAll(
+            (node) => node.tagName === 'BUTTON' && node.getAttribute('aria-expanded') !== null
+          )[0]
+          .getAttribute('aria-expanded') === 'true',
+      /** The rows drawn open, in order: a row that opens moves every row under it. */
+      opened: () =>
+        dom
+          .findAll((node) => nameOfRow(node) !== null)
+          .filter((node) =>
+            node
+              .findAll((n) => n.tagName === 'BUTTON' && n.getAttribute('aria-expanded') !== null)
+              .some((n) => n.getAttribute('aria-expanded') === 'true')
+          )
+          .map(nameOfRow)
+          .filter((name, index, all) => all.indexOf(name) === index),
+      /** "Excluded in N places" on the row: a button that opens it on its switches. */
+      mark: (name: string) =>
+        row(name).findAll(
+          (node) => node.tagName === 'BUTTON' && node.textContent.trim().startsWith('Excluded in ')
+        )[0],
+      switches: (name: string) =>
+        row(name)
+          .findAll((node) => node.tagName === 'INPUT')
+          .map((node) => dom.props(node).checked),
+      flip: (name: string, index: number, checked: boolean) =>
+        dom.fire(() =>
+          (
+            dom.props(row(name).findAll((node) => node.tagName === 'INPUT')[index])
+              .onChange as (event: { target: { checked: boolean } }) => void
+          )({ target: { checked } })
+        ),
+      question: (name: string) =>
+        row(name).findAll((node) => node.getAttribute('role') === 'group')[0]?.textContent ?? null,
+      sent: () => proxy.puts().map(({ path, ifMatch, status }) => ({ path, ifMatch, status })),
+    };
+  }
+
+  test('a model no tool asked for: one press writes it and opens no row; the row stays closed, and its mark opens it on the switch that brings it back', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'gemini-2.5', usage: true });
+    const name = 'gemini-2.5-pro';
+    const other = 'gemini-2.5-flash';
+    try {
+      h.render();
+      const before = h.rows();
+      expect(before).toContain(name);
+      expect(h.opened()).toEqual([]);
+      expect(h.switches(name)).toEqual([]);
+      expect(h.mark(name)).toBeUndefined();
+
+      await h.dom.click(h.exclude(name));
+      // No question: the request went with the press, with the tag of the read.
+      expect(h.asked).toEqual([{ model: name, places: ['Gemini API key'], id: `row|${name}` }]);
+      expect(h.sent()).toEqual([{ path: '/config/api-keys/gemini', ifMatch: '"t1"', status: 200 }]);
+      expect(h.outcomes[0]).toMatchObject({ unwritten: [], failure: null, tag: '"t2"' });
+      expect(
+        (h.proxy.doc()['api-keys'] as Record<string, Doc[]>).gemini[0]['excluded-models']
+      ).toEqual([name]);
+      // The proxy no longer serves it, and its row is where it was, closed as it was: no row opened, none moved.
+      expect(h.page.routes.models.some((model) => model.id === name)).toBe(false);
+      expect(h.rows()).toEqual(before);
+      expect(h.opened()).toEqual([]);
+      expect(h.switches(name)).toEqual([]);
+      // It says so on the closed row, and nothing is left to exclude: the button is gone.
+      expect(h.mark(name).textContent).toContain('Excluded in 1 place');
+      expect(h.mark(name).getAttribute('aria-expanded')).toBe('false');
+      expect(h.exclude(name)).toBeUndefined();
+
+      // The next model, one row down: the same, and still no row has opened.
+      await h.dom.click(h.exclude(other));
+      expect(h.sent()).toHaveLength(2);
+      expect(h.rows()).toEqual(before);
+      expect(h.opened()).toEqual([]);
+      expect(h.mark(other).textContent).toContain('Excluded in 1 place');
+
+      // The mark opens the row on its switch, off and live; the switch serves it again with its own request.
+      await h.dom.click(h.mark(name));
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([false]);
+      await h.flip(name, 0, true);
+      expect(h.sent()[2]).toEqual({
+        path: '/config/api-keys/gemini',
+        ifMatch: '"t3"',
+        status: 200,
+      });
+      expect(
+        (h.proxy.doc()['api-keys'] as Record<string, Doc[]>).gemini[0]['excluded-models']
+      ).toEqual([other]);
+      expect(h.switches(name)).toEqual([true]);
+      expect(h.exclude(name)).toBeDefined();
+      expect(h.asked).toHaveLength(2);
+      expect(h.proxy.unconditional).toBe(0);
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('a row opened by hand stays open through a direct write: its switch goes off in sight', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'gemini-2.5' });
+    const name = 'gemini-2.5-pro';
+    try {
+      h.render();
+      await h.dom.click(h.button(name, `Routes and details of ${name}`));
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([true]);
+      await h.dom.click(h.exclude(name));
+      expect(h.sent()).toHaveLength(1);
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([false]);
+      expect(h.question(name)).toBeNull();
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  /**
+   * The owner's install with claude-haiku-4-5 on the Claude API key too: a model in two places (the subscriptions
+   * and the key, two parts of the file) that no virtual model stands on, so its Exclude asks nothing.
+   */
+  const twoPlaces = () => {
+    const doc = structuredClone(ownerFixture('config')) as Doc;
+    const key = (doc['api-keys'] as Record<string, Array<Doc & { keys: Doc[] }>>).claude[0].keys[0];
+    key.models = [...(key.models as Doc[]), { name: 'claude-haiku-4-5' }];
+    const routes = () => {
+      const owner = ownerRoutes();
+      const onKey = owner.models
+        .find((model) => model.id === 'claude-sonnet-5-5')!
+        .routes.find((route) => route.auth_index === 'ak-anthropic-1')!;
+      return {
+        ...owner,
+        models: owner.models.map((model) =>
+          model.id === 'claude-haiku-4-5'
+            ? { ...model, routes: [...model.routes, { ...onKey }] }
+            : model
+        ),
+      };
+    };
+    return { doc, routes };
+  };
+
+  test('two places and nothing to ask: both parts are written on one press, and the row stays closed', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'claude-haiku-4', install: twoPlaces() });
+    const name = 'claude-haiku-4-5';
+    try {
+      h.render();
+      const before = h.rows();
+      await h.dom.click(h.exclude(name));
+      expect(h.question(name)).toBeNull();
+      expect(h.asked).toEqual([
+        { model: name, places: ['every Claude subscription', 'Claude API key'], id: `row|${name}` },
+      ]);
+      expect(h.sent()).toEqual([
+        { path: EXCLUDED_LOGINS_PATH, ifMatch: '"t1"', status: 200 },
+        { path: '/config/api-keys/claude', ifMatch: '"t2"', status: 200 },
+      ]);
+      expect(writtenOf(h.outcomes[0])).toBe('all');
+      expect(h.rows()).toEqual(before);
+      expect(h.opened()).toEqual([]);
+      expect(h.mark(name).textContent).toContain('Excluded in 2 places');
+      expect(h.exclude(name)).toBeUndefined();
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('a direct write that ends part way opens the row: its switches show which place was written, and Exclude stays for the other', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'claude-haiku-4', install: twoPlaces() });
+    const name = 'claude-haiku-4-5';
+    try {
+      h.render();
+      const before = h.rows();
+      // Someone saves elsewhere after the first part landed.
+      h.proxy.beforePut(2, () =>
+        h.proxy.foreign((doc) => {
+          (doc as Doc)['config-version'] = 9;
+        })
+      );
+      expect(h.opened()).toEqual([]);
+      await h.dom.click(h.exclude(name));
+      expect(h.sent().map((put) => put.status)).toEqual([200, 412]);
+      expect(writtenOf(h.outcomes[0])).toBe('part');
+      // The row opened by itself, in its place: one switch off, one still on, and the button for the rest.
+      expect(h.rows()).toEqual(before);
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([false, true]);
+      expect(h.mark(name).textContent).toContain('Excluded in 1 place');
+      expect(h.dom.props(h.exclude(name)).disabled).toBe(false);
+
+      // The rest, on the next press: written on the page's new read, and the row stays as the owner has it.
+      await h.dom.click(h.exclude(name));
+      expect(h.sent()[2]).toEqual({
+        path: '/config/api-keys/claude',
+        ifMatch: '"t3"',
+        status: 200,
+      });
+      expect(writtenOf(h.outcomes[1])).toBe('all');
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([false, false]);
+      expect(h.exclude(name)).toBeUndefined();
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('nothing written (the file changed before the first part): the row stays closed, with its button', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'gemini-2.5' });
+    const name = 'gemini-2.5-pro';
+    try {
+      h.render();
+      h.proxy.foreign((doc) => {
+        (doc as Doc)['config-version'] = 9;
+      });
+      await h.dom.click(h.exclude(name));
+      expect(h.sent().map((put) => put.status)).toEqual([412]);
+      expect(writtenOf(h.outcomes[0])).toBe('none');
+      expect(h.opened()).toEqual([]);
+      expect(h.mark(name)).toBeUndefined();
+      expect(h.dom.props(h.exclude(name)).disabled).toBe(false);
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('a virtual model would lose it: the row opens on the question; Cancel writes nothing; confirmed, both parts are written, the second on the first’s tag', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'claude-sonnet-5' });
+    const name = 'claude-sonnet-5-5';
+    try {
+      h.render();
+      const before = h.rows();
+      await h.dom.click(h.exclude(name));
+      // Nothing is written: the row is open on the question, over its two switches, both still on.
+      expect(h.asked).toEqual([]);
+      expect(h.sent()).toEqual([]);
+      expect(h.open(name)).toBe(true);
+      expect(h.question(name)).toContain('Exclude claude-sonnet-5-5 in 2 places?');
+      expect(h.question(name)).toContain('These virtual models lose it too: sonnet.');
+      expect(h.question(name)).not.toContain('Your tools asked for it');
+      expect(h.switches(name)).toEqual([true, true]);
+
+      await h.dom.click(h.button(name, 'Cancel'));
+      expect(h.question(name)).toBeNull();
+      expect(h.sent()).toEqual([]);
+      expect(h.open(name)).toBe(true);
+      // The button asks again, and pressed over its question takes it back.
+      await h.dom.click(h.exclude(name));
+      expect(h.question(name)).not.toBeNull();
+      await h.dom.click(h.exclude(name));
+      expect(h.question(name)).toBeNull();
+      // Closing the row drops the question with it.
+      await h.dom.click(h.exclude(name));
+      await h.dom.click(h.button(name, `Routes and details of ${name}`));
+      expect(h.open(name)).toBe(false);
+      await h.dom.click(h.button(name, `Routes and details of ${name}`));
+      expect(h.question(name)).toBeNull();
+      expect(h.sent()).toEqual([]);
+
+      await h.dom.click(h.exclude(name));
+      await h.dom.click(h.button(name, 'Exclude in 2 places'));
+      expect(h.asked).toEqual([
+        { model: name, places: ['every Claude subscription', 'Claude API key'], id: `row|${name}` },
+      ]);
+      // Two parts of the file, one request each: the subscriptions' map, then the key's family.
+      expect(h.sent()).toEqual([
+        { path: EXCLUDED_LOGINS_PATH, ifMatch: '"t1"', status: 200 },
+        { path: '/config/api-keys/claude', ifMatch: '"t2"', status: 200 },
+      ]);
+      expect(h.outcomes[0]).toMatchObject({ unwritten: [], failure: null, tag: '"t3"' });
+      expect(h.outcomes[0].written).toHaveLength(2);
+      expect((h.proxy.doc().oauth as Doc)['excluded-models']).toEqual({ claude: [name] });
+      expect(
+        (h.proxy.doc()['api-keys'] as Record<string, Doc[]>).claude[0]['excluded-models']
+      ).toEqual([name]);
+      // Both routes are gone and the row is where it was, open, with both switches off and live.
+      expect(h.page.routes.models.some((model) => model.id === name)).toBe(false);
+      expect(h.rows()).toEqual(before);
+      expect(h.open(name)).toBe(true);
+      expect(h.question(name)).toBeNull();
+      expect(h.switches(name)).toEqual([false, false]);
+      expect(h.row(name).textContent).toContain('Excluded in 2 places');
+      expect(h.exclude(name)).toBeUndefined();
+      expect(h.proxy.unconditional).toBe(0);
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('a model in use: asked with its count while every model is served', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'gemini-3-flash', usage: true });
+    const name = 'gemini-3-flash';
+    try {
+      h.render();
+      await h.dom.click(h.exclude(name));
+      expect(h.sent()).toEqual([]);
+      expect(h.question(name)).toContain('Exclude gemini-3-flash in 1 place?');
+      expect(h.question(name)).toContain('Your tools asked for it 40 times in the past 30 days.');
+      expect(h.question(name)).toContain(
+        'After this no account serves it under this name: a request for it gets an error.'
+      );
+      expect(h.question(name)).not.toContain('These virtual models lose it too');
+      // Its unused neighbour is written at once and stays closed, question or not on another row.
+      await h.dom.click(h.exclude('gemini-3-flash-lite'));
+      expect(h.sent()).toHaveLength(1);
+      expect(h.opened()).toEqual([name]);
+      expect(h.question(name)).not.toBeNull();
+      await h.dom.click(h.button(name, 'Exclude in 1 place'));
+      expect(h.sent().map((put) => [put.path, put.status])).toEqual([
+        ['/config/api-keys/gemini', 200],
+        ['/config/api-keys/gemini', 200],
+      ]);
+      expect(
+        (h.proxy.doc()['api-keys'] as Record<string, Doc[]>).gemini[0]['excluded-models']
+      ).toEqual(['gemini-3-flash-lite', name]);
+      // The row that asked is open, as the question left it; the one that did not ask is closed, with its mark.
+      expect(h.opened()).toEqual([name]);
+      expect(h.switches(name)).toEqual([false]);
+      expect(h.mark('gemini-3-flash-lite').textContent).toContain('Excluded in 1 place');
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('while only virtual models are served: a model in use is written at once, beside Keep; one a virtual model loses still asks', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'g', on: true, usage: true });
+    try {
+      h.render();
+      const before = h.rows();
+      // Refused already under its own name, 40 requests or not: no question.
+      const used = 'gemini-3-flash';
+      expect(h.row(used).textContent).toContain('40 requests');
+      expect(h.button(used, `Keep ${used}`)).toBeDefined();
+      await h.dom.click(h.exclude(used));
+      expect(h.question(used)).toBeNull();
+      expect(h.asked).toEqual([{ model: used, places: ['Gemini API key'], id: `row|${used}` }]);
+      expect(h.sent()).toEqual([{ path: '/config/api-keys/gemini', ifMatch: '"t1"', status: 200 }]);
+      // The gateway lists it no more; its row is where it was, closed, marked, Keep still beside it.
+      expect(h.page.answer.others.some((other) => other.name === used)).toBe(false);
+      expect(h.rows()).toEqual(before);
+      expect(h.opened()).toEqual([]);
+      expect(h.mark(used).textContent).toContain('Excluded in 1 place');
+      expect(h.exclude(used)).toBeUndefined();
+      expect(h.button(used, `Keep ${used}`)).toBeDefined();
+      // The mark opens it on its switch, off and live.
+      await h.dom.click(h.mark(used));
+      expect(h.switches(used)).toEqual([false]);
+      await h.dom.click(h.mark(used));
+      expect(h.opened()).toEqual([]);
+
+      // `codex` answers with this one on the same subscriptions: it asks, and names only that.
+      const behind = 'gpt-6.1-codex';
+      await h.dom.click(h.exclude(behind));
+      expect(h.sent()).toHaveLength(1);
+      expect(h.question(behind)).toContain('Exclude gpt-6.1-codex in 1 place?');
+      expect(h.question(behind)).toContain('These virtual models lose it too: codex.');
+      expect(h.question(behind)).not.toContain('Your tools asked for it');
+      expect(h.question(behind)).not.toContain('After this no account serves it');
+      await h.dom.click(h.button(behind, 'Exclude in 1 place'));
+      expect(h.sent()[1]).toEqual({ path: EXCLUDED_LOGINS_PATH, ifMatch: '"t2"', status: 200 });
+      expect(h.rows()).toEqual(before);
+      expect(h.switches(behind)).toEqual([false]);
+    } finally {
+      h.dom.teardown();
+    }
+  });
+
+  test('the file changes between the two parts: one place is excluded, the row keeps Exclude, and the next press writes the rest', async () => {
+    await i18n.changeLanguage('en');
+    const h = pageOver({ query: 'claude-sonnet-5' });
+    const name = 'claude-sonnet-5-5';
+    try {
+      h.render();
+      const before = h.rows();
+      h.proxy.beforePut(2, () =>
+        h.proxy.foreign((doc) => {
+          (doc as Doc)['config-version'] = 9;
+        })
+      );
+      await h.dom.click(h.exclude(name));
+      await h.dom.click(h.button(name, 'Exclude in 2 places'));
+      expect(h.sent()).toEqual([
+        { path: EXCLUDED_LOGINS_PATH, ifMatch: '"t1"', status: 200 },
+        { path: '/config/api-keys/claude', ifMatch: '"t2"', status: 412 },
+      ]);
+      const [outcome] = h.outcomes;
+      expect(outcome.written.map((change) => change.place.id)).toEqual(['logins:claude']);
+      expect(outcome.unwritten.map((change) => change.place.id)).toEqual(['claude/0/0']);
+      expect(outcome.failure?.reason).toBe('changed');
+      // What was asked and nothing else: the subscriptions excluded, the key as it was, the other save kept.
+      expect((h.proxy.doc().oauth as Doc)['excluded-models']).toEqual({ claude: [name] });
+      expect(
+        (h.proxy.doc()['api-keys'] as Record<string, Doc[]>).claude[0]['excluded-models']
+      ).toBeUndefined();
+      expect(h.proxy.doc()['config-version']).toBe(9);
+      // The row shows which: one switch off, one still on, and Exclude for the place that is left.
+      expect(h.rows()).toEqual(before);
+      expect(h.open(name)).toBe(true);
+      expect(h.switches(name)).toEqual([false, true]);
+      expect(h.row(name).textContent).toContain('Excluded in 1 place');
+      expect(h.exclude(name)).toBeDefined();
+      expect(h.dom.props(h.exclude(name)).disabled).toBe(false);
+
+      // The key is behind no virtual model: this press writes at once, on the tag of the page's new read.
+      await h.dom.click(h.exclude(name));
+      expect(h.question(name)).toBeNull();
+      expect(h.asked[1]).toEqual({ model: name, places: ['Claude API key'], id: `row|${name}` });
+      expect(h.sent()[2]).toEqual({
+        path: '/config/api-keys/claude',
+        ifMatch: '"t3"',
+        status: 200,
+      });
+      expect(h.switches(name)).toEqual([false, false]);
+      expect(h.row(name).textContent).toContain('Excluded in 2 places');
+      expect(h.exclude(name)).toBeUndefined();
+      expect(h.proxy.unconditional).toBe(0);
+    } finally {
+      h.dom.teardown();
+    }
+  });
+});
+
 // --- words ----------------------------------------------------------------------------------------------------------
 
 describe('the words, in seven languages', () => {
@@ -1392,6 +2348,18 @@ describe('the words, in seven languages', () => {
       'serve_nowhere_own_name',
       'serve_ask_label',
       'serve_nowhere',
+      'exclude_label',
+      'exclude_title_other',
+      'exclude_ask_other',
+      'exclude_ask_places',
+      'exclude_ask_used_other',
+      'exclude_ask_nowhere',
+      'exclude_ask_losing',
+      'exclude_ask_keeping',
+      'exclude_confirm_other',
+      'exclude_done_other',
+      'exclude_part_changed',
+      'exclude_part_failed',
     ];
     const placeholders = (text: string) =>
       [...text.matchAll(/\{\{([^}]+)\}\}/g)].map((match) => match[1]).sort();
