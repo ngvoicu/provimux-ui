@@ -20,7 +20,13 @@ import { Line } from './NameLine';
 import { WhoGroups } from './OnlyVirtualModelsRows';
 import { Released } from './Released';
 import { lineGroups } from './rowGroups';
-import { ExcludeButton, ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
+import {
+  ExcludeButton,
+  ExcludePlace,
+  ServeHerePanel,
+  ServeMark,
+  type ServeContext,
+} from './ServeHere';
 import { excludedLines, offersOfHeldLines, offersOfLines, serveLines } from './serveLines';
 import { useRowExclude } from './useRowExclude';
 import styles from './ModelsPage.module.scss';
@@ -50,10 +56,20 @@ export interface NameCardProps {
   /** Why an exclusion cannot be written now (edits not saved, a write running); null when it can. */
   excludeBlocked?: string | null;
   /**
+   * A provider model: one under its own name, not a virtual model nor a copy served with one (a prefix's). Its
+   * row says when the model was released.
+   */
+  providerModel?: boolean;
+  /**
    * "Serve here": the switches of a provider model, one for each account that offers it, shown when the card
-   * is open. Given for a model served under its own name only: a virtual model is edited in its sheet.
+   * is open. Given for a provider model only: a virtual model is edited in its sheet.
    */
   serve?: ServeContext;
+  /**
+   * The row stands among rows that have Exclude and has none of its own (a copy under a prefix, while every
+   * model is served): it keeps the button's place, so its requests stand under theirs.
+   */
+  excludePlace?: boolean;
   /**
    * The row is open unless its chevron was pressed: a view that asks for the rows' insides ("Needs a look"),
    * or a test's static render.
@@ -239,8 +255,9 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
           {groups.length ? <WhoGroups groups={groups} /> : null}
           {unserved ? <span className={styles.nameNone}>{unserved}</span> : null}
           {meta ? <span className={styles.nameMeta}>{meta}</span> : null}
-          {/* A provider model's own date: a virtual model can stand over several models. */}
-          {item.virtual || item.fresh ? null : <Released value={item.released} />}
+          {/* A provider model's own date: a virtual model can stand over several models. A held row keeps the
+              date it had: the reads drop it with the model's last route. */}
+          {props.providerModel ? <Released value={item.released ?? held?.released} /> : null}
         </div>
         <div className={styles.nameActions}>
           {item.virtual ? (
@@ -257,13 +274,15 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
             </button>
           ) : (
             <>
-              {serve ? (
+              {serve?.excludeAll ? (
                 <ExcludeButton
                   name={item.name}
                   exclude={exclude}
                   blocked={serve.blocked}
                   buttonRef={excludeButton}
                 />
+              ) : props.excludePlace ? (
+                <ExcludePlace />
               ) : null}
               <button
                 type="button"

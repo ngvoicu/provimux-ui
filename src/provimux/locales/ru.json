@@ -1583,7 +1583,7 @@
       "line_served_few": "{{count}} обслуживаются",
       "line_served_many": "{{count}} обслуживаются",
       "line_served_other": "{{count}} обслуживаются",
-      "line_all_served_one": "обслуживается {{count}} модель",
+      "line_all_served_one": "обслуживается всё: {{count}} модель",
       "line_all_served_few": "обслуживаются все {{count}} модели",
       "line_all_served_many": "обслуживаются все {{count}} моделей",
       "line_all_served_other": "обслуживаются все {{count}} модели",

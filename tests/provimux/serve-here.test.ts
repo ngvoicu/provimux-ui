@@ -1592,9 +1592,10 @@ describe('a row’s Exclude button', () => {
         html.indexOf('aria-label="Make a virtual model with claude-sonnet-5-5"')
       );
     }
-    // A virtual model has none: Edit is where its models are taken out.
+    // A virtual model has none, nor its place: Edit is where its models are taken out.
     const virtual = cardOf(r, 'sonnet', closed);
     expect(virtual).not.toContain('aria-label="Exclude ');
+    expect(virtual).not.toContain('data-exclude-slot');
     // A model kept under its own name is one the owner set to be served: its row is a virtual model's, with the
     // rule on too, where it is served and may be in use. Edit and Stop keeping are its actions, never Exclude.
     const kept = {
@@ -1616,16 +1617,20 @@ describe('a row’s Exclude button', () => {
       expect(html).not.toContain('aria-label="Exclude ');
       expect(html).not.toContain('role="group"');
     }
-    // Without the page's write for it (the routes are not known, or an older page), there is none.
-    expect(cardOf(r, 'claude-sonnet-5-5', { serve: serveOf(r), open: false })).not.toContain(
-      'aria-label="Exclude '
-    );
-    expect(cardOf(r, 'claude-sonnet-5-5', { serve: undefined, open: false })).not.toContain(
-      'aria-label="Exclude '
-    );
+    // Without the page's write for it (the routes are not known, or an older page), there is none, and no row
+    // keeps a place for it.
+    for (const serve of [serveOf(r), undefined]) {
+      const html = cardOf(r, 'claude-sonnet-5-5', { serve, open: false });
+      expect(html).not.toContain('aria-label="Exclude ');
+      expect(html).not.toContain('data-exclude-slot');
+    }
   });
 
-  test('excluded in some places: it writes to the rest; in all of them, or under a pattern alone: no button', async () => {
+  // The button's place on a row with nothing left to exclude: what it holds, or null where there is none.
+  const slotOf = (html: string) =>
+    /<span\b[^>]*data-exclude-slot[^>]*>.*?<\/span>/s.exec(html)?.[0] ?? null;
+
+  test('excluded in some places: it writes to the rest; in all of them, or under a pattern alone: no button, only its place', async () => {
     await i18n.changeLanguage('en');
     const row = (doc: unknown, name = 'claude-sonnet-5-5') => {
       const r = read(doc);
@@ -1636,6 +1641,7 @@ describe('a row’s Exclude button', () => {
       'title="Exclude it in the 1 place that serves it.'
     );
     expect(textOf(part)).toContain('Excluded in 1 place');
+    expect(slotOf(part)).toBeNull();
     const all = row(
       ownerDoc({
         logins: { claude: ['claude-sonnet-5-5'] },
@@ -1644,13 +1650,20 @@ describe('a row’s Exclude button', () => {
     );
     expect(buttonOf(all, 'claude-sonnet-5-5')).toBeUndefined();
     expect(textOf(all)).toContain('Excluded in 2 places');
+    // The button's place stays before "Make a virtual model", with its label for its width: every row of a list
+    // has one width of actions, so the dates before them keep one right edge. It is nothing to see, hear or press.
+    const slot = slotOf(all)!;
+    expect(textOf(slot)).toBe('Exclude');
+    expect(slot).toContain('aria-hidden="true"');
+    expect(slot).not.toContain('aria-label');
+    expect(all).not.toMatch(/<button\b[^>]*data-exclude-slot/);
+    expect(all.indexOf(slot)).toBeLessThan(
+      all.indexOf('aria-label="Make a virtual model with claude-sonnet-5-5"')
+    );
     // Its only place is taken by a pattern: Excluded models changes that, not this button.
-    expect(
-      buttonOf(
-        row(ownerDoc({ keys: { gemini: ['gemini-2.5-*'] } }), 'gemini-2.5-pro'),
-        'gemini-2.5-pro'
-      )
-    ).toBeUndefined();
+    const pattern = row(ownerDoc({ keys: { gemini: ['gemini-2.5-*'] } }), 'gemini-2.5-pro');
+    expect(buttonOf(pattern, 'gemini-2.5-pro')).toBeUndefined();
+    expect(slotOf(pattern)).not.toBeNull();
   });
 
   test('where the page cannot write it is disabled and says why; while it runs, it and its places wait', async () => {
@@ -1693,7 +1706,10 @@ describe('a row’s Exclude button', () => {
     const sheet = rowOf(r, otherOf('claude-sonnet-5-5'), { serve, open: false });
     expect(sheet).not.toContain('aria-label="Exclude ');
     expect(sheet).not.toMatch(/<li[^>]*data-actions-line/);
-    // Excluded on its only account: Keep alone, on the line the two had, so the row keeps its height.
+    expect(slotOf(listed)).toBeNull();
+    expect(slotOf(sheet)).toBeNull();
+    // Excluded on its only account: Keep with the button's place before it, on the line the two had, so the row
+    // keeps its height and its date the list's right edge.
     const gone = read(ownerDoc({ keys: { gemini: ['gemini-2.5-pro'] } }));
     const held = rowOf(gone, otherOf('gemini-2.5-pro'), {
       serve: serveOf(gone, { excludeAll, onlyVirtual: true }),
@@ -1703,7 +1719,48 @@ describe('a row’s Exclude button', () => {
     expect(held).not.toContain('aria-label="Exclude ');
     expect(held).toContain('aria-label="Keep gemini-2.5-pro"');
     expect(held).toMatch(/<li[^>]*data-actions-line=""/);
-    expect(held).toMatch(/<\/div><span><button[^>]*aria-label="Keep gemini-2.5-pro"/);
+    expect(textOf(slotOf(held)!)).toBe('Exclude');
+    expect(held).toMatch(
+      /<\/div><span><span[^>]*data-exclude-slot[^>]*>.*?<\/span><button[^>]*aria-label="Keep gemini-2.5-pro"/s
+    );
+    // A name no account offers has neither button, and keeps no place.
+    const unoffered = rowOf(
+      r,
+      { key: 'fast-model', name: 'fast-model', requests: 7, accounts: [], unoffered: true },
+      { serve, open: false, compact: true }
+    );
+    expect(unoffered).not.toContain('aria-label="Keep ');
+    expect(slotOf(unoffered)).toBeNull();
+    // Nor does any row where the page has no write for it.
+    expect(
+      slotOf(
+        rowOf(gone, otherOf('gemini-2.5-pro'), {
+          serve: serveOf(gone, { onlyVirtual: true }),
+          open: false,
+          compact: true,
+        })
+      )
+    ).toBeNull();
+  });
+
+  test('a held row keeps the date it had when the reads no longer give one', async () => {
+    await i18n.changeLanguage('en');
+    const r = read();
+    const item = nameOf(r.items, 'gemini-2.5-pro');
+    expect(item.released).toBeNull();
+    const heldCards = new Map([[item.key, { ...item, released: '2026-03-02' }]]);
+    const card = (serve: ServeContext) =>
+      cardOf(r, 'gemini-2.5-pro', { serve, providerModel: true, open: false });
+    expect(card(serveOf(r, { excludeAll, heldCards }))).toContain('<time dateTime="2026-03-02"');
+    expect(card(serveOf(r, { excludeAll }))).not.toContain('<time');
+    // A "Not served" row too.
+    const other = otherOf('gemini-2.5-pro');
+    const heldOthers = new Map([[other.key, { ...other, released: '2026-03-02' }]]);
+    const line = (serve: ServeContext) => rowOf(r, other, { serve, open: false, compact: true });
+    expect(line(serveOf(r, { excludeAll, onlyVirtual: true, heldOthers }))).toContain(
+      '<time dateTime="2026-03-02"'
+    );
+    expect(line(serveOf(r, { excludeAll, onlyVirtual: true }))).not.toContain('<time');
   });
 
   test('the question, drawn: the places, the use, what is left, and the virtual models, with its two buttons', async () => {

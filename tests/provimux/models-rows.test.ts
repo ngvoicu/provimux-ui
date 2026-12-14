@@ -109,7 +109,7 @@ const boardProps = (options: BoardOptions) => {
     devin: devin(),
     onRoutesChanged: noop,
     onWriteExclusion: async () => true,
-    onWriteExclusions: async () => true,
+    onWriteExclusions: async () => 'all' as const,
     names,
     rowsOpen: options.open,
   };
@@ -385,6 +385,69 @@ describe('when a provider model was released, on its closed row', () => {
     const sheet = preview.slice(preview.lastIndexOf('<div', preview.indexOf('role="dialog"')));
     expect(sheet).toContain('aria-label="Keep gpt-6.1-codex"');
     expect(sheet).not.toContain('<time');
+  });
+
+  test('a virtual model under a prefix is no provider model: its row has no date', async () => {
+    await i18n.changeLanguage('en');
+    // The gateway serves team-a/opus on an account with that prefix: it lists it under opus (copies) and among
+    // the routes, where every model carries a date. The page draws it with the virtual models.
+    const routes = routesDated();
+    const copy = {
+      ...structuredClone(routes.models.find((model) => model.id === 'opus')!),
+      id: 'team-a/opus',
+    };
+    expect(copy.release_date).toBe('2026-01-02');
+    const answer = answerOf(true, (raw) => {
+      const own = (raw.virtual_models as Doc[]).find((model) => model.name === 'opus')!;
+      own.copies = [{ id: copy.id, accounts: 1 }];
+    });
+    const html = renderBoard({
+      on: true,
+      tab: 'virtual',
+      answer,
+      routes: { ...routes, models: [...routes.models, copy] },
+    });
+    expect(html).toContain('Virtual models under a prefix');
+    const row = closedRows(html).find((item) => item.name === 'team-a/opus')!;
+    expect(row).toBeDefined();
+    expect(timeOf(row)).toBeNull();
+    // While every model is served it stands among the provider models, still without a date and without "Serve
+    // here"; it keeps the place of the Exclude its neighbours have, so its requests stand under theirs.
+    const off = rowsOf({
+      tab: 'provider',
+      answer: {
+        ...answer,
+        only_virtual_models: { enabled: false, applies: true, not_applied: null },
+      },
+      routes: { ...routes, models: [...routes.models, copy] },
+      filter: { query: 'team-a/opus' },
+    }).get('team-a/opus')!;
+    expect(off).toBeDefined();
+    expect(timeOf(off)).toBeNull();
+    expect(off.html).not.toContain('aria-label="Exclude ');
+    expect(off.html).toMatch(/<span\b[^>]*data-exclude-slot/);
+    expect(timeOf(row)).toBeNull();
+    expect(row.html).not.toContain('data-exclude-slot');
+  });
+
+  test('a page that cannot write exclusions still says when a provider model was released', async () => {
+    await i18n.changeLanguage('en');
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ModelsBoard, {
+          ...boardProps({ tab: 'provider', routes: routesDated() }),
+          onWriteExclusion: undefined,
+          onWriteExclusions: undefined,
+        })
+      )
+    );
+    const row = closedRows(html.slice(html.indexOf('<div id="pmx-models-panel"'))).find(
+      (item) => item.name === 'gpt-6.1-codex'
+    )!;
+    expect(timeOf(row)).toContain('dateTime="2026-11-09"');
+    expect(row.html).not.toContain('aria-label="Exclude ');
   });
 
   test('in another language the title is translated and the date is not', async () => {

@@ -143,7 +143,8 @@ screen at once at 1440 by 1000:
 - how many accounts, only when more than one (one account is said by its own label), and the requests in 30 days;
 - on a provider model, **when it was released** (below);
 - **what acts on the whole row**: **Edit** on a virtual model. On a provider model, **Exclude** (section 6.5) and then
-  **Make a virtual model** while it is served, or **Keep** while it is not (section 8.4).
+  **Make a virtual model** while it is served, or **Keep** while it is not (section 8.4). On a phone two long labels
+  take two lines rather than leave the row (Russian: "Исключить", "Сделать виртуальной моделью").
 
 A closed row used to have one button at most. A provider model now has two, because excluding a model its accounts
 offer is as common as making a virtual model with it, and it took opening the row and one switch per account. What
@@ -161,12 +162,17 @@ and are disclosures; the tests tell them from the buttons that act by `aria-expa
 - It is the last thing the row says, at the end of its line: the dates of a list share one right edge at every
   width, before the row's action on a wide screen and at the end of the accounts' line on a narrow one. Where
   some model of the view has a date, a row without one keeps the date's place on a wide screen, so the requests
-  before it line up too.
+  before it line up too. The actions after the date have one width in every row for the same reason: a row with
+  nothing left to exclude keeps Exclude's place (6.5).
 - No date, nothing drawn: no dash, no "unknown". The gateway leaves the key out for a model none of whose routes
   names a providers.dev entry, and an older gateway sends none at all; then no row reserves anything. Any other
   value (a year alone, a timestamp, a number) reads as no date (`dayOrMonth`, `api/primitives.ts`).
-- Provider models only. A virtual model can stand over several models, so it has no date of its own; the rows of
-  the preview and of the refused names stay as they are.
+- Provider models only. A virtual model can stand over several models, so it has no date of its own, and a copy
+  of one under an account's prefix (`team-a/opus`) has none either, though the routes list it with a date
+  (`providerModel`, the test `ModelsBoard` gives "Serve here" by); the rows of the preview and of the refused names
+  stay as they are.
+- A held row (6.4) keeps the date it had. The reads drop a model with its last route, and one a key's own list
+  names comes back from the file without a date; the row says what it said until the view is left.
 
 ### 3.2 The opened row
 
@@ -471,6 +477,14 @@ rows of **Provider models** with the rule of section 8 off and on, where it stan
   keep their own line with Keep alone, as they had it with Exclude beside it (`data-actions-line`). The text itself
   changes: the mark is wider than "Not served", and one sentence stands where the accounts stood. So a row whose
   accounts filled several lines gets shorter, and one whose text the wider mark wraps gets a line taller.
+- **The button's place stays** on a row with nothing left to exclude (`ExcludePlace`): it has the button's own
+  label, so the button's width in every language, and it is nothing to see, hear or press. Where the actions end the
+  date's line (a wide screen; a "Not served" row beside its text) every row then has one width of actions, and the
+  dates of a list keep one right edge (3.1) whichever rows have the button, also when the last one of a list is
+  pressed. A virtual model's copy under a prefix keeps the place too while every model is served: it stands among
+  the provider models then, with no Exclude of its own. Where the actions have a line of their own the place is
+  dropped: a phone shows no gap. A page that cannot exclude from a row keeps no place, and neither does a name no
+  account offers.
 - **The write** (`planExclusions`, `exclusionsApi.writeAll`) is one request per part of the file: `PUT
   /config/oauth/excluded-models` once for every login type among the places, then `PUT /config/api-keys/<family>` once
   per family, each family's keys in one body. Two keys of a family in one body leave what their two switches pressed
@@ -724,9 +738,9 @@ Tests, in `tests/provimux/`, on the fixtures of `fixtures/models/` (`owner-*.jso
 | --- | --- |
 | `models-page.test.ts`, `aliases-page.test.ts` | the list, the order, the words, the locale rules of all seven languages |
 | `models-views.test.ts`, `models-not-served-filter.test.ts` | the three views, their counts, the landing of every address, the empty states |
-| `models-rows.test.ts` | a closed row has only the buttons of its kind in every view and state; the marks it carries; when a provider model was released, as a day or a month, with the switch off and on; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
+| `models-rows.test.ts` | a closed row has only the buttons of its kind in every view and state; the marks it carries; when a provider model was released, as a day or a month, with the switch off and on, and never on a virtual model's copy under a prefix; the opened row holds every line, detail and action; the chevron by a press; the sheets' rows unchanged; the locked page |
 | `virtual-model-sheet.test.ts`, `models-commit.test.ts`, `key-model-picking.test.ts`, `key-lists.test.ts` | the sheet, its write and its results, the gate of 4.4 |
-| `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; a row's Exclude: its places, when it asks, pressed through on one place and on two parts, the row left closed and none opened, a held row keeping its actions' line, a chain that ends early opening it, and with the rule on; the exclusions and their writes, the one request and the chain of several |
+| `serve-here.test.ts`, `excluded.test.ts` | the switches, their places, the asking and the locks; a row's Exclude: its places, when it asks, pressed through on one place and on two parts, the row left closed and none opened, a held row keeping its actions' line, Exclude's place and its date, a chain that ends early opening it, and with the rule on; the exclusions and their writes, the one request and the chain of several |
 | `models-policy.test.ts`, `only-virtual-models.test.ts` | the policy line in every state, the preview, the refused sheet, the wait, exact names |
 | `account-serves.test.ts` | Accounts' counts equal Models' for every account, on and off; a new key; the sentences; no answer; the link |
 | `routing-names.test.ts`, `system-models.test.ts` | the Routing lines; the System card |

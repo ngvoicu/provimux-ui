@@ -229,8 +229,9 @@ export function OtherRow({
     ) : null;
   // A row of the list opens whenever it has something inside: its accounts, or "Make a virtual model".
   const opens = compact ? serveRows.length > 0 || making !== null : serve && serveRows.length > 0;
+  // Where the page excludes from a row, one an account offers has Exclude, or its place once nothing is left.
   const beside = compact ? (
-    serve && exclude.places.length ? (
+    serve?.excludeAll && !item.unoffered ? (
       <ExcludeButton
         name={item.name}
         exclude={exclude}
@@ -277,7 +278,8 @@ export function OtherRow({
           ) : null}
         </span>
         <Who item={item} />
-        {compact ? <Released value={item.released} /> : null}
+        {/* A held row keeps the date it had: the reads drop a model no account serves any more. */}
+        {compact ? <Released value={item.released ?? held?.released} /> : null}
       </div>
       {ownLine ? (
         <span className={styles.rowActions}>

@@ -679,6 +679,19 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+
+  // Exclude's place, kept by a row with nothing left to exclude, counts only where the actions end the date's
+  // line: every row then has one width of actions, and the dates one right edge.
+  @media (max-width: 1100px) {
+    [data-exclude-slot] {
+      display: none;
+    }
+  }
+
+  // A phone: two long labels take two lines rather than leave the row.
+  @include mobile {
+    flex-wrap: wrap;
+  }
 }
 
 // The open row: its routes in order, its accounts, its details, what needs a look, its other actions. Set in
