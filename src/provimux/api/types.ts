@@ -76,6 +76,12 @@ export interface ProvimuxModel {
   id: string;
   display_name: string | null;
   owned_by: string | null;
+  /**
+   * When its provider released the model: a day (`2026-11-09`), or a month (`2026-06`) where the source states no
+   * day. Left out by a gateway that does not send it, and for a model none of whose routes names a providers.dev
+   * entry; null once read.
+   */
+  release_date?: string | null;
   /** What all routes agree on; null where they do not or none declares it. */
   limits: ProvimuxLimits;
   /** Highest priority first. Not a prediction of which route a request gets. */
@@ -535,6 +541,8 @@ export interface ProvimuxOtherModel {
   name: string;
   /** Highest priority first. */
   accounts: ProvimuxVirtualModelAccount[];
+  /** When its provider released the model, as `ProvimuxModel.release_date`: a day or a month, or left out. */
+  release_date?: string | null;
 }
 
 export interface ProvimuxRefusedName {

@@ -18,6 +18,7 @@ import { providerName } from './labels';
 import { ExcludedMark, NameDetails, PaidOverlap } from './NameCardParts';
 import { Line } from './NameLine';
 import { WhoGroups } from './OnlyVirtualModelsRows';
+import { Released } from './Released';
 import { lineGroups } from './rowGroups';
 import { ServeHerePanel, ServeMark, type ServeContext } from './ServeHere';
 import { excludedLines, offersOfHeldLines, offersOfLines, serveLines } from './serveLines';
@@ -218,6 +219,8 @@ export const NameCard = memo(function NameCard(props: NameCardProps) {
           {groups.length ? <WhoGroups groups={groups} /> : null}
           {unserved ? <span className={styles.nameNone}>{unserved}</span> : null}
           {meta ? <span className={styles.nameMeta}>{meta}</span> : null}
+          {/* A provider model's own date: a virtual model can stand over several models. */}
+          {item.virtual || item.fresh ? null : <Released value={item.released} />}
         </div>
         <div className={styles.nameActions}>
           {item.virtual ? (

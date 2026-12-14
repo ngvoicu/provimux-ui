@@ -642,6 +642,37 @@
   color: var(--text-tertiary);
 }
 
+// When a provider model was released, an ISO day or month: the last thing a closed row says, at the end of its
+// line, so a list's dates stand under one another at every width. A month takes a day's width.
+.released {
+  flex: none;
+  min-width: 10ch;
+  margin-left: auto;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  text-align: right;
+  white-space: nowrap;
+
+  // Where the row is one line, the accounts and requests before it already keep to the end.
+  @media (min-width: 1101px) {
+    .nameMeta + & {
+      margin-left: 0;
+    }
+  }
+}
+
+// Where some model of the view has a date, a row without one keeps the date's place: the accounts and requests
+// before it stand under one another too. A view with no date at all (an older gateway) reserves nothing.
+@media (min-width: 1101px) {
+  .namesBox:has(.released) .nameInfo:not(:has(.released))::after {
+    content: '';
+    flex: none;
+    width: 10ch;
+    font-size: 12.5px;
+  }
+}
+
 .nameActions {
   display: flex;
   grid-area: actions;

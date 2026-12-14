@@ -33,3 +33,9 @@ export const day = (value: unknown): string | null => {
   const text = str(value);
   return text !== null && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
 };
+
+/** A calendar day, or a month (YYYY-MM) where its source states no day; or null. Never padded to a day. */
+export const dayOrMonth = (value: unknown): string | null => {
+  const text = str(value);
+  return text !== null && /^\d{4}-\d{2}(-\d{2})?$/.test(text) ? text : null;
+};

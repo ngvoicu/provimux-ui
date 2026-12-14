@@ -1003,6 +1003,7 @@
       "accounts_none": "제공하는 계정 없음",
       "accounts_count_other": "계정 {{count}}개",
       "requests_other": "30일간 요청 {{count}}회",
+      "released": "{{date}} 출시",
       "detail_context": "컨텍스트",
       "detail_output": "출력",
       "detail_reasoning": "추론 수준",

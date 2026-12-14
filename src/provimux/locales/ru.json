@@ -1153,6 +1153,7 @@
       "requests_few": "{{count}} запроса за 30 дней",
       "requests_many": "{{count}} запросов за 30 дней",
       "requests_other": "{{count}} запроса за 30 дней",
+      "released": "Выпущена {{date}}",
       "detail_context": "Контекст",
       "detail_output": "Длина ответа",
       "detail_reasoning": "Уровни рассуждений",

@@ -33,6 +33,7 @@ interface Collected {
   name: string;
   lines: RouteLine[];
   limits: ProvimuxLimits | null;
+  released: string | null;
 }
 
 /**
@@ -78,7 +79,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
 
   const byName = new Map<string, Collected>();
   const collect = (key: string, name: string) => {
-    const found = byName.get(key) ?? { name, lines: [], limits: null };
+    const found = byName.get(key) ?? { name, lines: [], limits: null, released: null };
     byName.set(key, found);
     return found;
   };
@@ -112,6 +113,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
     if (!key) continue;
     const found = collect(key, model.id);
     found.limits = model.limits;
+    found.released = model.release_date ?? null;
     model.routes.forEach((route, index) => {
       const entry = entryOfRoute(route, entries);
       const rows = entry ? baseRowsFor(entry, key) : [];
@@ -298,6 +300,7 @@ export function buildNames(input: CatalogInput): NameItem[] {
       edited: lines.some((line) => line.state !== 'live' && line.state !== 'idle'),
       fresh: configLines.length > 0 && configLines.every((line) => line.state === 'new'),
       requests: usage ? (usage[key] ?? 0) : null,
+      released: found.released,
       limits: found.limits,
       learned: lines.some((line) => line.learned && line.state !== 'removed'),
       paid: paidOverlap(triedLines),
