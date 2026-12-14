@@ -1342,6 +1342,7 @@
       "state_late": "尚未应用",
       "state_not_applied": "不适用",
       "line_served_other": "提供 {{count}} 个",
+      "line_all_served_other": "全部 {{count}} 个模型均提供",
       "not_served_count_other": "{{count}} 个不提供",
       "status_on_none": "已开启，但你没有任何虚拟模型：什么都不提供。请保留一个提供商模型，或关闭此项。",
       "status_home": "此网关提供哪些名称由 Home 决定，因此此设置在这里不适用。",

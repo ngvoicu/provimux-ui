@@ -1342,6 +1342,7 @@
       "state_late": "아직 적용되지 않음",
       "state_not_applied": "적용되지 않음",
       "line_served_other": "{{count}}개 제공",
+      "line_all_served_other": "모델 {{count}}개 모두 제공",
       "not_served_count_other": "{{count}}개 제공 안 함",
       "status_on_none": "켜져 있지만 가상 모델이 없어 아무것도 제공되지 않습니다. 공급자 모델을 유지하거나 이 설정을 끄세요.",
       "status_home": "이 게이트웨이가 제공할 이름은 Home이 정하므로 이 설정은 여기서 적용되지 않습니다.",

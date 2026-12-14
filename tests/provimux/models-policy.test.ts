@@ -466,7 +466,7 @@ describe('"Serve only virtual models", in one line above the views', () => {
     const html = renderBoard(boardProps());
     const line = lineOf(html)!;
     expect(textOf(line)).toBe(
-      'Serve only virtual models Off · 41 served Tools can ask only for your virtual models. Every other model is refused.'
+      'Serve only virtual models Off · all 41 models served Tools can ask only for your virtual models. Every other model is refused.'
     );
     expect(line).toContain('data-state="off"');
     expect(line).not.toContain('data-tone=');
@@ -484,6 +484,34 @@ describe('"Serve only virtual models", in one line above the views', () => {
     // The line is the first thing drawn, and the tabs follow it at once.
     expect(html.indexOf('<section data-state=')).toBe(0);
     expect(html.slice(line.length)).toMatch(/^<div><div role="tablist"/);
+  });
+
+  test('off: the count is every model, and says so; one model reads in the singular, and no model leaves "Off" alone', async () => {
+    await i18n.changeLanguage('en');
+    // An install with no virtual model: what is served is the models its accounts offer.
+    const lineWith = (models: number) => {
+      const answer = answerOf(false, (raw) => {
+        raw.virtual_models = [];
+        raw.others = (raw.others as Doc[]).slice(0, models);
+      });
+      return textOf(
+        lineOf(
+          renderBoard(
+            boardProps({
+              draft: startDraft({ ...readAliasState({}, []), etag: '"owner-1"' }),
+              routes: readModelRoutes({ models: [] }),
+              names: namesOf(answer),
+            })
+          )
+        )!
+      );
+    };
+    const lede = 'Tools can ask only for your virtual models. Every other model is refused.';
+    // "3 served" beside this setting's name read as three virtual models: the line names what it counts.
+    expect(lineWith(3)).toBe(`Serve only virtual models Off · all 3 models served ${lede}`);
+    expect(lineWith(1)).toBe(`Serve only virtual models Off · 1 model served ${lede}`);
+    // No account offers a model: nothing is counted, and no dot is left before nothing.
+    expect(lineWith(0)).toBe(`Serve only virtual models Off ${lede}`);
   });
 
   test('on, nothing refused: the count of what is not served is the way to the view that lists it', async () => {
@@ -669,7 +697,7 @@ describe('the sheets, as drawn', () => {
     expect(html.match(/aria-label="Keep [^"]+"/g)).toHaveLength(5);
     // The page under it is as it was.
     expect(panelOf(html)).toBe(panelOf(closed));
-    expect(textOf(lineOf(html)!)).toContain('Off · 41 served');
+    expect(textOf(lineOf(html)!)).toContain('Off · all 41 models served');
   });
 
   test('the preview is only for turning it on: on, applying or not applying, it does not open', async () => {
