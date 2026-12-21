@@ -68,3 +68,14 @@
     background-color: color-mix(in srgb, var(--text-primary) 76%, var(--bg-secondary));
   }
 }
+
+// Let longer localized OAuth labels (such as "Google AI Ultra (Sign in with Google) OAuth") wrap
+// cleanly instead of clipping on single-line ellipsis (OAuthFlowDialog.module.scss .headingTitle,
+// ProviderTile.module.scss .main).
+[class*='OAuthFlowDialog-module__headingTitle___'],
+[class*='ProviderTile-module__main___'] {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}

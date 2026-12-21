@@ -14,7 +14,12 @@
     "error_legacy_backend": "此後端接受 v0 管理 API，但不提供 v8。請將 Provimux（或 CLIProxyAPI）升級至 v8 或更新版本以使用此主控台。"
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra（使用 Google 登入）",
     "models_unsupported_desc": "請將 Provimux 更新至最新版本後再試一次"
+  },
+  "google_ultra_quota": {
+    "empty_title": "暫無 Google AI Ultra（使用 Google 登入）OAuth 驗證",
+    "empty_desc": "使用 Google AI Ultra（使用 Google 登入）OAuth 登入後即可查看配額。"
   },
   "oauth_excluded": {
     "upgrade_required": "此 Provimux 版本不支援 OAuth 模型停用。請升級。",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "伺服器不支援 OAuth 模型別名 API。請升級至最新版 Provimux。"
   },
   "auth_login": {
+    "google_ultra_config_required": "使用 Google AI Ultra（使用 Google 登入）前，請先設定用戶端 ID、密鑰及版本。",
+    "google_ultra_oauth_title": "Google AI Ultra（使用 Google 登入）OAuth",
+    "google_ultra_oauth_button": "開始 Google AI Ultra（使用 Google 登入）",
+    "google_ultra_oauth_start_error": "啟動 Google AI Ultra（使用 Google 登入）OAuth 失敗:",
     "oauth_callback_upgrade_hint": "請更新 Provimux 或檢查連線。"
   },
   "system_info": {
@@ -1644,6 +1653,41 @@
       "saved": "已儲存。",
       "saved_not_shown": "已儲存到設定檔，但閘道尚未回報。",
       "unconfirmed": "閘道沒有確認這次儲存。卡片顯示的是它現在回報的內容。"
+    },
+    "same_account_retry": {
+      "title": "同帳戶重試",
+      "read_only": "唯讀",
+      "state_on": "已生效",
+      "state_home": "未生效",
+      "state_off": "已關閉",
+      "source_default": "預設",
+      "source_configured": "設定檔已指定",
+      "on_text": "當 Anthropic 或 OpenAI 官方 API 回傳明確過載拒絕時，閘道會等待 {{wait}}（若回應附帶 Retry-After，最長等待 {{retryAfter}}），並在同一帳戶上再次呼叫一次執行器。",
+      "home_mode_note": "已開啟，但在 Home 模式下不生效。Home 模式由 Home 管理帳戶，閘道不會在同一帳戶上重試請求。",
+      "off_configured_default_on": "已在設定檔中關閉（閘道預設為開啟）。過載拒絕將依標準容錯移轉處理，不再執行同帳戶重試。",
+      "off_configured": "已在設定檔中關閉。過載拒絕將依標準容錯移轉處理，不再執行同帳戶重試。",
+      "off_default": "目前程序預設關閉。過載拒絕將依標準容錯移轉處理，不再執行同帳戶重試。",
+      "bounds_heading": "等待範圍",
+      "wait_bounds_label": "無 Retry-After 時",
+      "retry_after_max_label": "Retry-After 上限",
+      "retry_after_max_value": "最長 {{max}}",
+      "unit_ms": "{{n}} 毫秒",
+      "unit_s": "{{n}} 秒",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "啟動後的執行器呼叫",
+      "counters_heading_since": "執行器呼叫統計自",
+      "counter_second_calls": "第二次執行器呼叫",
+      "counter_without_error": "無錯誤回傳",
+      "counter_with_error": "回傳錯誤",
+      "counter_left_during_wait": "等待期間用戶端離開",
+      "accounting_note": "統計自啟動以來閘道記憶體中的執行器呼叫次數，而非供應商計費請求數。被拒絕的首次嘗試未開始處理，第二次呼叫也可能在送達供應商前失敗。",
+      "details_label": "判定規則",
+      "details_scope": "僅適用於 Anthropic 或 OpenAI 官方 API 的標準過載拒絕（overloaded_error、server_is_overloaded），每個用戶端請求最多重試一次。",
+      "details_exclusions": "在 Home 模式、WebSocket 對話、回傳 x-should-retry: false、符合請求級錯誤規則，以及圖像、視訊、語音、interactions 或含圖像產生工具的請求中不會觸發。",
+      "details_outcomes": "「無錯誤回傳」統計完整回應或已轉交的串流；「回傳錯誤」會繼續一般容錯移轉。超過上限的 Retry-After 會略過第二次嘗試。",
+      "details_setting": "唯讀狀態。可在原始 YAML 中設定：",
+      "read_failed": "無法從閘道讀取同帳戶重試狀態：{{message}}",
+      "read_again": "重新讀取"
     }
   },
   "theme": {

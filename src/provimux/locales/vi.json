@@ -14,7 +14,12 @@
     "error_legacy_backend": "Backend này chấp nhận Management API v0 nhưng không cung cấp v8. Hãy nâng cấp Provimux (hoặc CLIProxyAPI) lên v8 trở lên để dùng bảng điều khiển này."
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra (Đăng nhập bằng Google)",
     "models_unsupported_desc": "Vui lòng cập nhật Provimux lên phiên bản mới nhất rồi thử lại"
+  },
+  "google_ultra_quota": {
+    "empty_title": "Không có File OAuth Google AI Ultra (Đăng nhập bằng Google)",
+    "empty_desc": "Đăng nhập bằng Google AI Ultra (Đăng nhập bằng Google) OAuth để xem quota."
   },
   "oauth_excluded": {
     "upgrade_required": "Phiên bản Provimux này không hỗ trợ tắt model OAuth. Vui lòng nâng cấp.",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "Máy chủ không hỗ trợ API bí danh model OAuth. Vui lòng nâng cấp lên Provimux mới nhất."
   },
   "auth_login": {
+    "google_ultra_config_required": "Hãy cấu hình ID, bí mật và phiên bản ứng dụng khách trước khi đăng nhập bằng Google AI Ultra (Đăng nhập bằng Google).",
+    "google_ultra_oauth_title": "Google AI Ultra (Đăng nhập bằng Google) OAuth",
+    "google_ultra_oauth_button": "Bắt đầu đăng nhập Google AI Ultra (Đăng nhập bằng Google)",
+    "google_ultra_oauth_start_error": "Không thể bắt đầu Google AI Ultra (Đăng nhập bằng Google) OAuth:",
     "oauth_callback_upgrade_hint": "Vui lòng cập nhật Provimux hoặc kiểm tra kết nối."
   },
   "system_info": {
@@ -1758,6 +1767,41 @@
       "saved": "Đã lưu.",
       "saved_not_shown": "Đã lưu vào tệp cấu hình, nhưng gateway chưa báo lại.",
       "unconfirmed": "Gateway không xác nhận việc lưu. Thẻ này hiển thị điều nó đang báo."
+    },
+    "same_account_retry": {
+      "title": "Thử lại trên cùng tài khoản",
+      "read_only": "Chỉ đọc",
+      "state_on": "Đang áp dụng",
+      "state_home": "Không áp dụng",
+      "state_off": "Tắt",
+      "source_default": "Mặc định",
+      "source_configured": "Đặt trong cấu hình",
+      "on_text": "Khi API chính thức của Anthropic hoặc OpenAI từ chối yêu cầu vì quá tải, gateway chờ {{wait}} (hoặc tối đa {{retryAfter}} khi có Retry-After) rồi gọi trình thực thi thêm một lần nữa trên cùng tài khoản.",
+      "home_mode_note": "Đang bật nhưng không áp dụng ở chế độ Home. Chế độ Home tự quản lý tài khoản nên gateway không thử lại yêu cầu trên cùng tài khoản.",
+      "off_configured_default_on": "Đã tắt trong tệp cấu hình (mặc định của gateway là bật). Yêu cầu bị từ chối vì quá tải sẽ chuyển dự phòng như bình thường mà không thử lại trên cùng tài khoản.",
+      "off_configured": "Đã tắt trong tệp cấu hình. Yêu cầu bị từ chối vì quá tải sẽ chuyển dự phòng như bình thường mà không thử lại trên cùng tài khoản.",
+      "off_default": "Mặc định tắt trong tiến trình này. Yêu cầu bị từ chối vì quá tải sẽ chuyển dự phòng như bình thường mà không thử lại trên cùng tài khoản.",
+      "bounds_heading": "Giới hạn chờ",
+      "wait_bounds_label": "Khi không có Retry-After",
+      "retry_after_max_label": "Retry-After tối đa",
+      "retry_after_max_value": "Tối đa {{max}}",
+      "unit_ms": "{{n}} ms",
+      "unit_s": "{{n}} giây",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "Lượt gọi trình thực thi từ lúc khởi động",
+      "counters_heading_since": "Lượt gọi trình thực thi từ",
+      "counter_second_calls": "Lượt gọi trình thực thi lần hai",
+      "counter_without_error": "Trả về không lỗi",
+      "counter_with_error": "Trả về có lỗi",
+      "counter_left_during_wait": "Máy khách rời đi khi chờ",
+      "accounting_note": "Đếm số lượt gọi trình thực thi trong bộ nhớ của gateway từ lúc khởi động, không phải số yêu cầu nhà cung cấp tính phí. Lần thử đầu bị từ chối chưa bắt đầu xử lý, và lần gọi thứ hai cũng có thể lỗi trước khi tới nhà cung cấp.",
+      "details_label": "Cách quyết định",
+      "details_scope": "Chỉ áp dụng cho lỗi từ chối quá tải chuẩn từ API chính thức của Anthropic hoặc OpenAI (overloaded_error, server_is_overloaded), tối đa một lần thử lại cho mỗi yêu cầu từ máy khách.",
+      "details_exclusions": "Không chạy ở chế độ Home, lượt WebSocket, khi nhận x-should-retry: false, khi khớp quy tắc lỗi theo yêu cầu, hoặc với yêu cầu tạo ảnh, video, giọng nói, interactions hay công cụ tạo ảnh.",
+      "details_outcomes": "\"Trả về không lỗi\" đếm phản hồi hoàn chỉnh hoặc luồng đã chuyển tiếp; \"Trả về có lỗi\" tiếp tục chuyển dự phòng bình thường. Retry-After dài hơn giới hạn tối đa sẽ bỏ qua lần thử thứ hai.",
+      "details_setting": "Trạng thái chỉ đọc. Cấu hình trong YAML gốc:",
+      "read_failed": "Không đọc được trạng thái thử lại trên cùng tài khoản từ gateway: {{message}}",
+      "read_again": "Đọc lại"
     }
   },
   "theme": {

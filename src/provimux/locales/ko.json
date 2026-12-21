@@ -14,7 +14,12 @@
     "error_legacy_backend": "이 백엔드는 v0 관리 API를 허용하지만 v8을 제공하지 않습니다. 이 콘솔을 사용하려면 Provimux(또는 CLIProxyAPI)를 v8 이상으로 업그레이드하세요."
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra (Google로 로그인)",
     "models_unsupported_desc": "Provimux를 최신 버전으로 업데이트한 후 다시 시도하세요"
+  },
+  "google_ultra_quota": {
+    "empty_title": "Google AI Ultra (Google로 로그인) OAuth 인증 파일 없음",
+    "empty_desc": "할당량을 확인하려면 Google AI Ultra (Google로 로그인) OAuth로 로그인하세요."
   },
   "oauth_excluded": {
     "upgrade_required": "이 Provimux 버전은 OAuth 모델 비활성화를 지원하지 않습니다. 업그레이드하세요.",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "서버가 OAuth 모델 별칭 API를 지원하지 않습니다. 최신 Provimux로 업그레이드하세요."
   },
   "auth_login": {
+    "google_ultra_config_required": "Google AI Ultra (Google로 로그인) 전에 클라이언트 ID, 보안 비밀, 버전을 설정하세요.",
+    "google_ultra_oauth_title": "Google AI Ultra (Google로 로그인) OAuth",
+    "google_ultra_oauth_button": "Google AI Ultra (Google로 로그인) 시작",
+    "google_ultra_oauth_start_error": "Google AI Ultra (Google로 로그인) OAuth 시작 실패:",
     "oauth_callback_upgrade_hint": "Provimux를 업데이트하거나 연결을 확인하세요."
   },
   "system_info": {
@@ -1644,6 +1653,41 @@
       "saved": "저장했습니다.",
       "saved_not_shown": "설정 파일에 저장했지만, 게이트웨이가 아직 알려 주지 않습니다.",
       "unconfirmed": "게이트웨이가 저장을 확인해 주지 않았습니다. 카드에는 게이트웨이가 지금 알려 주는 내용이 표시됩니다."
+    },
+    "same_account_retry": {
+      "title": "동일 계정 재시도",
+      "read_only": "읽기 전용",
+      "state_on": "적용 중",
+      "state_home": "미적용",
+      "state_off": "꺼짐",
+      "source_default": "기본값",
+      "source_configured": "구성 파일에 설정됨",
+      "on_text": "Anthropic 또는 OpenAI 공식 API가 과부하로 요청을 거절하면 게이트웨이가 {{wait}}(Retry-After 응답 시 최대 {{retryAfter}}) 기다린 뒤 같은 계정에서 실행기를 한 번 더 호출합니다.",
+      "home_mode_note": "켜져 있지만 Home 모드에서는 적용되지 않습니다. Home 모드에서는 Home이 계정을 관리하므로 같은 계정에서 요청을 재시도하지 않습니다.",
+      "off_configured_default_on": "구성 파일에서 꺼져 있습니다(게이트웨이 기본값은 켜짐). 과부하 거절 시 동일 계정 재시도 없이 기본 장애 조치를 따릅니다.",
+      "off_configured": "구성 파일에서 꺼져 있습니다. 과부하 거절 시 동일 계정 재시도 없이 기본 장애 조치를 따릅니다.",
+      "off_default": "이 프로세스에서는 기본값으로 꺼져 있습니다. 과부하 거절 시 동일 계정 재시도 없이 기본 장애 조치를 따릅니다.",
+      "bounds_heading": "대기 범위",
+      "wait_bounds_label": "Retry-After 없음",
+      "retry_after_max_label": "최대 Retry-After",
+      "retry_after_max_value": "최대 {{max}}",
+      "unit_ms": "{{n}} ms",
+      "unit_s": "{{n}}초",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "시작 이후 실행기 호출",
+      "counters_heading_since": "실행기 호출 기준 시각:",
+      "counter_second_calls": "두 번째 실행기 호출",
+      "counter_without_error": "오류 없이 반환",
+      "counter_with_error": "오류로 반환",
+      "counter_left_during_wait": "대기 중 클라이언트 종료",
+      "accounting_note": "시작 이후 게이트웨이 메모리의 실행기 호출 횟수를 집계하며 공급자 과금 요청 수를 뜻하지 않습니다. 거절된 첫 시도는 작업을 시작하지 않았고, 두 번째 호출도 공급자에 도달하기 전에 실패할 수 있습니다.",
+      "details_label": "판단 기준",
+      "details_scope": "Anthropic 또는 OpenAI 공식 API의 문서화된 과부하 거절(overloaded_error, server_is_overloaded)에만 적용되며 클라이언트 요청당 최대 1회만 재시도합니다.",
+      "details_exclusions": "Home 모드, WebSocket 턴, x-should-retry: false 응답, 요청 범위 오류 규칙 일치 시, 그리고 이미지·비디오·음성·interactions·이미지 도구 요청에는 적용되지 않습니다.",
+      "details_outcomes": "\"오류 없이 반환\"은 완료된 응답 또는 전달된 스트림을 집계하며, \"오류로 반환\"은 일반 장애 조치를 이어갑니다. 상한을 넘는 Retry-After는 두 번째 시도를 건너뜁니다.",
+      "details_setting": "읽기 전용 상태입니다. 원본 YAML에서 설정:",
+      "read_failed": "게이트웨이에서 동일 계정 재시도 상태를 읽지 못했습니다: {{message}}",
+      "read_again": "다시 읽기"
     }
   },
   "theme": {

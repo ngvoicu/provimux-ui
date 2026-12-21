@@ -13,6 +13,7 @@ import {
 import { ProxyUrlField } from '../fields/sharedFields';
 import { getValidationMessage } from '../blocks/shared';
 import { StringListEditor } from '../blocks/StringListEditor';
+import { ProvimuxSameAccountRetry } from '@/provimux/routing/SameAccountRetry';
 
 const Icon = CONFIG_TAB_ICONS.network;
 
@@ -26,6 +27,7 @@ export function SectionNetwork({
   validationErrors,
   disabled,
   animateIn,
+  readAgainWhen,
   onChange,
 }: ConfigSectionProps) {
   const { t } = useTranslation();
@@ -147,6 +149,15 @@ export function SectionNetwork({
               : undefined
           }
         />
+      </SettingList>
+
+      <ProvimuxSameAccountRetry
+        readAgainWhen={readAgainWhen}
+        disabled={disabled}
+        variant="config"
+      />
+
+      <SettingList>
         <TextSetting
           fieldId="authAutoRefreshWorkers"
           size="sm"

@@ -14,7 +14,12 @@
     "error_legacy_backend": "Bu arka uç v0 Yönetim API'sini kabul ediyor ancak v8 sunmuyor. Bu konsolu kullanmak için Provimux (veya CLIProxyAPI) sürümünü v8 veya üzerine yükseltin."
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra (Google ile Oturum Aç)",
     "models_unsupported_desc": "Lütfen Provimux sürümünü en son sürüme güncelleyip tekrar deneyin"
+  },
+  "google_ultra_quota": {
+    "empty_title": "Google AI Ultra (Google ile Oturum Aç) OAuth Dosyası Yok",
+    "empty_desc": "Kotayı Görmek için Google AI Ultra (Google ile Oturum Aç) OAuth ile Giriş Yap."
   },
   "oauth_excluded": {
     "upgrade_required": "Bu Provimux sürümü OAuth model devre dışı bırakmayı desteklemiyor. Lütfen yükseltin.",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "Sunucu OAuth model takma adları API'sini desteklemiyor. Lütfen en son Provimux sürümüne yükseltin."
   },
   "auth_login": {
+    "google_ultra_config_required": "Google AI Ultra (Google ile Oturum Aç) ile oturum açmadan önce istemci kimliğini, sırrını ve sürümünü yapılandırın.",
+    "google_ultra_oauth_title": "Google AI Ultra (Google ile Oturum Aç) OAuth",
+    "google_ultra_oauth_button": "Google AI Ultra (Google ile Oturum Aç) Girişini Başlat",
+    "google_ultra_oauth_start_error": "Google AI Ultra (Google ile Oturum Aç) OAuth Başlatılamadı:",
     "oauth_callback_upgrade_hint": "Lütfen Provimux sürümünü güncelleyin veya bağlantıyı kontrol edin."
   },
   "system_info": {
@@ -1758,6 +1767,41 @@
       "saved": "Kaydedildi.",
       "saved_not_shown": "Yapılandırma dosyasına kaydedildi, ancak ağ geçidi bunu henüz bildirmiyor.",
       "unconfirmed": "Ağ geçidi kaydı doğrulamadı. Kart, şu anda bildirdiğini gösteriyor."
+    },
+    "same_account_retry": {
+      "title": "Aynı hesapta yeniden deneme",
+      "read_only": "Salt okunur",
+      "state_on": "Etkin",
+      "state_home": "Etkin değil",
+      "state_off": "Kapalı",
+      "source_default": "Varsayılan",
+      "source_configured": "Yapılandırmada ayarlı",
+      "on_text": "Anthropic veya OpenAI'nin kendi API'si bir isteği aşırı yük nedeniyle reddettiğinde, ağ geçidi {{wait}} (Retry-After gönderilirse en fazla {{retryAfter}}) bekler ve yürütücüyü aynı hesapta bir kez daha çağırır.",
+      "home_mode_note": "Açık, ancak Home modunda etkin değil. Home modunda hesapları Home yönettiği için ağ geçidi istekleri aynı hesapta yeniden denemez.",
+      "off_configured_default_on": "Yapılandırma dosyasında kapatılmış (ağ geçidi varsayılanı açık). Aşırı yük reddetmeleri aynı hesapta yeniden deneme olmadan standart yük devretmeyi izler.",
+      "off_configured": "Yapılandırma dosyasında kapatılmış. Aşırı yük reddetmeleri aynı hesapta yeniden deneme olmadan standart yük devretmeyi izler.",
+      "off_default": "Bu süreçte varsayılan olarak kapalı. Aşırı yük reddetmeleri aynı hesapta yeniden deneme olmadan standart yük devretmeyi izler.",
+      "bounds_heading": "Bekleme sınırları",
+      "wait_bounds_label": "Retry-After olmadan",
+      "retry_after_max_label": "Azami Retry-After",
+      "retry_after_max_value": "En fazla {{max}}",
+      "unit_ms": "{{n}} ms",
+      "unit_s": "{{n}} sn",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "Başlangıçtan beri yürütücü çağrıları",
+      "counters_heading_since": "Yürütücü çağrıları başlangıcı:",
+      "counter_second_calls": "İkinci yürütücü çağrıları",
+      "counter_without_error": "Hatasız dönen",
+      "counter_with_error": "Hatayla dönen",
+      "counter_left_during_wait": "Beklerken ayrılan istemci",
+      "accounting_note": "Başlangıçtan beri bellek içi ağ geçidi yürütücü çağrılarını sayar; sağlayıcı tarafından faturalandırılan istekleri göstermez. Reddedilen ilk deneme iş başlatmamıştır ve ikinci çağrı sağlayıcıya ulaşmadan başarısız olabilir.",
+      "details_label": "Nasıl karar verir",
+      "details_scope": "Yalnızca Anthropic veya OpenAI'nin kendi API'sinden gelen belgeli aşırı yük reddetmelerine (overloaded_error, server_is_overloaded) uygulanır; istemci isteği başına en fazla bir ikinci deneme yapılır.",
+      "details_exclusions": "Home modunda, WebSocket turlarında, x-should-retry: false döndürüldüğünde, istek kapsamlı bir hata kuralı eşleştiğinde veya görsel, video, konuşma, interactions ya da görsel oluşturma aracı isteklerinde çalışmaz.",
+      "details_outcomes": "\"Hatasız dönen\" tamamlanan bir yanıtı veya aktarılan bir akışı sayar; \"Hatayla dönen\" normal yük devretmeyi sürdürür. Azami süreden uzun bir Retry-After ikinci denemeyi atlar.",
+      "details_setting": "Salt okunur durum. Ham YAML içinde ayarlanır:",
+      "read_failed": "Aynı hesapta yeniden deneme durumu ağ geçidinden okunamadı: {{message}}",
+      "read_again": "Yeniden oku"
     }
   },
   "theme": {

@@ -16,14 +16,29 @@ const PROVIDER_LABELS: Record<string, string> = {
   kimi: 'Kimi',
   iflow: 'iFlow',
   antigravity: 'Antigravity',
-  'google-ultra': 'Google(SIWG)',
+  'google-ultra': 'Google AI Ultra (Sign in with Google)',
+  'google-ai-ultra': 'Google AI Ultra (Sign in with Google)',
+};
+
+const LOCALIZED_PROVIDER_LABEL_KEYS: Record<string, string> = {
+  'google-ultra': 'auth_files.filter_google-ultra',
+  'google-ai-ultra': 'auth_files.filter_google-ultra',
 };
 
 /**
  * 解析供应商展示名；未知 id 首字母大写兜底，`unknown` 交给调用方本地化。
  */
-export function providerLabel(id: string, unknownLabel: string): string {
+export function providerLabel(
+  id: string,
+  unknownLabel: string,
+  translate?: (key: string) => string
+): string {
   if (id === 'unknown' || !id) return unknownLabel;
+  const localizedKey = LOCALIZED_PROVIDER_LABEL_KEYS[id];
+  if (localizedKey && translate) {
+    const localized = translate(localizedKey);
+    if (localized && localized !== localizedKey) return localized;
+  }
   return PROVIDER_LABELS[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 }
 

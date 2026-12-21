@@ -360,7 +360,7 @@ export function DashboardPage() {
                   </span>
                   <div className={styles.fleetIdentity}>
                     <span className={styles.fleetName}>
-                      {providerLabel(provider.id, unknownProviderLabel)}
+                      {providerLabel(provider.id, unknownProviderLabel, t)}
                     </span>
                     <span className={styles.fleetMeta}>
                       {t('dashboard.fleet_credentials', { value: provider.credentials })}
@@ -369,7 +369,7 @@ export function DashboardPage() {
                   <Sparkline
                     points={provider.buckets.map((bucket) => bucket.success + bucket.failed)}
                     ariaLabel={t('dashboard.fleet_spark_label', {
-                      provider: providerLabel(provider.id, unknownProviderLabel),
+                      provider: providerLabel(provider.id, unknownProviderLabel, t),
                     })}
                     className={styles.fleetSpark}
                   />
@@ -453,7 +453,7 @@ export function DashboardPage() {
                 <ul className={styles.typeList}>
                   {credentials.byType.map((entry) => (
                     <li key={entry.type} className={styles.typeChip}>
-                      {providerLabel(entry.type, unknownProviderLabel)}
+                      {providerLabel(entry.type, unknownProviderLabel, t)}
                       <b>{entry.count.toLocaleString()}</b>
                     </li>
                   ))}

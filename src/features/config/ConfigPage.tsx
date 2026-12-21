@@ -277,6 +277,7 @@ export function ConfigPage() {
     disabled:
       disableControls || doc.loading || doc.saving || doc.diffModalOpen || doc.recoveryRequired,
     animateIn: animateCards,
+    readAgainWhen: doc.reloadToken,
     onChange: setVisualValues,
   };
 

@@ -14,7 +14,12 @@
     "error_legacy_backend": "Этот сервер поддерживает Management API v0, но не предоставляет v8. Обновите Provimux (или CLIProxyAPI) до v8 или новее, чтобы использовать эту консоль."
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra (Вход через Google)",
     "models_unsupported_desc": "Обновите Provimux до последней версии и повторите попытку"
+  },
+  "google_ultra_quota": {
+    "empty_title": "Файлы авторизации Google AI Ultra (Вход через Google) OAuth отсутствуют",
+    "empty_desc": "Войдите через Google AI Ultra (Вход через Google) OAuth, чтобы увидеть квоту."
   },
   "oauth_excluded": {
     "upgrade_required": "Эта версия Provimux не поддерживает отключение моделей OAuth. Обновите сервер.",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "Сервер не поддерживает API псевдонимов моделей OAuth. Обновите Provimux до последней версии."
   },
   "auth_login": {
+    "google_ultra_config_required": "Перед входом через Google AI Ultra (Вход через Google) укажите ID, секрет и версию клиента.",
+    "google_ultra_oauth_title": "Google AI Ultra (Вход через Google) OAuth",
+    "google_ultra_oauth_button": "Начать вход в Google AI Ultra (Вход через Google)",
+    "google_ultra_oauth_start_error": "Не удалось запустить Google AI Ultra (Вход через Google) OAuth:",
     "oauth_callback_upgrade_hint": "Обновите Provimux или проверьте подключение."
   },
   "system_info": {
@@ -1986,6 +1995,41 @@
       "saved": "Сохранено.",
       "saved_not_shown": "Сохранено в файле конфигурации, но шлюз пока этого не сообщает.",
       "unconfirmed": "Шлюз не подтвердил сохранение. Карточка показывает то, что он сообщает сейчас."
+    },
+    "same_account_retry": {
+      "title": "Повтор на том же аккаунте",
+      "read_only": "Только чтение",
+      "state_on": "Действует",
+      "state_home": "Не действует",
+      "state_off": "Выкл.",
+      "source_default": "По умолчанию",
+      "source_configured": "Задано в конфигурации",
+      "on_text": "Если собственный API Anthropic или OpenAI отклоняет запрос из-за перегрузки, шлюз ждёт {{wait}} (или до {{retryAfter}} по заголовку Retry-After) и вызывает исполнитель ещё один раз на том же аккаунте.",
+      "home_mode_note": "Включено, но не действует в режиме Home. В режиме Home аккаунтами управляет Home, поэтому шлюз не повторяет запросы на том же аккаунте.",
+      "off_configured_default_on": "Отключено в файле конфигурации (по умолчанию в шлюзе включено). При отказе из-за перегрузки используется обычный перебор аккаунтов без повтора на том же аккаунте.",
+      "off_configured": "Отключено в файле конфигурации. При отказе из-за перегрузки используется обычный перебор аккаунтов без повтора на том же аккаунте.",
+      "off_default": "Отключено по умолчанию в этом процессе. При отказе из-за перегрузки используется обычный перебор аккаунтов без повтора на том же аккаунте.",
+      "bounds_heading": "Пределы ожидания",
+      "wait_bounds_label": "Без Retry-After",
+      "retry_after_max_label": "Макс. Retry-After",
+      "retry_after_max_value": "До {{max}}",
+      "unit_ms": "{{n}} мс",
+      "unit_s": "{{n}} с",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "Вызовы исполнителя с запуска",
+      "counters_heading_since": "Вызовы исполнителя с",
+      "counter_second_calls": "Повторные вызовы исполнителя",
+      "counter_without_error": "Завершились без ошибки",
+      "counter_with_error": "Завершились с ошибкой",
+      "counter_left_during_wait": "Клиент ушёл во время ожидания",
+      "accounting_note": "Считаются вызовы исполнителя в памяти шлюза с момента запуска, а не оплачиваемые запросы у провайдера. Отклонённая первая попытка не запускала обработку, а повторный вызов может завершиться ошибкой до обращения к провайдеру.",
+      "details_label": "Как принимается решение",
+      "details_scope": "Применяется только к документированным отказам из-за перегрузки от собственного API Anthropic или OpenAI (overloaded_error, server_is_overloaded) — не более одной повторной попытки на запрос клиента.",
+      "details_exclusions": "Не выполняется в режиме Home, в WebSocket-сессиях, при ответе x-should-retry: false, при срабатывании правила ошибок на уровне запроса, а также для запросов изображений, видео, речи, interactions или инструмента генерации изображений.",
+      "details_outcomes": "«Завершились без ошибки» учитывает готовый ответ или переданный поток; при ошибке шлюз продолжает обычный переход к другим аккаунтам. Retry-After больше максимума пропускает повтор.",
+      "details_setting": "Только для чтения. Настраивается в исходном YAML:",
+      "read_failed": "Не удалось прочитать статус повтора на том же аккаунте у шлюза: {{message}}",
+      "read_again": "Прочитать снова"
     }
   },
   "theme": {

@@ -14,7 +14,12 @@
     "error_legacy_backend": "This backend accepts v0 Management API but does not provide v8. Upgrade Provimux (or CLIProxyAPI) to v8 or later to use this console."
   },
   "auth_files": {
+    "filter_google-ultra": "Google AI Ultra (Sign in with Google)",
     "models_unsupported_desc": "Please update Provimux to the latest version and try again"
+  },
+  "google_ultra_quota": {
+    "empty_title": "No Google AI Ultra (Sign in with Google) OAuth Files",
+    "empty_desc": "Log in with Google AI Ultra (Sign in with Google) OAuth to view quota."
   },
   "oauth_excluded": {
     "upgrade_required": "This Provimux version does not support OAuth model disablement. Please upgrade.",
@@ -28,6 +33,10 @@
     "upgrade_required_desc": "The server does not support the OAuth model aliases API. Please upgrade to the latest Provimux."
   },
   "auth_login": {
+    "google_ultra_config_required": "Configure the client ID, client secret and client version before signing in with Google AI Ultra (Sign in with Google).",
+    "google_ultra_oauth_title": "Google AI Ultra (Sign in with Google) OAuth",
+    "google_ultra_oauth_button": "Start Google AI Ultra (Sign in with Google) Login",
+    "google_ultra_oauth_start_error": "Failed to start Google AI Ultra (Sign in with Google) OAuth:",
     "oauth_callback_upgrade_hint": "Please update Provimux or check the connection."
   },
   "system_info": {
@@ -1758,6 +1767,41 @@
       "saved": "Saved.",
       "saved_not_shown": "Saved in the configuration file, but the gateway does not report it yet.",
       "unconfirmed": "The gateway did not confirm the save. The card shows what it reports now."
+    },
+    "same_account_retry": {
+      "title": "Same-account retry",
+      "read_only": "Read-only",
+      "state_on": "In effect",
+      "state_home": "Not in effect",
+      "state_off": "Off",
+      "source_default": "Default",
+      "source_configured": "Set in the configuration",
+      "on_text": "When Anthropic's or OpenAI's own API refuses a request as overloaded, the gateway waits {{wait}} (or up to {{retryAfter}} when Retry-After is sent) and calls the executor once more on the same account.",
+      "home_mode_note": "Enabled, but not in effect in Home mode. Home owns the accounts, so the gateway does not retry requests on the same account.",
+      "off_configured_default_on": "Turned off in the configuration file (the gateway default is on). Overload refusals follow standard failover without a same-account retry.",
+      "off_configured": "Turned off in the configuration file. Overload refusals follow standard failover without a same-account retry.",
+      "off_default": "Off by default in this process. Overload refusals follow standard failover without a same-account retry.",
+      "bounds_heading": "Wait bounds",
+      "wait_bounds_label": "Without Retry-After",
+      "retry_after_max_label": "Max Retry-After",
+      "retry_after_max_value": "Up to {{max}}",
+      "unit_ms": "{{n}} ms",
+      "unit_s": "{{n}} s",
+      "wait_range": "{{min}}–{{max}}",
+      "counters_heading": "Executor calls since startup",
+      "counters_heading_since": "Executor calls since",
+      "counter_second_calls": "Second executor calls",
+      "counter_without_error": "Returned without error",
+      "counter_with_error": "Returned with error",
+      "counter_left_during_wait": "Client left during wait",
+      "accounting_note": "Counts in-memory gateway executor calls since startup, not vendor-billed requests. A refused first try did not start work, and a second call may fail before reaching the provider.",
+      "details_label": "How it decides",
+      "details_scope": "Applies only to documented overload refusals from Anthropic's or OpenAI's own API (overloaded_error, server_is_overloaded), with at most one second try per client request.",
+      "details_exclusions": "Does not run in Home mode, on WebSocket turns, when x-should-retry: false is returned, when a request-scoped error rule matches, or on image, video, speech, interactions, or image-tool requests.",
+      "details_outcomes": "\"Returned without error\" counts a completed answer or a stream handed on; \"Returned with error\" continues normal failover. A Retry-After longer than the maximum skips the second try.",
+      "details_setting": "Read-only status. Set in raw YAML:",
+      "read_failed": "Could not read same-account retry status from the gateway: {{message}}",
+      "read_again": "Read again"
     }
   },
   "theme": {

@@ -17,6 +17,8 @@ export interface PolicyPanelProps {
   onChange: (next: RoutingSettings) => void;
   /** Drawn right under Session affinity, for a setting that depends on it. */
   afterAffinity?: ReactNode;
+  /** Drawn right under Failover retry controls, for read-only Provimux retry status. */
+  afterRetry?: ReactNode;
 }
 
 function StrategyMark({ strategy }: { strategy: RoutingStrategy }) {
@@ -48,6 +50,7 @@ export function PolicyPanel({
   disabled = false,
   onChange,
   afterAffinity,
+  afterRetry,
 }: PolicyPanelProps) {
   const { t } = useTranslation();
   const id = useId();
@@ -212,6 +215,8 @@ export function PolicyPanel({
           />
         </div>
       </section>
+
+      {afterRetry}
     </aside>
   );
 }

@@ -1,0 +1,287 @@
+/* ============================================================
+ * Read-only same-account retry status panel (`routing.retry.same-account-retry`).
+ * Shared by Routing's narrow policy column (`variant="policy"`, matching
+ * SessionReturn) and Config Panel -> Network (`variant="config"`, matching
+ * SettingList's rounded card surface with a container query for two columns).
+ * State is always conveyed by words + dot shape + color, never color alone.
+ * ============================================================ */
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-secondary) 55%, transparent);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.pill {
+  --tone: var(--text-tertiary);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+
+  &[data-mode='on'] {
+    --tone: var(--pmx-sub);
+
+    border-color: color-mix(in srgb, var(--pmx-sub) 40%, transparent);
+    background: var(--pmx-sub-bg);
+    color: var(--pmx-sub);
+  }
+
+  &[data-mode='home'] {
+    --tone: var(--warning-text);
+
+    border-color: var(--warning-border);
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+
+  // Off uses a hollow ring; Home mode uses a rotated square so all three states differ by shape.
+  .pill[data-mode='off'] & {
+    border: 1.5px solid var(--tone);
+    background: transparent;
+  }
+
+  .pill[data-mode='home'] & {
+    border-radius: 1.5px;
+    transform: rotate(45deg);
+  }
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge,
+.readonlyTag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 7px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.badge[data-configured='true'] {
+  border-color: var(--border-primary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.readonlyTag {
+  color: var(--text-tertiary);
+}
+
+.now {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 3px;
+    margin: 2px 0;
+    border-radius: 2px;
+    background: var(--border-primary);
+  }
+
+  [data-mode='on'] > &::before {
+    background: var(--pmx-sub);
+  }
+}
+
+.note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  &[data-tone='warning'] {
+    border: 1px solid var(--warning-border);
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.card .groups {
+  @container (min-width: 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.groupLabel {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.sinceTime {
+  font-family: var(--pmx-font-mono);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+}
+
+.factRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+
+  dt {
+    min-width: 0;
+    color: var(--text-secondary);
+  }
+
+  dd {
+    flex: none;
+    margin: 0;
+    font-family: var(--pmx-font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    text-align: right;
+  }
+}
+
+.accountingNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.details {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+
+  summary {
+    width: fit-content;
+    cursor: pointer;
+    color: var(--text-secondary);
+
+    &:focus-visible {
+      outline: 2px solid var(--pmx-brand);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 8px 0 0;
+    padding-left: 16px;
+  }
+
+  p {
+    margin: 8px 0 0;
+  }
+
+  code {
+    font-family: var(--pmx-font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+}

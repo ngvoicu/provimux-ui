@@ -54,6 +54,7 @@ import { WeightDialog } from './components/WeightDialog';
 import { useProvimuxRoutingNames } from '@/provimux/routing/useRoutingNames';
 import { ProvimuxRoutingNamesNote, ProvimuxRoutingTierNote } from '@/provimux/routing/RoutingNames';
 import { ProvimuxSessionReturn } from '@/provimux/routing/SessionReturn';
+import { ProvimuxSameAccountRetry } from '@/provimux/routing/SameAccountRetry';
 import styles from './RoutingPage.module.scss';
 
 // Cooldown chips count down coarsely; one shared timer for the whole board.
@@ -385,6 +386,7 @@ export function RoutingPage() {
           disabled={saving}
           onChange={handleSettings}
           afterAffinity={<ProvimuxSessionReturn readAgainWhen={board} />}
+          afterRetry={<ProvimuxSameAccountRetry readAgainWhen={board} variant="policy" />}
         />
       </div>
     );
