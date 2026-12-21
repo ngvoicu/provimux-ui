@@ -73,13 +73,6 @@ export function offeredSpellingsOf(
 }
 
 /**
- * Whether some account offers a name a tool asked for, in any case (a thinking suffix aside): when none does, the
- * gateway still refuses and counts it, but keeping it would serve nothing.
- */
-export const offeredInSomeCase = (offered: ReadonlyMap<string, unknown>, name: string): boolean =>
-  offered.has(thinkingBase(nameKey(name)).toLowerCase());
-
-/**
  * Every model an account offers that is not a virtual model, used ones first (the preview's and "Not served"'s
  * order). With the usage, also the names tools sent that no account registers in that spelling but reach one in
  * another case (`B-Coder` sent, `b-coder` offered): served while the switch is off, refused once on unless kept

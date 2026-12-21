@@ -12,21 +12,13 @@ import {
   draftEntries,
   editsOf,
   isBlankNewRow,
-  isBlocking,
   removeRow,
   startDraft,
   type LostEdit,
 } from './draft';
 import { planCommit } from './plan';
 import { storedPriority } from './priority';
-import type {
-  AliasDraft,
-  AliasEntry,
-  AliasRow,
-  AliasState,
-  CommitOutcome,
-  RowIssue,
-} from './types';
+import type { AliasDraft, AliasEntry, AliasRow, AliasState, CommitOutcome } from './types';
 
 /** `openai-compatibility` is `openaiCompatibility` among the console's provider brands. */
 export const brandOfFamily = (family: ProviderFamily): string =>
@@ -74,10 +66,6 @@ export function changeCount(draft: AliasDraft): number {
   const removed = Object.values(removedCounts(draft)).reduce((sum, n) => sum + n, 0);
   return marks + removed + Object.keys(draft.priorities ?? {}).length;
 }
-
-/** Rows with a blocking issue in the draft, wherever they are. */
-export const blockingCount = (issues: Record<string, RowIssue>): number =>
-  Object.values(issues).filter((issue) => isBlocking(issue)).length;
 
 // --- The page's state (U4, design 3.6) -----------------------------------------------------------
 
