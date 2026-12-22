@@ -49,7 +49,13 @@ export function hideSponsor<T>(sponsor: T | undefined): T | undefined {
 }
 
 /** The reseller groups upstream offers on AI Providers ("Quick Fill") and on Quick Start (APIKEY.FUN). */
-export const SPONSOR_GROUP_BRANDS: readonly string[] = ['apikeyFun', 'fennoAI', 'qiniuCloud', 'aiCodeMirror'];
+export const SPONSOR_GROUP_BRANDS: readonly string[] = [
+  'apikeyFun',
+  'modelGo',
+  'fennoAI',
+  'qiniuCloud',
+  'aiCodeMirror',
+];
 
 /**
  * The AI Providers page's groups: a sponsor group only when it holds configured keys, never as an offer to add

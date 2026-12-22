@@ -393,6 +393,23 @@ describe('referral links', () => {
       return op === '*' ? subject.includes(needle) : subject.startsWith(needle);
     });
 
+  test("ModelGo's configured panel hides its referral link and the surrounding note", async () => {
+    await i18n.changeLanguage('en');
+    const definition = getSponsorProviderDefinition('modelGo');
+    const groups = providerGroupsWithoutOffers(
+      buildProviderGroups({
+        codexApiKeys: [{ apiKey: 'sk-test', baseUrl: definition.baseUrlOptions[0].codexBaseUrl }],
+      })
+    );
+    const panel = groups.find((group) => group.id === 'modelGo')!;
+    const referral = definition.affiliateUrl!;
+    expect(links(renderPanel(panel))).toContain(referral);
+    expect(hidden(referral)).toBe(true);
+    expect(css).toContain(
+      '[class*=BrandPanel-module__note___]:has(> a[href^="https://modelgo.ai/" i])'
+    );
+  });
+
   // A referral is a query parameter that pays someone for a sign-up.
   const REFERRAL =
     /[?&](aff|affiliate|ref|referral|invite|invitecode|invite_code|keyword|promo|promo_code|coupon|via)=/i;
@@ -472,9 +489,9 @@ describe('referral links', () => {
         .split('\n')
         .flatMap((line, index, lines) => {
           const urls = [...line.matchAll(/['"`](https?:\/\/[^'"`\s$]+)/g)].map((m) => m[1]);
-          // A value on its own line belongs to the declaration that ends the line above with "=".
+          // A URL may wrap after a variable assignment or an affiliateUrl property.
           const above = lines[index - 1] ?? '';
-          const declaration = /=\s*$/.test(above) ? `${above} ${line}` : line;
+          const declaration = /[=:]\s*$/.test(above) ? `${above} ${line}` : line;
           return urls
             .filter((url) => isReferral(url) || /AFFILIATE|signUp/i.test(declaration))
             .map((url) => ({ path, url }));
@@ -497,6 +514,7 @@ describe('referral links', () => {
     expect(urls).toContain('https://platform.kimi.com/?aff=cliproxyapi');
     expect(urls).toContain('https://bestproxy.com/?keyword=ayh7otlb');
     expect(urls).toContain('https://s.qiniu.com/miI73q');
+    expect(urls).toContain(getSponsorProviderDefinition('modelGo').affiliateUrl!);
     expect(declared.filter(({ url }) => !hidden(url))).toEqual([]);
   });
 });

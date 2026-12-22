@@ -3,7 +3,8 @@ export { INLINE_LOGO_JPEG, PROVIMUX_BRAND, PROVIMUX_LINKS, PROVIMUX_TILE } from 
 export { hideSponsor, hideSponsorNav, providerGroupsWithoutOffers } from './sponsors';
 export { ProvimuxAbout } from './components/ProvimuxAbout';
 export { ProvimuxFooter } from './components/ProvimuxFooter';
-export { ProvimuxLinks } from './components/ProvimuxLinks';
+export { provimuxLinks } from './components/ProvimuxLinks';
+export { ProvimuxSystemModels } from './components/ProvimuxSystemModels';
 export { ProvimuxTagline } from './components/ProvimuxTagline';
 export { provimuxNav } from './nav';
 export { provimuxDashboardLinks, provimuxDashboardTo } from './dashboard';

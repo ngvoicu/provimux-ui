@@ -13,10 +13,7 @@ import {
   IconModelCluster,
   IconSearch,
   IconTrash2,
-  IconGithub,
-  IconBookOpen,
   IconExternalLink,
-  IconCode,
   IconDownload,
   IconRefreshCw,
   IconSlidersHorizontal,
@@ -35,7 +32,6 @@ import { formatDateTimeValue } from '@/utils/format';
 import { compareVersions } from '@/utils/compareVersions';
 import { classifyModels } from '@/utils/models';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
-import { ProvimuxAbout, ProvimuxLinks } from '@/provimux';
 import { copyToClipboard } from '@/utils/clipboard';
 import iconGemini from '@/assets/icons/gemini.svg';
 import iconClaude from '@/assets/icons/claude.svg';
@@ -56,6 +52,7 @@ import iconMinimax from '@/assets/icons/minimax.svg';
 import iconXiaomi from '@/assets/icons/xiaomi.svg';
 import iconStepfun from '@/assets/icons/stepfun.svg';
 import iconStepfunDark from '@/assets/icons/stepfun-dark.svg';
+import { ProvimuxAbout, provimuxLinks as resources, ProvimuxSystemModels } from '@/provimux';
 import styles from './SystemPage.module.scss';
 
 const MODEL_CATEGORY_ICONS: Record<string, string | { light: string; dark: string }> = {
@@ -74,20 +71,6 @@ const MODEL_CATEGORY_ICONS: Record<string, string | { light: string; dark: strin
   xiaomi: iconXiaomi,
   stepfun: { light: iconStepfun, dark: iconStepfunDark },
 };
-
-const resources = [
-  {
-    href: 'https://github.com/router-for-me/CLIProxyAPI',
-    Icon: IconGithub,
-    label: 'system_info.link_main_repo',
-  },
-  {
-    href: 'https://github.com/router-for-me/Cli-Proxy-API-Management-Center',
-    Icon: IconCode,
-    label: 'system_info.link_webui_repo',
-  },
-  { href: 'https://help.router-for.me/', Icon: IconBookOpen, label: 'system_info.link_docs' },
-] as const;
 
 function CopyValue({
   value,
@@ -453,7 +436,6 @@ export function SystemPage() {
       </header>
 
       <section className={styles.panorama} data-reveal>
-        <h2>{t('system_info.about_title')}</h2>
         <ProvimuxAbout serverVersion={serverVersion} />
         <div className={styles.versions}>
           <button type="button" onClick={handleInfoVersionTap}>
@@ -472,7 +454,8 @@ export function SystemPage() {
       </section>
 
       <div className={styles.workspace}>
-        <section data-reveal>
+        <ProvimuxSystemModels />
+        <section hidden>
           <header className={styles.catalogHeader}>
             <div className={styles.heading}>
               <h2>{t('system_info.models_title')}</h2>
@@ -574,7 +557,6 @@ export function SystemPage() {
               <h2>{t('system_info.quick_links_title')}</h2>
             </header>
             <div>
-              <ProvimuxLinks styles={styles} />
               {resources.map(({ href, Icon, label }) => (
                 <a href={href} key={href} target="_blank" rel="noopener noreferrer">
                   <span>

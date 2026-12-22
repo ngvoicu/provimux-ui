@@ -57,6 +57,7 @@
     "version_line_other": "Connected to CLIProxyAPI {{version}}",
     "built_on": "Built on CLIProxyAPI and the CLI Proxy API Management Center by router-for-me, MIT licensed.",
     "link_provimux": "Provimux on GitHub",
+    "link_console": "provimux-ui on GitHub",
     "link_providers_dev": "providers.dev",
     "footer_console": "Console {{version}}",
     "footer_built_on": "Built on CLIProxyAPI",

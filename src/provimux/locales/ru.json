@@ -57,6 +57,7 @@
     "version_line_other": "Подключено к CLIProxyAPI {{version}}",
     "built_on": "На базе CLIProxyAPI и CLI Proxy API Management Center от router-for-me, лицензия MIT.",
     "link_provimux": "Provimux на GitHub",
+    "link_console": "provimux-ui на GitHub",
     "link_providers_dev": "providers.dev",
     "footer_console": "Консоль {{version}}",
     "footer_built_on": "На базе CLIProxyAPI",

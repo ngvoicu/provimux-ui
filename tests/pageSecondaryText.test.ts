@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../src/i18n/index';
 import { DashboardPage } from '../src/features/dashboard/DashboardPage';
+import { PROVIMUX_LINKS } from '../src/provimux/brand';
 import { SystemPage } from '../src/pages/SystemPage';
 
 // Injected by Vite at build time; the system page reads it during render.
@@ -100,8 +101,11 @@ describe('system page', () => {
     const html = stripSvg(renderPage(SystemPage));
     const quickLinks = html.slice(html.indexOf(i18n.t('system_info.quick_links_title')));
     const cards = quickLinks.match(/<a href="https:[\s\S]*?<\/a>/g) ?? [];
-    // Provimux: Provimux and providers.dev come first, then upstream's three.
-    expect(cards).toHaveLength(5);
+    expect(cards.map((card) => card.match(/href="([^"]+)"/)?.[1])).toEqual([
+      PROVIMUX_LINKS.provimux,
+      PROVIMUX_LINKS.console,
+      PROVIMUX_LINKS.providersDev,
+    ]);
     for (const card of cards) {
       // Icon, then the title, then the external-link affordance: nothing else.
       expect(card).toMatch(

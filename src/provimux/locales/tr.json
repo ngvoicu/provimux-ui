@@ -57,6 +57,7 @@
     "version_line_other": "CLIProxyAPI {{version}} sunucusuna bağlı",
     "built_on": "router-for-me tarafından geliştirilen CLIProxyAPI ve CLI Proxy API Management Center üzerine kuruludur, MIT lisanslıdır.",
     "link_provimux": "GitHub'da Provimux",
+    "link_console": "GitHub'da provimux-ui",
     "link_providers_dev": "providers.dev",
     "footer_console": "Konsol {{version}}",
     "footer_built_on": "CLIProxyAPI üzerine kurulu",

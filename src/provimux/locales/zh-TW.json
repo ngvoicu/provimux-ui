@@ -57,6 +57,7 @@
     "version_line_other": "已連線至 CLIProxyAPI {{version}}",
     "built_on": "建置於 router-for-me 的 CLIProxyAPI 與 CLI Proxy API Management Center 之上，採 MIT 授權。",
     "link_provimux": "GitHub 上的 Provimux",
+    "link_console": "GitHub 上的 provimux-ui",
     "link_providers_dev": "providers.dev",
     "footer_console": "主控台 {{version}}",
     "footer_built_on": "建置於 CLIProxyAPI 之上",

@@ -1,26 +1,23 @@
-/**
- * The System page's "Available models" card duplicates Models: the theme hides it and one line linking to Models
- * takes its place, with no edit of SystemPage.tsx. Its catalog update stays reachable on Models: "Refresh lists
- * now" sends it with live lists on, and "Sync model catalog" stands beside it with them off.
- */
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import * as sass from 'sass';
 import i18n from '../../src/i18n/index';
 import { SystemPage } from '../../src/pages/SystemPage';
-import {
-  ModelsLine,
-  SYSTEM_CONTENT_SELECTOR,
-  SYSTEM_MODELS_CARD_SELECTOR,
-} from '@/provimux/components/ProvimuxSystemModels';
 import { explicitViewOf, landingView } from '@/provimux/pages/models/address';
 import type { ProvimuxModelListsResponse } from '@/provimux/api/types';
 import type { DevinCooling } from '@/provimux/pages/modelRoutes/useDevinCooling';
 import { ModelsSettings } from '@/provimux/pages/models/ModelsSettings';
 import { ownerLists } from './support/models';
+
+const initialLanguage = i18n.language;
+afterAll(async () => {
+  await i18n.changeLanguage(initialLanguage);
+});
+
+// Vite supplies this in the browser.
+(globalThis as { __APP_VERSION__?: string }).__APP_VERSION__ = '0.0.0-test';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const textOf = (html: string) =>
@@ -29,50 +26,30 @@ const textOf = (html: string) =>
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, ' ');
 
-describe('System: the models card is hidden by the theme, one line takes its place', () => {
-  test('the theme hides the card of the page column whose header holds the models buttons', () => {
-    const css = sass.compile('src/provimux/theme/_system.scss').css;
-    expect(css).toContain(
-      "[class*=SystemPage-module__content___] > .card:has([class*=SystemPage-module__modelsActions___]) {\n  display: none !important;"
-    );
-    expect(read('src/provimux/theme/index.scss')).toContain("@use './system';");
-    // The line is placed by the same selectors the theme uses.
-    expect(SYSTEM_CONTENT_SELECTOR).toBe("[class*='SystemPage-module__content___']");
-    expect(SYSTEM_MODELS_CARD_SELECTOR).toBe(
-      ".card:has([class*='SystemPage-module__modelsActions___'])"
-    );
-  });
+describe('System links to Models in place of its own catalog', () => {
+  const renderSystem = () =>
+    renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SystemPage)));
 
-  test("upstream's page still has that card, in its column, with the buttons the rule finds", () => {
-    const page = read('src/pages/SystemPage.tsx');
-    const module = read('src/pages/SystemPage.module.scss');
-    expect(module).toMatch(/^\.content \{/m);
-    expect(module).toMatch(/^\.modelsActions \{/m);
-    expect(page).toContain('<div className={styles.content}>');
-    // The models card's header holds the buttons; no other card does.
-    expect(page.match(/className=\{styles\.modelsActions\}/g)).toHaveLength(1);
-    const card = page.slice(page.lastIndexOf('<Card', page.indexOf('styles.modelsActions')));
-    expect(card.slice(0, 200)).toContain("t('system_info.models_title')");
-    // Its catalog update is the request Models sends.
-    expect(page).toContain('modelsApi.refreshCatalog(isCurrent)');
-    // SystemPage.tsx carries no Provimux change for it: the seam is ProvimuxLinks, already there.
-    expect(page).not.toContain('ProvimuxSystemModels');
-    expect(read('src/provimux/components/ProvimuxLinks.tsx')).toContain('<ProvimuxSystemModels />');
-  });
-
-  test('server rendering is unchanged but for a hidden anchor: the line is placed in the browser', async () => {
+  test('only the duplicate catalog is hidden, leaving both shortcuts and the sidebar visible', async () => {
     await i18n.changeLanguage('en');
-    const html = renderToStaticMarkup(
-      createElement(MemoryRouter, null, createElement(SystemPage))
-    );
-    expect(html).toContain('<span hidden=""></span>');
-    expect(html).not.toContain('pmx-system-models');
-    expect(html).toContain(i18n.t('system_info.models_title'));
+    const html = renderSystem();
+    const hidden = html.match(/<section\b[^>]* hidden=""[^>]*>[\s\S]*?<\/section>/g) ?? [];
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toContain(i18n.t('system_info.models_title'));
+    expect(hidden[0]).toContain(i18n.t('system_info.models_catalog_refresh_button'));
+
+    const visible = html.replace(hidden[0], '');
+    expect(visible).not.toContain(i18n.t('system_info.models_title'));
+    expect(visible).toContain(i18n.t('provimux.system.models_line'));
+    expect(visible).toContain('href="/config?field=modelCatalog"');
+    expect(visible).toContain(i18n.t('system_info.quick_links_title'));
+    expect(visible).toContain(i18n.t('system_info.clear_login_title'));
+    expect(visible).toContain(i18n.t('provimux.built_on'));
   });
 
-  test('its link opens Models on Provider models: the card listed the models the accounts serve', async () => {
+  test('the Models shortcut opens Provider models', async () => {
     await i18n.changeLanguage('en');
-    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ModelsLine)));
+    const html = renderSystem();
     const href = /<a[^>]*href="([^"]*)"[^>]*>Open Models<\/a>/.exec(html)?.[1];
     expect(href).toBe('/provimux/models?tab=provider');
     const params = new URLSearchParams(href!.split('?')[1]);
@@ -85,6 +62,7 @@ describe('System: the models card is hidden by the theme, one line takes its pla
       const own = JSON.parse(read(`src/provimux/locales/${language}.json`)).provimux;
       expect(own.system.models_line).toBeTruthy();
       expect(own.system.models_link).toBeTruthy();
+      expect(own.link_console).toBeTruthy();
       expect(own.models.lists_off_hint).toBeTruthy();
     }
   });

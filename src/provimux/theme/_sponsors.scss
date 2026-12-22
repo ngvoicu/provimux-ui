@@ -11,8 +11,8 @@
 // Query parameters that pay someone for a sign-up
 $pmx-referral-params: aff, affiliate, ref, referral, invite, invitecode, invite_code, keyword, promo, promo_code,
   coupon, via;
-// Affiliate links without a parameter
-$pmx-referral-prefixes: 'https://s.qiniu.com/';
+// Affiliate links without a recognized referral parameter
+$pmx-referral-prefixes: 'https://s.qiniu.com/', 'https://modelgo.ai/';
 
 $pmx-referral-links: ();
 @each $param in $pmx-referral-params {

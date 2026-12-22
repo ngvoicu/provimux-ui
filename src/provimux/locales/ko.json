@@ -57,6 +57,7 @@
     "version_line_other": "CLIProxyAPI {{version}}에 연결됨",
     "built_on": "router-for-me의 CLIProxyAPI 및 CLI Proxy API Management Center 기반, MIT 라이선스.",
     "link_provimux": "GitHub의 Provimux",
+    "link_console": "GitHub의 provimux-ui",
     "link_providers_dev": "providers.dev",
     "footer_console": "콘솔 {{version}}",
     "footer_built_on": "CLIProxyAPI 기반",

@@ -110,19 +110,29 @@ body {
 
 [class*='LoginPage-module__splashTitle___'],
 [class*='DotMatrixHero-module__title___'],
-[class*='SystemPage-module__aboutTitle___'] {
+.pmx-about .pmx-about-title {
   font-weight: 650;
   letter-spacing: -0.025em;
 }
 
-// System page: under the title
+// Keep the release and source lines clear of the System panorama artwork on the right.
 .pmx-about {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
   gap: 6px;
-  margin-top: -8px;
-  text-align: center;
+  max-width: 61%;
+  line-height: 1.5;
+
+  @container (max-width: 850px) {
+    max-width: 71%;
+  }
+
+  @container (max-width: 680px) {
+    max-width: none;
+  }
+
+  .pmx-about-title {
+    max-width: none;
+  }
 
   .pmx-about-tagline {
     font-size: 15px;
@@ -146,7 +156,6 @@ body {
   .pmx-about-console {
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: 4px;
 
     .pmx-about-version {
@@ -164,7 +173,6 @@ body {
   .pmx-about-source {
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: 2px;
     max-width: 72ch;
     color: var(--text-tertiary);
@@ -182,20 +190,6 @@ body {
       }
     }
   }
-}
-
-// System page link cards (SystemPage.module.scss .linkIcon is GitHub's dark square)
-.pmx-link-tile {
-  overflow: hidden;
-  background: transparent !important;
-
-  svg {
-    display: block;
-  }
-}
-
-.pmx-link-pdev {
-  color: #fafafa;
 }
 
 // The footer at the end of every page (inside .main-content, pushed to the bottom on short pages)

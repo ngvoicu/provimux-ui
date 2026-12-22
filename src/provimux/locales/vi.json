@@ -57,6 +57,7 @@
     "version_line_other": "Đã kết nối với CLIProxyAPI {{version}}",
     "built_on": "Xây dựng trên CLIProxyAPI và CLI Proxy API Management Center của router-for-me, giấy phép MIT.",
     "link_provimux": "Provimux trên GitHub",
+    "link_console": "provimux-ui trên GitHub",
     "link_providers_dev": "providers.dev",
     "footer_console": "Bảng điều khiển {{version}}",
     "footer_built_on": "Xây dựng trên CLIProxyAPI",

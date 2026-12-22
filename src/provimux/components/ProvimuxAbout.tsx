@@ -8,17 +8,15 @@ interface ProvimuxAboutProps {
   serverVersion?: string | null;
 }
 
-/**
- * Under the System page's title: the signature, what the console is connected to, and what Provimux is built on.
- * "Provimux version 8.0.78-pmx.1 (based on CLIProxyAPI 8.0.78)"; another CLIProxyAPI build reads as itself. Then this
- * console's release and where the server downloads it from (PUI-15).
- */
+/** System's signature, server and console versions, update source and upstream credits. */
 export function ProvimuxAbout({ serverVersion }: ProvimuxAboutProps) {
   const { t } = useTranslation();
   const server = describeServerVersion(serverVersion);
   return (
     <div className="pmx-about">
-      <ProvimuxTagline className="pmx-about-tagline" link />
+      <h2 className="pmx-about-title">
+        {t('system_info.about_title')} <ProvimuxTagline className="pmx-about-tagline" link />
+      </h2>
       {server ? (
         <p className="pmx-about-version">
           {server.kind === 'provimux'
