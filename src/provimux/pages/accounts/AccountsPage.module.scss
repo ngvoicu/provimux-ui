@@ -9,7 +9,9 @@
  * him carries the error colour on its left edge and its fix in
  * the brand's primary button; a cooling row only says until
  * when. Below 860 px of card, who and the state share the first
- * line, kind and priority go under who.
+ * line, kind and priority go under who; below 560 px, every row
+ * stacks with the switch and manage beside who and any fix on
+ * the status line.
  * ============================================================ */
 
 .page {
@@ -309,6 +311,33 @@
       'meta state actions';
     gap: 6px 14px;
   }
+
+  @container (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'who controls'
+      'meta meta'
+      'state state';
+    gap: 6px 12px;
+    padding: 11px 14px 11px 16px;
+
+    &:has(.fix) {
+      grid-template-areas:
+        'who controls'
+        'meta meta'
+        'state fix';
+    }
+  }
+
+  @container (max-width: 340px) {
+    &:has(.fix) {
+      grid-template-areas:
+        'who controls'
+        'meta meta'
+        'state state'
+        'fix fix';
+    }
+  }
 }
 
 // Wide: kind and priority are grid items of their own columns. Narrow: one line under who.
@@ -318,8 +347,9 @@
   @container (max-width: 860px) {
     grid-area: meta;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
   }
 }
 
@@ -432,22 +462,17 @@
   color: var(--text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-// Keep the HTTP status and date readable without hovering, including on a phone.
-.row[data-list-refused] {
-  .stateHint {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 
   @container (max-width: 560px) {
-    grid-template-columns: minmax(0, 1fr) max-content;
-    grid-template-areas:
-      'who actions'
-      'meta meta'
-      'state state';
+    white-space: normal;
+    overflow-wrap: break-word;
   }
+}
+
+// Keep the HTTP status and date readable without hovering, including on desktop.
+.row[data-list-refused] .stateHint {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .priority {
@@ -474,16 +499,44 @@
   }
 }
 
+// Wide and tablet: fix, switch and manage share one right-aligned column.
+// Phone: switch and manage stay beside who; any fix button moves to the status line.
 .actions {
   grid-area: actions;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+
+  @container (max-width: 560px) {
+    display: contents;
+  }
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+
+  @container (max-width: 560px) {
+    grid-area: controls;
+    justify-self: end;
+  }
 }
 
 .fix {
   white-space: nowrap;
+
+  @container (max-width: 560px) {
+    grid-area: fix;
+    justify-self: end;
+    align-self: center;
+  }
+
+  @container (max-width: 340px) {
+    justify-self: start;
+    margin-top: 2px;
+  }
 }
 
 .manage {

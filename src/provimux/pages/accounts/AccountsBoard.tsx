@@ -330,25 +330,27 @@ function AccountRow({
             {fix === 'sign-in' ? t('provimux.accounts.fix.sign_in') : t('provimux.accounts.fix.replace')}
           </Button>
         ) : null}
-        {switchable ? (
-          <ToggleSwitch
-            checked={state !== 'off'}
-            disabled={busy}
-            onChange={(on) => onToggle(account, on)}
-            ariaLabel={t('provimux.accounts.use_named', { name })}
-          />
-        ) : null}
-        {/* The name opens the same panel for the keyboard; this is its pointer target. */}
-        <button
-          type="button"
-          className={styles.manage}
-          onClick={() => onOpen(account)}
-          tabIndex={-1}
-          aria-hidden="true"
-          title={t('provimux.accounts.manage')}
-        >
-          <IconChevronLeft size={16} className={styles.manageIcon} />
-        </button>
+        <span className={styles.controls}>
+          {switchable ? (
+            <ToggleSwitch
+              checked={state !== 'off'}
+              disabled={busy}
+              onChange={(on) => onToggle(account, on)}
+              ariaLabel={t('provimux.accounts.use_named', { name })}
+            />
+          ) : null}
+          {/* The name opens the same panel for the keyboard; this is its pointer target. */}
+          <button
+            type="button"
+            className={styles.manage}
+            onClick={() => onOpen(account)}
+            tabIndex={-1}
+            aria-hidden="true"
+            title={t('provimux.accounts.manage')}
+          >
+            <IconChevronLeft size={16} className={styles.manageIcon} />
+          </button>
+        </span>
       </span>
     </li>
   );
