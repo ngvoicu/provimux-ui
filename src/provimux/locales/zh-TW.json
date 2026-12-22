@@ -148,6 +148,7 @@
       "hint": {
         "until": "直到 {{time}} · 還剩 {{left}}",
         "models_cooling_other": "{{count}} 個模型冷卻中",
+        "list_refused": "模型清單請求遭拒（{{status}}）。上次成功取得清單是在 {{date}}。",
         "sign_in_again": "重新登入即可使用",
         "signed_out_no_flow": "在驗證檔案中替換它的檔案",
         "off": "Provimux 不使用它"

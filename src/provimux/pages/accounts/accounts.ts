@@ -9,7 +9,11 @@ import { isRuntimeOnlyAuthFile } from '@/features/authFiles/constants';
 import { deriveAuthFileIdentity } from '@/features/authFiles/identity';
 import type { AuthFileItem } from '@/types';
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
-import type { ProvimuxModelRoutesResponse } from '../../api/types';
+import type {
+  ProvimuxModelListLive,
+  ProvimuxModelListsResponse,
+  ProvimuxModelRoutesResponse,
+} from '../../api/types';
 import { storedPriority } from '../aliases/priority';
 import type { AliasState, KeyEntry } from '../aliases/types';
 import { serviceOfKey, serviceOfLogin, serviceOrder, signInFlowOf } from './services';
@@ -64,7 +68,11 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 export const loginTypeOf = (file: AuthFileItem): string =>
   normalizeOAuthProviderKey(String(file.type ?? file.provider ?? '')) || 'unknown';
 
-export function loginAccount(file: AuthFileItem, nowMs: number): LoginAccount {
+export function loginAccount(
+  file: AuthFileItem,
+  nowMs: number,
+  liveByIndex: ReadonlyMap<string, ProvimuxModelListLive>
+): LoginAccount {
   const loginType = loginTypeOf(file);
   const identity = deriveAuthFileIdentity(file);
   const authIndex =
@@ -78,7 +86,7 @@ export function loginAccount(file: AuthFileItem, nowMs: number): LoginAccount {
     provider: loginType,
     who: identity.primary || file.name,
     detail: null,
-    reading: loginState(file, nowMs),
+    reading: loginState(file, nowMs, authIndex ? liveByIndex.get(authIndex) : undefined),
     priority: Number.isSafeInteger(file.priority) ? (file.priority as number) : 0,
     authIndexes: authIndex ? [authIndex] : [],
     fileName: file.name,
@@ -149,6 +157,7 @@ export interface AccountsInput {
   /** The login files; null when the list could not be read. */
   files: readonly AuthFileItem[] | null;
   routes: ProvimuxModelRoutesResponse | null;
+  lists?: Pick<ProvimuxModelListsResponse, 'logins'> | null;
   /** The browser's now, for a login's countdowns. */
   nowMs: number;
   /** The server's now, for the cooldowns the routes report. */
@@ -156,7 +165,11 @@ export interface AccountsInput {
 }
 
 export function buildAccounts(input: AccountsInput): Account[] {
-  const logins = (input.files ?? []).map((file) => loginAccount(file, input.nowMs));
+  const liveByIndex = new Map<string, ProvimuxModelListLive>();
+  for (const login of input.lists?.logins ?? []) {
+    if (login.auth_index) liveByIndex.set(login.auth_index, login.live);
+  }
+  const logins = (input.files ?? []).map((file) => loginAccount(file, input.nowMs, liveByIndex));
   const keys = input.config.entries
     .filter((entry): entry is KeyEntry => entry.store === 'api-key')
     .map((entry) => keyAccount(input.config, entry, input.routes, input.serverNowMs));

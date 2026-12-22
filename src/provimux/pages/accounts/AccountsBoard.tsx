@@ -274,6 +274,7 @@ function AccountRow({
     <li
       className={styles.row}
       data-state={state}
+      data-list-refused={account.reading.listRefusal ? true : undefined}
       data-attention={needsAttention(account) || undefined}
       aria-busy={busy || undefined}
     >

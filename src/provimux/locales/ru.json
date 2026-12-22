@@ -157,6 +157,7 @@
         "models_cooling_few": "{{count}} модели на паузе",
         "models_cooling_many": "{{count}} моделей на паузе",
         "models_cooling_other": "{{count}} модели на паузе",
+        "list_refused": "Запрос списка моделей отклонён ({{status}}). Последний раз список получен {{date}}.",
         "sign_in_again": "Войдите снова, чтобы им пользоваться",
         "signed_out_no_flow": "Замените его файл в разделе «Файлы аутентификации»",
         "off": "Provimux его не использует"

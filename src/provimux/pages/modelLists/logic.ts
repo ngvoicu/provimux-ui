@@ -1,4 +1,5 @@
-import type { ProvimuxModelListLogin } from '../../api/types';
+import type { ProvimuxModelListLive, ProvimuxModelListLogin } from '../../api/types';
+import { timeMs } from '../time';
 
 /**
  * A login's model list, as the Models page shows it on the login's routes: recorded facts only (model-lists.md
@@ -11,6 +12,16 @@ export const LIVE_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Lists are fetched every 3 hours: a held list older than a day means its fetches have been failing for a while. */
 export const LIVE_LIST_OLD_MS = 24 * 60 * 60 * 1000;
+
+/** A failed refresh only describes the current list when it came after the last success. */
+export function listRefresh(live: ProvimuxModelListLive) {
+  const fetchedAt = timeMs(live.fetched_at);
+  const failure = live.last_failure;
+  return {
+    fetchedAt,
+    failure: failure && fetchedAt !== null && Date.parse(failure.at) > fetchedAt ? failure : null,
+  };
+}
 
 export type ModelSourceKind = 'live' | 'published' | 'built-in' | 'none' | 'unknown';
 

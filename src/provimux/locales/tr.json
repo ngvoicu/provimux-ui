@@ -151,6 +151,7 @@
         "until": "{{time}} saatine kadar · {{left}} kaldı",
         "models_cooling_one": "{{count}} model beklemede",
         "models_cooling_other": "{{count}} model beklemede",
+        "list_refused": "Model listesi isteği reddedildi ({{status}}). Liste en son {{date}} tarihinde alındı.",
         "sign_in_again": "Kullanmak için yeniden oturum açın",
         "signed_out_no_flow": "Dosyasını Kimlik Dosyaları'nda değiştirin",
         "off": "Provimux onu kullanmıyor"

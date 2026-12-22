@@ -151,6 +151,7 @@
         "until": "until {{time}} · {{left}} left",
         "models_cooling_one": "{{count}} model cooling down",
         "models_cooling_other": "{{count}} models cooling down",
+        "list_refused": "Model list refused ({{status}}). Last good list received on {{date}}.",
         "sign_in_again": "Sign in again to use it",
         "signed_out_no_flow": "Replace its file on Auth Files",
         "off": "Provimux doesn't use it"

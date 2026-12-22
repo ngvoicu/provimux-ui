@@ -2,9 +2,10 @@
  * The manage panel's logic (design accounts-page.md, section 4): the priority field's value, and what a state
  * means in a sentence. Pure.
  */
+import type { TFunction } from 'i18next';
 import { formatClock, formatDuration } from '../time';
 import type { Account } from './accounts';
-import { reasonLabel } from './labels';
+import { listRefusalHint, reasonLabel } from './labels';
 
 const PRIORITY_PATTERN = /^[+-]?\d{1,10}$/;
 
@@ -18,7 +19,7 @@ export function parsePriority(text: string): number | null {
 
 /** What the state means for the owner, and what to do about it, in one or two sentences. */
 export function statusSentence(
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
   account: Account,
   language: string,
   nowMs: number
@@ -49,14 +50,15 @@ export function statusSentence(
       return reading.reason
         ? t('provimux.accounts.sheet.status_cooling', {
             ...values,
-            reason: reasonLabel(t as never, reading.reason),
+            reason: reasonLabel(t, reading.reason),
           })
         : t('provimux.accounts.sheet.status_cooling_plain', values);
     }
     case 'problem':
+      if (reading.listRefusal) return listRefusalHint(t, reading.listRefusal, language);
       if (reading.rejected) {
         return t('provimux.accounts.sheet.status_refused', {
-          reason: reasonLabel(t as never, reading.reason ?? 'unknown'),
+          reason: reasonLabel(t, reading.reason ?? 'unknown'),
         });
       }
       return reading.message

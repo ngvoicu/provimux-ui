@@ -13,7 +13,7 @@ import { apiClient } from '@/services/api/client';
 import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import type { AuthFilesResponse } from '@/types/authFile';
 import { PROVIMUX_TRANSLATIONS } from '@/provimux/i18n';
-import { readModelRoutes } from '@/provimux/api/normalize';
+import { readModelLists, readModelRoutes } from '@/provimux/api/normalize';
 import { readAliasState } from '@/provimux/pages/aliases/rows';
 import { draftEntries } from '@/provimux/pages/aliases/draft';
 import { startDraft } from '@/provimux/pages/aliases/draft';
@@ -76,8 +76,37 @@ const config = () => readAliasState(fixture('config.json'), null);
 const files = () =>
   normalizeAuthFilesResponse(fixture('credentials.json') as AuthFilesResponse, NOW).files;
 const routes = () => readModelRoutes(fixture('model-routes.json'));
-const accounts = (nowMs = NOW) =>
-  buildAccounts({ config: config(), files: files(), routes: routes(), nowMs, serverNowMs: nowMs });
+const accounts = (nowMs = NOW, lists: ReturnType<typeof readModelLists> | null = null) =>
+  buildAccounts({
+    config: config(),
+    files: files(),
+    routes: routes(),
+    lists,
+    nowMs,
+    serverNowMs: nowMs,
+  });
+
+const lastGood = NOW - 1000;
+const loginList = (status: number, fetchedAt: number | null = lastGood, authIndex = 'li-claude-1') =>
+  readModelLists({
+    logins: [
+      {
+        auth_index: authIndex,
+        source: 'live',
+        live: {
+          supported: true,
+          held: fetchedAt !== null,
+          fetched_at: fetchedAt === null ? null : new Date(fetchedAt).toISOString(),
+          last_failure: {
+            at: new Date(NOW).toISOString(),
+            category: 'http_status',
+            http_status: status,
+          },
+        },
+      },
+    ],
+  });
+
 const login = (list: Account[], fileName: string) =>
   list.find((a) => a.kind === 'sub' && a.fileName === fileName) as LoginAccount;
 const key = (list: Account[], service: string) =>
@@ -203,6 +232,53 @@ describe('whether an account works now', () => {
       message: 'boom',
     });
     expect(loginState(base, NOW)).toMatchObject({ state: 'working', modelsCooling: 0 });
+  });
+
+  test.each([401, 403])('a newer HTTP %i list refusal affects only its login', (status) => {
+    const list = accounts(NOW, loginList(status));
+    const claude = login(list, 'claude-alex@example.com.json');
+    expect(claude.reading).toMatchObject({
+      state: 'problem',
+      rejected: false,
+      listRefusal: { status, fetchedAt: lastGood },
+    });
+    expect(fixOf(claude)).toBeNull();
+    expect(summarize(list).problem).toBe(1);
+    expect(key(list, 'claude').reading.state).toBe('working');
+    expect(login(list, 'meta-alex@example.com.json').reading.state).toBe('working');
+  });
+
+  test.each([404, 429, 500])('a newer HTTP %i list failure leaves login status alone', (status) => {
+    expect(summarize(accounts(NOW, loginList(status))).problem).toBe(0);
+  });
+
+  test('a missing or unmatched index cannot put a different login in the problem state', () => {
+    for (const index of ['', 'li-other', 'ak-openai-1']) {
+      expect(accounts(NOW, loginList(401, lastGood, index))).toEqual(accounts());
+    }
+  });
+
+  test('the failure must be strictly newer than a known good list', () => {
+    for (const fetchedAt of [null, NOW, NOW + 1000]) {
+      const list = accounts(NOW + 1000, loginList(403, fetchedAt));
+      expect(login(list, 'claude-alex@example.com.json').reading.state).toBe('working');
+    }
+  });
+
+  test('the next successful list clears the problem even if the server retains last_failure', () => {
+    const before = accounts(NOW, loginList(401));
+    const after = accounts(NOW + 1000, loginList(401, NOW + 1000));
+    expect(summarize(before).problem).toBe(1);
+    expect(after).toEqual(accounts(NOW + 1000));
+  });
+
+  test('a refused list does not displace a disabled, signed-out or cooling login', () => {
+    const live = loginList(403).logins[0].live;
+    expect(loginState({ ...base, disabled: true }, NOW, live).state).toBe('off');
+    expect(loginState({ ...base, requires_sign_in: true }, NOW, live).state).toBe('signed-out');
+    const list = accounts(NOW, loginList(403, lastGood, 'li-devin-1'));
+    expect(login(list, 'devin-alex@example.com.json').reading.state).toBe('cooling');
+    expect(summarize(list).problem).toBe(0);
   });
 
   test('a login cooling down: until when, counted from when the list was received', () => {
@@ -614,6 +690,19 @@ describe('what the page draws', () => {
     expect(html).toContain('aria-label="Use ChatGPT · OpenAI · alex@example.com"');
     // A problem row carries the attention mark; cooling and off ones do not.
     expect(html.match(/data-attention="true"/g)).toHaveLength(1);
+  });
+
+  test('the row and panel show the refusal and the last good date without sign-in advice', async () => {
+    await i18n.changeLanguage('en');
+    const earlier = NOW - 2 * 86_400_000;
+    const claude = login(accounts(NOW, loginList(403, earlier)), 'claude-alex@example.com.json');
+    const date = new Date(earlier).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+    const copy = `Model list refused (403). Last good list received on ${date}.`;
+    const html = render([claude], { filter: { query: '', view: 'attention' } });
+    expect(textOf(html)).toContain(copy);
+    expect(html).toContain('data-attention="true"');
+    expect(html).not.toContain('Sign in again');
+    expect(statusSentence(i18n.t, claude, 'en', NOW)).toBe(copy);
   });
 
   test('a refused key offers "Replace key"; without routes the page says a key shows on or off only', async () => {

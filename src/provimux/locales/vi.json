@@ -151,6 +151,7 @@
         "until": "đến {{time}} · còn {{left}}",
         "models_cooling_one": "{{count}} model đang tạm nghỉ",
         "models_cooling_other": "{{count}} model đang tạm nghỉ",
+        "list_refused": "Yêu cầu lấy danh sách mô hình bị từ chối ({{status}}). Lần gần nhất nhận được danh sách là ngày {{date}}.",
         "sign_in_again": "Đăng nhập lại để dùng",
         "signed_out_no_flow": "Thay tệp của nó ở File xác thực",
         "off": "Provimux không dùng nó"

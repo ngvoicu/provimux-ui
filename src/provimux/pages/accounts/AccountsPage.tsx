@@ -88,7 +88,7 @@ export function AccountsPage() {
   const routesStatus = useProvimuxPresence((state) => state.modelRoutes.status);
   const routesKnown =
     routesStatus === 'unsupported' ? false : routes.data !== null ? true : null;
-  // Each key's model list (key-model-lists.md 7): shown, with its switch, only by a server that reports it.
+  // Login list refusals and each key's model list come from the same poll.
   const lists = useProvimuxResource('modelLists', fetchLists, POLL_MS, undefined, {
     headerRefresh: false,
   });
@@ -110,11 +110,12 @@ export function AccountsPage() {
             config: read.config,
             files: read.files,
             routes: routes.data,
+            lists: lists.data,
             nowMs: Math.max(clock, read.receivedAtMs),
             serverNowMs,
           })
         : [],
-    [read, routes.data, clock, serverNowMs]
+    [read, routes.data, lists.data, clock, serverNowMs]
   );
 
   /** A key's rows of the status: its keys rows, or a keyless Gemini key's logins row. */

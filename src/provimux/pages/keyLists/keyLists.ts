@@ -15,7 +15,7 @@ import type {
   ProvimuxModelRoutesResponse,
 } from '../../api/types';
 import type { PresenceStatus } from '../../presence';
-import { LIVE_LIST_OLD_MS } from '../modelLists/logic';
+import { LIVE_LIST_OLD_MS, listRefresh } from '../modelLists/logic';
 
 /** A name as the console compares names: trimmed, lower case (aliases' `nameKey`). */
 const key = (name: string): string => name.trim().toLowerCase();
@@ -165,11 +165,7 @@ export function keyListState(row: ProvimuxModelListKeyRow, nowMs: number): KeyLi
   // A key that says it is fixed but is still asked cannot happen; the server's `not_asked` decides.
   const live = row.live;
   if (live.held && row.source === 'live') {
-    const fetched = live.fetched_at === null ? NaN : Date.parse(live.fetched_at);
-    const failure =
-      live.last_failure && Number.isFinite(fetched) && Date.parse(live.last_failure.at) > fetched
-        ? live.last_failure
-        : null;
+    const { fetchedAt, failure } = listRefresh(live);
     return {
       kind: 'live',
       fetchedAt: live.fetched_at,
@@ -180,7 +176,7 @@ export function keyListState(row: ProvimuxModelListKeyRow, nowMs: number): KeyLi
       unlisted: row.key.unlisted ?? [],
       configured,
       failure,
-      old: Number.isFinite(fetched) && nowMs - fetched >= LIVE_LIST_OLD_MS,
+      old: fetchedAt !== null && nowMs - fetchedAt >= LIVE_LIST_OLD_MS,
     };
   }
   if (live.expired) {

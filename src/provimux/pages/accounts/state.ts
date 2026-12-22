@@ -1,14 +1,13 @@
-/**
- * Whether an account works now (design accounts-page.md, section 3), in one word the owner reads: working,
- * signed out, off, cooling down, or a problem. A login's comes from its entry in `GET /credentials` (the
- * proxy's own status, sign-in renewal and cooldown fields); an API key's from the configuration (on or off)
- * and the cooldowns Provimux recorded on its routes (`GET /provimux/model-routes`), the only live record the
- * proxy keeps for a key. Pure.
- */
+/** Login state comes from credentials and model-list refreshes. Key state uses config and route cooldowns. */
 import { summarizeCooldowns } from '@/features/authFiles/cooldowns';
 import { getAuthFileStatusMessage, hasAuthFileStatusWarning } from '@/features/authFiles/constants';
 import type { AuthFileItem } from '@/types';
-import type { ProvimuxModelRoutesResponse, ProvimuxRecordedCooldown } from '../../api/types';
+import type {
+  ProvimuxModelListLive,
+  ProvimuxModelRoutesResponse,
+  ProvimuxRecordedCooldown,
+} from '../../api/types';
+import { listRefresh } from '../modelLists/logic';
 import { timeMs } from '../time';
 
 export type AccountState = 'working' | 'signed-out' | 'off' | 'cooling' | 'problem';
@@ -23,6 +22,8 @@ export interface StateReading {
   message: string | null;
   /** An API key the service refused (unauthorized, payment required): replacing it is the fix. */
   rejected: boolean;
+  /** A refused list refresh alone says nothing about whether the login can serve requests. */
+  listRefusal?: { status: 401 | 403; fetchedAt: number };
   /** The reason code of the cooldown, when it is one. */
   reason: string | null;
 }
@@ -48,7 +49,11 @@ const reading = (state: AccountState, extra: Partial<StateReading> = {}): StateR
  * A login file's state at `nowMs` (the browser's clock: a login's cooldowns count down from when the list
  * was received, as Auth Files counts them).
  */
-export function loginState(file: AuthFileItem, nowMs: number): StateReading {
+export function loginState(
+  file: AuthFileItem,
+  nowMs: number,
+  live?: ProvimuxModelListLive
+): StateReading {
   const status = text(file.status).toLowerCase();
   if (file.disabled === true || status === 'disabled') return reading('off');
 
@@ -81,6 +86,14 @@ export function loginState(file: AuthFileItem, nowMs: number): StateReading {
   }
   if (status === 'error' || file.unavailable === true || hasAuthFileStatusWarning(file)) {
     return reading('problem', { message });
+  }
+  // Keep the credential's own state and recovery advice ahead of a model-list warning.
+  if (live) {
+    const { fetchedAt, failure } = listRefresh(live);
+    const httpStatus = failure?.http_status;
+    if (fetchedAt !== null && (httpStatus === 401 || httpStatus === 403)) {
+      return reading('problem', { listRefusal: { status: httpStatus, fetchedAt } });
+    }
   }
   return reading('working', { modelsCooling: summary?.modelCount ?? 0 });
 }

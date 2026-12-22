@@ -8,6 +8,7 @@ import { getTypeLabel } from '@/features/authFiles/constants';
 import { formatClock, formatDuration } from '../time';
 import type { Account } from './accounts';
 import { serviceById } from './services';
+import type { StateReading } from './state';
 
 export function serviceLabel(t: TFunction, service: string): string {
   const known = serviceById(service);
@@ -30,6 +31,18 @@ export function stateLabel(t: TFunction, account: Account): string {
   const { state, rejected } = account.reading;
   if (state === 'problem' && rejected) return t('provimux.accounts.state.refused');
   return t(`provimux.accounts.state.${state === 'signed-out' ? 'signed_out' : state}`);
+}
+
+/** The same facts in the account row and its details. */
+export function listRefusalHint(
+  t: TFunction,
+  { status, fetchedAt }: NonNullable<StateReading['listRefusal']>,
+  language: string
+): string {
+  return t('provimux.accounts.hint.list_refused', {
+    status,
+    date: new Date(fetchedAt).toLocaleDateString(language, { day: 'numeric', month: 'short' }),
+  });
 }
 
 /** The line under the state: when a cooldown ends, how many models cool down, what to do. */
@@ -57,6 +70,7 @@ export function stateHint(
         ? t('provimux.accounts.hint.sign_in_again')
         : t('provimux.accounts.hint.signed_out_no_flow');
     case 'problem':
+      if (reading.listRefusal) return listRefusalHint(t, reading.listRefusal, language);
       if (reading.rejected && reading.reason) return reasonLabel(t, reading.reason);
       return reading.message;
     case 'off':
@@ -76,6 +90,7 @@ export type FixAction = 'sign-in' | 'replace' | null;
 export function fixOf(account: Account): FixAction {
   const { state, rejected } = account.reading;
   if (account.kind === 'sub') {
+    if (account.reading.listRefusal) return null;
     if ((state === 'signed-out' || state === 'problem') && account.signIn && !account.runtimeOnly) {
       return 'sign-in';
     }

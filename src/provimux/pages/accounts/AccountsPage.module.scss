@@ -434,6 +434,22 @@
   white-space: nowrap;
 }
 
+// Keep the HTTP status and date readable without hovering, including on a phone.
+.row[data-list-refused] {
+  .stateHint {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @container (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'who actions'
+      'meta meta'
+      'state state';
+  }
+}
+
 .priority {
   grid-area: prio;
   justify-self: start;
