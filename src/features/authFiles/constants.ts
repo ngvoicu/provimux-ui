@@ -169,6 +169,10 @@ export const getTypeLabel = (t: TFunction, type: string): string => {
   const key = `auth_files.filter_${providerKey}`;
   const translated = t(key);
   if (translated !== key) return translated;
+  if (providerKey === 'google-ai-ultra') {
+    const ultra = t('auth_files.filter_google-ultra');
+    if (ultra !== 'auth_files.filter_google-ultra') return ultra;
+  }
   if (providerKey === 'iflow') return 'iFlow';
   return type.charAt(0).toUpperCase() + type.slice(1);
 };
