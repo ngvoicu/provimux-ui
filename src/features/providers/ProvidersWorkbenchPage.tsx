@@ -26,6 +26,7 @@ import {
 import { APIKEY_FUN_DISPLAY_NAME } from './sponsor';
 import { isSponsorPartialMutationError } from './sponsorMutationRecovery';
 import { useProviderWorkbench } from './useProviderWorkbench';
+import { groupsToAdd, offersCreate, providerGroupsWithoutOffers } from '@/provimux/sponsors';
 import {
   getProviderFilterState,
   readProvidersWorkbenchUiState,
@@ -111,7 +112,7 @@ export function ProvidersWorkbenchPage({ fixedBrand }: ProvidersWorkbenchPagePro
     () =>
       fixedBrand
         ? allGroups.filter((group) => group.id === fixedBrand)
-        : allGroups.filter((group) => group.id !== 'apikeyFun'),
+        : providerGroupsWithoutOffers(allGroups),
     [allGroups, fixedBrand]
   );
   // Every brand stays in the strip (regular providers first, quick-connect partners after).
@@ -221,7 +222,9 @@ export function ProvidersWorkbenchPage({ fixedBrand }: ProvidersWorkbenchPagePro
     (brand: ProviderBrand, fromPicker: boolean) => {
       const group = groups.find((item) => item.id === brand);
       if (!group) return;
-      setSheetState({ open: true, brand, fromPicker, ...getConnectionFormTarget(group) });
+      const target = getConnectionFormTarget(group);
+      if (target.mode === 'create' && !offersCreate(brand)) return;
+      setSheetState({ open: true, brand, fromPicker, ...target });
     },
     [groups]
   );
@@ -423,7 +426,7 @@ export function ProvidersWorkbenchPage({ fixedBrand }: ProvidersWorkbenchPagePro
       onUpdated={handleUpdated}
       mutationDisabled={disableMutations}
       usageByProvider={usageByProvider}
-      pickerGroups={groups}
+      pickerGroups={groupsToAdd(groups)}
       onPick={(brand) => openConnectionForm(brand, true)}
       onBackToPicker={backToPicker}
     />
@@ -440,7 +443,7 @@ export function ProvidersWorkbenchPage({ fixedBrand }: ProvidersWorkbenchPagePro
             {t('providersPage.picker.onboardingTitle')}
           </h2>
           <ProviderPicker
-            groups={groups}
+            groups={groupsToAdd(groups)}
             variant="page"
             onPick={(brand) => openConnectionForm(brand, false)}
           />

@@ -75,7 +75,7 @@ describe('OAuth behavior configuration UI', () => {
     expect(oauth).not.toContain(text('liveRelayHint'));
   });
 
-  test('Google(SIWG) states the all-three requirement up front and explains the client version', () => {
+  test('Google AI Ultra states the all-three requirement up front and explains the client version', () => {
     const oauth = render(createElement(SectionOAuthBehavior, props));
     const group = oauth.split(text('googleUltraHint'))[0].split('<section').pop() ?? '';
     // The requirement is a visible line under the group title, not an InfoTip.
@@ -95,7 +95,7 @@ describe('OAuth behavior configuration UI', () => {
     }
   });
 
-  test('Google(SIWG) search results name the provider next to the generic field labels', () => {
+  test('Google AI Ultra search results name the provider next to the generic field labels', () => {
     const t = (key: string) => translations.t(key);
     const results = searchConfigFields('client', t).filter((entry) =>
       entry.fieldId.startsWith('googleUltra')
@@ -105,7 +105,9 @@ describe('OAuth behavior configuration UI', () => {
       'googleUltraClientSecret',
       'googleUltraClientVersion',
     ]);
-    for (const entry of results) expect(t(entry.qualifierKey!)).toBe('Google(SIWG)');
+    for (const entry of results) {
+      expect(t(entry.qualifierKey!)).toBe('Google AI Ultra (Sign in with Google)');
+    }
     expect(searchConfigFields('x-goog-api-client', t).map((entry) => entry.fieldId)).toEqual([
       'googleUltraClientVersion',
     ]);

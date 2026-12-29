@@ -38,6 +38,15 @@ type Translate = (key: string) => string;
 // Compact helper: every label/hint key lives under config_management.visual.
 const L = (key: string) => `config_management.visual.${key}`;
 
+const GOOGLE_ULTRA_KEYWORDS = [
+  'Google AI Ultra',
+  'Sign in with Google',
+  'SIWG',
+  'Google(SIWG)',
+  'google-ultra',
+  'google-ai-ultra',
+];
+
 export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
   {
     fieldId: 'routingSessionAffinitySubagents',
@@ -73,7 +82,7 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     labelKey: L('additions.googleUltraClientId'),
     qualifierKey: 'auth_files.filter_google-ultra',
     yamlKeys: ['oauth', 'providers', 'google-ultra', 'client-id'],
-    keywords: ['Google(SIWG)'],
+    keywords: GOOGLE_ULTRA_KEYWORDS,
   },
   {
     fieldId: 'googleUltraClientSecret',
@@ -81,7 +90,7 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     labelKey: L('additions.googleUltraClientSecret'),
     qualifierKey: 'auth_files.filter_google-ultra',
     yamlKeys: ['oauth', 'providers', 'google-ultra', 'client-secret'],
-    keywords: ['Google(SIWG)'],
+    keywords: GOOGLE_ULTRA_KEYWORDS,
   },
   {
     fieldId: 'googleUltraClientVersion',
@@ -90,7 +99,7 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     qualifierKey: 'auth_files.filter_google-ultra',
     hintKey: L('additions.googleUltraClientVersionHint'),
     yamlKeys: ['oauth', 'providers', 'google-ultra', 'client-version'],
-    keywords: ['Google(SIWG)'],
+    keywords: GOOGLE_ULTRA_KEYWORDS,
   },
   {
     fieldId: 'claudeHeaderTimezone',

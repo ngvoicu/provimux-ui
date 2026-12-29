@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../src/i18n/index';
 import { DashboardPage } from '../src/features/dashboard/DashboardPage';
+import { PROVIMUX_LINKS } from '../src/provimux/brand';
 import { SystemPage } from '../src/pages/SystemPage';
 
 // Injected by Vite at build time; the system page reads it during render.
@@ -64,13 +65,13 @@ describe('dashboard', () => {
       );
     }
     const ctas = sectionFrom(html, i18n.t('dashboard.cta_title')).match(/<a\b[\s\S]*?<\/a>/g) ?? [];
-    expect(ctas).toHaveLength(6);
+    expect(ctas).toHaveLength(7);
     for (const card of ctas) {
       expect(card).toMatch(
         /^<a[^>]*><span><svg\/><\/span><span>[^<]+<\/span><span aria-hidden="true">→<\/span><\/a>$/
       );
     }
-    expect(ctas[3]).toContain(`>${i18n.t('nav.quota_management')}</span>`);
+    expect(ctas[4]).toContain(`>${i18n.t('nav.quota_management')}</span>`);
     expect(read('src/features/dashboard/DashboardPage.tsx')).not.toContain('description:');
   });
 });
@@ -100,7 +101,11 @@ describe('system page', () => {
     const html = stripSvg(renderPage(SystemPage));
     const quickLinks = html.slice(html.indexOf(i18n.t('system_info.quick_links_title')));
     const cards = quickLinks.match(/<a href="https:[\s\S]*?<\/a>/g) ?? [];
-    expect(cards).toHaveLength(3);
+    expect(cards.map((card) => card.match(/href="([^"]+)"/)?.[1])).toEqual([
+      PROVIMUX_LINKS.provimux,
+      PROVIMUX_LINKS.console,
+      PROVIMUX_LINKS.providersDev,
+    ]);
     for (const card of cards) {
       // Icon, then the title, then the external-link affordance: nothing else.
       expect(card).toMatch(

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/icons';
 import { InfoTip } from '@/components/ui/Tooltip';
 import { useAuthStore } from '@/stores';
+import { provimuxDashboardLinks, provimuxDashboardTo } from '@/provimux';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { formatCompactNumber, formatDateValue, formatPercent } from '@/utils/format';
 import { useDashboardOverview } from './hooks/useDashboardOverview';
@@ -178,7 +179,7 @@ export function DashboardPage() {
       ]
     : [];
 
-  const ctaCards = [
+  const ctaCards = provimuxDashboardLinks([
     {
       to: '/ai-providers',
       icon: <IconBot size={20} />,
@@ -209,7 +210,7 @@ export function DashboardPage() {
       icon: <IconSidebarSystem size={20} />,
       title: t('nav.system_info'),
     },
-  ];
+  ], t);
 
   return (
     <div className={styles.page}>
@@ -234,7 +235,7 @@ export function DashboardPage() {
             {heroMetaLine}
           </p>
           <div className={styles.heroActions} data-reveal>
-            <Link to="/ai-providers" className={styles.primaryAction}>
+            <Link to={provimuxDashboardTo('/ai-providers')} className={styles.primaryAction}>
               {t('dashboard.cta_manage_providers')}
             </Link>
             <Link to="/logs" className={styles.ghostAction}>
@@ -359,7 +360,7 @@ export function DashboardPage() {
                   </span>
                   <div className={styles.fleetIdentity}>
                     <span className={styles.fleetName}>
-                      {providerLabel(provider.id, unknownProviderLabel)}
+                      {providerLabel(provider.id, unknownProviderLabel, t)}
                     </span>
                     <span className={styles.fleetMeta}>
                       {t('dashboard.fleet_credentials', { value: provider.credentials })}
@@ -368,7 +369,7 @@ export function DashboardPage() {
                   <Sparkline
                     points={provider.buckets.map((bucket) => bucket.success + bucket.failed)}
                     ariaLabel={t('dashboard.fleet_spark_label', {
-                      provider: providerLabel(provider.id, unknownProviderLabel),
+                      provider: providerLabel(provider.id, unknownProviderLabel, t),
                     })}
                     className={styles.fleetSpark}
                   />
@@ -452,13 +453,13 @@ export function DashboardPage() {
                 <ul className={styles.typeList}>
                   {credentials.byType.map((entry) => (
                     <li key={entry.type} className={styles.typeChip}>
-                      {providerLabel(entry.type, unknownProviderLabel)}
+                      {providerLabel(entry.type, unknownProviderLabel, t)}
                       <b>{entry.count.toLocaleString()}</b>
                     </li>
                   ))}
                 </ul>
               </div>
-              <Link to="/auth-files" className={styles.panelLink}>
+              <Link to={provimuxDashboardTo('/auth-files')} className={styles.panelLink}>
                 {t('dashboard.health_link')}{' '}
                 <span className={styles.linkArrow} aria-hidden="true">
                   →
