@@ -1,0 +1,63 @@
+// Sponsors and affiliate links are hidden (owner, 2026-11-19; see src/provimux/sponsors.ts).
+//
+// A link is hidden by what its address carries, not by where the address comes from (source, JSON, the server):
+// a referral parameter, or one of the known affiliate short links. It leaves the view, the tab order and the
+// accessibility tree, and so does a line that only introduces such a link. A configured sponsor account's own
+// links (its dashboard) carry no referral and stay. tests/provimux/sponsors.test.ts compiles this file, renders
+// the pages that carry sponsor links and fails when one stays visible.
+
+@use 'sass:list';
+
+// Query parameters that pay someone for a sign-up
+$pmx-referral-params: aff, affiliate, ref, referral, invite, invitecode, invite_code, keyword, promo, promo_code,
+  coupon, via;
+// Affiliate links without a recognized referral parameter
+$pmx-referral-prefixes: 'https://s.qiniu.com/', 'https://modelgo.ai/';
+
+$pmx-referral-links: ();
+@each $param in $pmx-referral-params {
+  @each $start in ('?', '&') {
+    $pmx-referral-links: list.append($pmx-referral-links, "a[href*='#{$start}#{$param}=' i]", $separator: comma);
+  }
+}
+@each $prefix in $pmx-referral-prefixes {
+  $pmx-referral-links: list.append($pmx-referral-links, "a[href^='#{$prefix}' i]", $separator: comma);
+}
+
+$pmx-referral-lines: ();
+@each $link in $pmx-referral-links {
+  $pmx-referral-lines: list.append($pmx-referral-lines, 'p:has(> #{$link})', $separator: comma);
+}
+
+#{$pmx-referral-links} {
+  display: none !important;
+}
+
+// "Don't have an account? Sign Up Now" (the Kimi login dialog, OAuthFlowDialog.tsx SponsorSignUp)
+#{$pmx-referral-lines} {
+  display: none !important;
+}
+
+// AI Providers (upstream 1.29.0):
+// - the note above a provider's cards that only introduces its sign-up link: Kimi's offer and a reseller's
+//   registration link (BrandPanel.tsx, .note); a provider's own cards and controls stay;
+$pmx-referral-notes: ();
+@each $link in $pmx-referral-links {
+  $pmx-referral-notes: list.append(
+    $pmx-referral-notes,
+    "[class*='BrandPanel-module__note___']:has(> #{$link})",
+    $separator: comma
+  );
+}
+
+#{$pmx-referral-notes} {
+  display: none !important;
+}
+
+// - in the provider strip (BrandTabs.tsx): the "Quick Fill" divider (.divider), so that configured resellers sit
+//   with the other providers. Its quick-connect invitation shows only resellers with nothing configured, and the
+//   page lists none of those (providerGroupsWithoutOffers). The "Add provider" catalogue (ProviderPicker.tsx) lists
+//   no sponsor at all (sponsors.ts, groupsToAdd); upstream 1.29.2 removed Kimi's offer line from it.
+[class*='BrandTabs-module__divider___'] {
+  display: none !important;
+}
