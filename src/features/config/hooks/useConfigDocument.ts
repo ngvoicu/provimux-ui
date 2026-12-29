@@ -161,6 +161,7 @@ export function useConfigDocument({
   const [serverYaml, setServerYaml] = useState('');
   const [mergedYaml, setMergedYaml] = useState('');
   const [previewServerYaml, setPreviewServerYaml] = useState('');
+  const [reloadToken, setReloadToken] = useState(0);
   const [previewMode, setPreviewMode] = useState<ConfigEditorMode>('visual');
   const [previewPlan, setPreviewPlan] = useState<ConfigPatchPlan | null>(null);
   const previewEtag = useRef<string | null>(null);
@@ -194,6 +195,7 @@ export function useConfigDocument({
       setMergedYaml(data);
       setPreviewServerYaml(data);
       loadVisualValuesFromYaml(data);
+      setReloadToken((count) => count + 1);
     } catch (err: unknown) {
       if (!operation.isCurrent()) return;
       setLoadError(err instanceof Error ? err : new Error());
@@ -297,6 +299,7 @@ export function useConfigDocument({
       setMergedYaml(latestContent);
       setPreviewServerYaml(latestContent);
       loadVisualValuesFromYaml(latestContent);
+      setReloadToken((count) => count + 1);
 
       // Keep the global config store in sync so sidebar / other pages reflect YAML changes immediately.
       try {
@@ -559,6 +562,7 @@ export function useConfigDocument({
     diffModalOpen,
     serverYaml,
     mergedYaml,
+    reloadToken,
     loadConfig,
     handleSave,
     handleConfirmSave,

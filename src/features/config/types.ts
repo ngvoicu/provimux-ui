@@ -7,5 +7,7 @@ export type ConfigSectionProps = {
   disabled: boolean;
   /** 仅首载入场为 true（页面挂载时捕获），tab 切换不重播。 */
   animateIn?: boolean;
+  /** Changes whenever the backing configuration was reloaded or saved. */
+  readAgainWhen?: unknown;
   onChange: (patch: Partial<VisualConfigValues>) => void;
 };
