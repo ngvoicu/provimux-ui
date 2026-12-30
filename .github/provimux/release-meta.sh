@@ -49,7 +49,10 @@ if [[ "${GITHUB_EVENT_NAME:-}" == "push" ]]; then
     fail "Tag $version is not v<major>.<minor>.<patch>-pmx.<n>."
   [[ "$(git rev-parse "refs/tags/$version^{commit}")" == "$head" ]] ||
     fail "Tag $version is not HEAD ($(git rev-parse --short HEAD))."
-  # Releases come from main only.
+  # Releases come from main only. Pre-compaction published tags are no longer
+  # ancestors of main; never move them. Re-verify them via workflow_dispatch
+  # with the release: input (SYNC.md, "Pre-compaction release tags"), or do a
+  # dry-run build via workflow_dispatch without release:.
   git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main' ||
     fail "Cannot fetch main."
   git merge-base --is-ancestor "$head" refs/remotes/origin/main ||

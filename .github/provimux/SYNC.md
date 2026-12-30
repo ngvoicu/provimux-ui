@@ -224,6 +224,31 @@ replaced). A problem of the check itself or the runner: `gh run rerun <id> --fai
 release is fixed and promoted, close the `sync: v<base>` issue by hand. Promoting by hand is possible
 (`gh release edit <tag> --prerelease=false --latest`) but skips the checks.
 
+### Pre-compaction release tags
+
+After compacting or rebasing the Provimux layer on `main`, earlier published release tags such as `v1.29.9-pmx.1` point
+to pre-compaction commits that are no longer ancestors of `main`. Re-running a tag-push release run for one of those
+tags fails `release-meta.sh`'s on-main check (`Tag <tag> (...) is not on main.`). Never move, delete, or rewrite a
+published release tag (published releases are immutable, `v*` tags are admin-only, and the NAS mirror refuses moved
+tags).
+
+- **Re-verify a published pre-compaction release** (check digests, page structure, MIT notice, headless browser `smoke`,
+  and `promote` checks without changing anything): trigger `provimux-ui-release.yml` via `workflow_dispatch` with its
+  `release:` input:
+
+  ```sh
+  gh workflow run provimux-ui-release.yml -R ngvoicu/provimux-ui --ref main -f release=v1.29.9-pmx.1
+  ```
+
+  With `release:` set, `provimux-ui-release.yml` skips the `build` (and `publish`) jobs — bypassing `release-meta.sh`'s
+  on-main check — and runs `smoke` and dry-run `promote` directly against the published release.
+- **Dry-run build from source (no publish):** dispatch `provimux-ui-release.yml` without `release:` (for example
+  `gh workflow run provimux-ui-release.yml -R ngvoicu/provimux-ui --ref v1.29.9-pmx.1 -f version=v1.29.9-pmx.1-dryrun`);
+  `release-meta.sh` only enforces the on-main check on `push` events, so `workflow_dispatch` builds and uploads the
+  `release` artifact with `publish=false`.
+- **Ship a fix on the same upstream base:** land the change on `main` and authorize and push a new `-pmx.<n+1>` tag
+  instead of touching an existing tag.
+
 ## Accepted risks
 
 - **A mistaken `v*` tag on an older commit runs that commit's older release workflow.** A tag push runs the workflow
